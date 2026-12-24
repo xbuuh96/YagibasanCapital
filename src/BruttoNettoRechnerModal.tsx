@@ -618,6 +618,9 @@ export const BruttoNettoRechnerModal: React.FC<
               <Wallet className="h-3 w-3 shrink-0" />
               <span>Brutto-Netto-Rechner</span>
             </span>
+            <span className="text-[11px] font-medium text-[#e0937a]/80 tabular-nums whitespace-nowrap">
+              Schritt 1 / 6
+            </span>
           </div>
 
           <div className="mt-2 sm:mt-2.5 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2.5 sm:gap-3">
@@ -1359,6 +1362,34 @@ export const BruttoNettoRechnerModal: React.FC<
               yagibasan-capital.de
             </p>
           </div>
+
+          {/* Einheitliche „Nächster Schritt“-Karte (01 → 02) */}
+          {onTransferToBudgetRechner && (
+            <div className="rounded-xl border border-[#e0937a]/25 bg-[#111] p-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#e0937a]">
+                    Nächster Schritt
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-neutral-300">
+                    Teile dein Monats-Netto von{' '}
+                    <span className="font-semibold text-[#efe7dd] tabular-nums">
+                      {formatEuro(monthlyNetRounded)}
+                    </span>{' '}
+                    direkt auf Fixkosten, Freizeit &amp; Vermögensaufbau auf.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onTransferToBudgetRechner(monthlyNetRounded)}
+                  className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl border border-[#e0937a]/65 bg-[#e0937a]/15 px-4 py-2.5 text-xs sm:text-sm font-semibold text-[#efe7dd] transition hover:bg-[#e0937a] hover:text-[#0a0a0a] cursor-pointer whitespace-nowrap"
+                >
+                  <span>In Budget-Rechner</span>
+                  <ArrowRight className="h-4 w-4 shrink-0" />
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* 5. Bestands-CTAs */}
           <div className="flex flex-col gap-3 pt-1">

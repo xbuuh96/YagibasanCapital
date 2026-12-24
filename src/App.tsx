@@ -218,6 +218,10 @@ export default function App() {
   >(null);
   const [isBruttoNettoOpen, setIsBruttoNettoOpen] = useState(false);
   const [isWealthRankOpen, setIsWealthRankOpen] = useState(false);
+  const [wealthPrefilledWealth, setWealthPrefilledWealth] = useState<number | null>(null);
+  const [wealthPrefilledAge, setWealthPrefilledAge] = useState<number | null>(null);
+  const [wealthPrefilledSavings, setWealthPrefilledSavings] = useState<number | null>(null);
+  const [wealthPrefillVersion, setWealthPrefillVersion] = useState(0);
   const [isBudgetRechnerOpen, setIsBudgetRechnerOpen] = useState(false);
   const [budgetPrefilledNetIncome, setBudgetPrefilledNetIncome] = useState<number | null>(null);
   const [budgetPrefillVersion, setBudgetPrefillVersion] = useState(0);
@@ -226,6 +230,9 @@ export default function App() {
   const [etfPrefillVersion, setEtfPrefillVersion] = useState(0);
   const [etfPrefillSourceLabel, setEtfPrefillSourceLabel] = useState<string | null>(null);
   const [isFreiheitsRechnerOpen, setIsFreiheitsRechnerOpen] = useState(false);
+  const [freiheitPrefilledStartCapital, setFreiheitPrefilledStartCapital] = useState<number | null>(null);
+  const [freiheitPrefilledMonthlySavings, setFreiheitPrefilledMonthlySavings] = useState<number | null>(null);
+  const [freiheitPrefillVersion, setFreiheitPrefillVersion] = useState(0);
   const [isGenerationenRechnerOpen, setIsGenerationenRechnerOpen] = useState(false);
   const [genPrefilledStartCapital, setGenPrefilledStartCapital] = useState<number | null>(null);
   const [genPrefilledMonthlySavings, setGenPrefilledMonthlySavings] = useState<number | null>(null);
@@ -690,6 +697,18 @@ export default function App() {
     document.body.style.overflow = "hidden";
   };
 
+  const handleWealthRankToGenerationen = (payload: {
+    startCapital: number;
+    monthlySavings: number;
+  }) => {
+    setIsWealthRankOpen(false);
+    setGenPrefilledStartCapital(payload.startCapital);
+    setGenPrefilledMonthlySavings(payload.monthlySavings);
+    setGenPrefillVersion((prev) => prev + 1);
+    setIsGenerationenRechnerOpen(true);
+    document.body.style.overflow = "hidden";
+  };
+
   const handleWealthRankToBudget = () => {
     setIsWealthRankOpen(false);
     document.body.style.overflow = "auto";
@@ -864,6 +883,18 @@ export default function App() {
     }, 50);
   };
 
+  const handleEtfRechnerToFreiheit = (payload: {
+    startCapital: number;
+    monthlySavings: number;
+  }) => {
+    setIsEtfRechnerOpen(false);
+    setFreiheitPrefilledStartCapital(payload.startCapital);
+    setFreiheitPrefilledMonthlySavings(payload.monthlySavings);
+    setFreiheitPrefillVersion((prev) => prev + 1);
+    setIsFreiheitsRechnerOpen(true);
+    document.body.style.overflow = "hidden";
+  };
+
   const handleOpenFreiheitsRechner = (e?: React.MouseEvent) => {
     if (e) e.preventDefault();
     setIsMenuOpen(false);
@@ -896,6 +927,20 @@ export default function App() {
       const targetTop = targetEl.getBoundingClientRect().top + window.scrollY - navHeight + 1;
       window.scrollTo({ top: Math.max(0, Math.round(targetTop)), behavior: "smooth" });
     }, 50);
+  };
+
+  const handleFreiheitsRechnerToWealthRank = (payload: {
+    wealth: number;
+    age: number;
+    monthlySavings: number;
+  }) => {
+    setIsFreiheitsRechnerOpen(false);
+    setWealthPrefilledWealth(payload.wealth);
+    setWealthPrefilledAge(payload.age);
+    setWealthPrefilledSavings(payload.monthlySavings);
+    setWealthPrefillVersion((prev) => prev + 1);
+    setIsWealthRankOpen(true);
+    document.body.style.overflow = "hidden";
   };
 
   const handleFreiheitsRechnerToGenerationen = (payload: {
@@ -2931,6 +2976,11 @@ export default function App() {
         onClose={handleCloseWealthRank}
         onOpenAudit={handleWealthRankToAudit}
         onNavigateToBudget={handleWealthRankToBudget}
+        onTransferToGenerationen={handleWealthRankToGenerationen}
+        prefilledWealth={wealthPrefilledWealth}
+        prefilledAge={wealthPrefilledAge}
+        prefilledMonthlySavings={wealthPrefilledSavings}
+        prefillVersion={wealthPrefillVersion}
       />
       <BudgetRechnerModal
         isOpen={isBudgetRechnerOpen}
@@ -2949,13 +2999,18 @@ export default function App() {
         prefilledMonthlySavings={etfPrefilledSavings}
         prefillVersion={etfPrefillVersion}
         prefillSourceLabel={etfPrefillSourceLabel}
+        onTransferToFreiheit={handleEtfRechnerToFreiheit}
       />
       <FreiheitsRechnerModal
         isOpen={isFreiheitsRechnerOpen}
         onClose={handleCloseFreiheitsRechner}
         onOpenAudit={handleFreiheitsRechnerToAudit}
         onNavigateToBudget={handleFreiheitsRechnerToBudget}
+        onTransferToWealthRank={handleFreiheitsRechnerToWealthRank}
         onTransferToGenerationen={handleFreiheitsRechnerToGenerationen}
+        prefilledStartCapital={freiheitPrefilledStartCapital}
+        prefilledMonthlySavings={freiheitPrefilledMonthlySavings}
+        prefillVersion={freiheitPrefillVersion}
       />
       <GenerationenRechnerModal
         isOpen={isGenerationenRechnerOpen}
