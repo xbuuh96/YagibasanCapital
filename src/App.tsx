@@ -9,6 +9,7 @@ import GenerationenRechnerModal from "./GenerationenRechnerModal";
 import {
   ChevronDown,
   ChevronRight,
+  ArrowLeft,
   ArrowRight,
   BookOpen,
   BarChart,
@@ -212,6 +213,9 @@ export default function App() {
   const [startkapital, setStartkapital] = useState(10000);
   
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [previousCalculator, setPreviousCalculator] = useState<
+    "bruttoNetto" | "budget" | "etf" | "freiheit" | "wealthRank" | "generationen" | null
+  >(null);
   const [isBruttoNettoOpen, setIsBruttoNettoOpen] = useState(false);
   const [isWealthRankOpen, setIsWealthRankOpen] = useState(false);
   const [isBudgetRechnerOpen, setIsBudgetRechnerOpen] = useState(false);
@@ -250,6 +254,30 @@ export default function App() {
   const menuRef = useRef<HTMLDivElement>(null);
   const rechnerDropdownRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLElement>(null);
+  const LEGAL_RETURN_SCROLL_KEY = "yc_legal_return_scroll_y";
+  const savedScrollYRef = useRef<number | null>(null);
+  const prevPathRef = useRef<string>(window.location.hash);
+  const pendingRestoreScrollRef = useRef<number | null>(null);
+
+  const saveScrollBeforeLegal = () => {
+    const y = Math.max(0, Math.round(window.scrollY));
+    savedScrollYRef.current = y;
+    try {
+      window.sessionStorage.setItem(LEGAL_RETURN_SCROLL_KEY, String(y));
+    } catch {
+      // sessionStorage optional
+    }
+  };
+
+  const instantScrollTo = (top: number) => {
+    const htmlEl = document.documentElement;
+    const prevBehavior = htmlEl.style.scrollBehavior;
+    htmlEl.style.scrollBehavior = "auto";
+    window.scrollTo(0, Math.max(0, Math.round(top)));
+    window.requestAnimationFrame(() => {
+      htmlEl.style.scrollBehavior = prevBehavior;
+    });
+  };
 
   const menuItems = [
     { label: "Meine Geschichte", href: "#about" },
@@ -430,15 +458,62 @@ export default function App() {
 
   useEffect(() => {
     const onHashChange = () => {
-      const hash = window.location.hash;
-      setCurrentPath(hash);
-      if (hash === "#impressum" || hash === "#datenschutz" || hash === "" || hash === "#") {
-        window.scrollTo(0, 0);
+      const nextHash = window.location.hash;
+      const prevHash = prevPathRef.current;
+      const wasLegal = prevHash === "#impressum" || prevHash === "#datenschutz";
+      const isNextLegal = nextHash === "#impressum" || nextHash === "#datenschutz";
+      const isNextHome = nextHash === "" || nextHash === "#";
+
+      // Scroll-Position vor dem Wechsel auf Impressum/Datenschutz sichern
+      if (!wasLegal && isNextLegal) {
+        if (savedScrollYRef.current === null) {
+          saveScrollBeforeLegal();
+        }
+        instantScrollTo(0);
+      } else if (wasLegal && isNextHome) {
+        // Bei Rückkehr aus Impressum/Datenschutz gespeicherte Scroll-Position vormerken
+        let restoreY: number | null = savedScrollYRef.current;
+        if (restoreY === null) {
+          try {
+            const raw = window.sessionStorage.getItem(LEGAL_RETURN_SCROLL_KEY);
+            if (raw !== null) {
+              const parsed = Number(raw);
+              if (Number.isFinite(parsed) && parsed >= 0) {
+                restoreY = parsed;
+              }
+            }
+          } catch {
+            // sessionStorage optional
+          }
+        }
+        savedScrollYRef.current = null;
+        try {
+          window.sessionStorage.removeItem(LEGAL_RETURN_SCROLL_KEY);
+        } catch {
+          // sessionStorage optional
+        }
+        pendingRestoreScrollRef.current = restoreY !== null ? restoreY : 0;
+      } else if (isNextLegal || isNextHome) {
+        instantScrollTo(0);
       }
+
+      prevPathRef.current = nextHash;
+      setCurrentPath(nextHash);
     };
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
+
+  // Gespeicherte Scroll-Position sofort nach dem Rendern der Hauptansicht wiederherstellen
+  useEffect(() => {
+    if (currentPath === "#impressum" || currentPath === "#datenschutz") return;
+    if (pendingRestoreScrollRef.current === null) return;
+    const targetY = pendingRestoreScrollRef.current;
+    pendingRestoreScrollRef.current = null;
+    window.requestAnimationFrame(() => {
+      instantScrollTo(targetY);
+    });
+  }, [currentPath]);
 
   useEffect(() => {
     const targetDate = new Date("2030-06-12T00:00:00").getTime();
@@ -543,16 +618,54 @@ export default function App() {
   
   const handleOpenModal = (e: any) => {
     e.preventDefault();
+    setPreviousCalculator(null);
     setIsModalOpen(true);
     document.body.style.overflow = "hidden";
   };
   const handleCloseModal = () => {
+    if (previousCalculator) {
+      handleReturnToPreviousCalculator();
+      return;
+    }
     setIsModalOpen(false);
+    setPreviousCalculator(null);
     document.body.style.overflow = "auto";
     setTimeout(() => {
       setIsSuccess(false);
       setIsSubmitting(false);
     }, 500);
+  };
+
+  const handleCloseModalCompletely = () => {
+    setIsModalOpen(false);
+    setPreviousCalculator(null);
+    document.body.style.overflow = "auto";
+    setTimeout(() => {
+      setIsSuccess(false);
+      setIsSubmitting(false);
+    }, 500);
+  };
+
+  const handleReturnToPreviousCalculator = () => {
+    const target = previousCalculator;
+    setIsModalOpen(false);
+    setIsPremiumModalOpen(false);
+    setPreviousCalculator(null);
+    setTimeout(() => {
+      setIsSuccess(false);
+      setIsSubmitting(false);
+    }, 200);
+    if (!target) {
+      document.body.style.overflow = "auto";
+      return;
+    }
+    if (target === "bruttoNetto") setIsBruttoNettoOpen(true);
+    else if (target === "budget") setIsBudgetRechnerOpen(true);
+    else if (target === "etf") setIsEtfRechnerOpen(true);
+    else if (target === "freiheit") setIsFreiheitsRechnerOpen(true);
+    else if (target === "wealthRank") setIsWealthRankOpen(true);
+    else if (target === "generationen") setIsGenerationenRechnerOpen(true);
+    document.body.style.overflow = "hidden";
   };
 
   const handleOpenWealthRank = (e?: React.MouseEvent) => {
@@ -572,6 +685,7 @@ export default function App() {
 
   const handleWealthRankToAudit = () => {
     setIsWealthRankOpen(false);
+    setPreviousCalculator("wealthRank");
     setIsModalOpen(true);
     document.body.style.overflow = "hidden";
   };
@@ -605,6 +719,7 @@ export default function App() {
 
   const handleGenerationenRechnerToAudit = () => {
     setIsGenerationenRechnerOpen(false);
+    setPreviousCalculator("generationen");
     setIsModalOpen(true);
     document.body.style.overflow = "hidden";
   };
@@ -638,6 +753,7 @@ export default function App() {
 
   const handleBruttoNettoToAudit = () => {
     setIsBruttoNettoOpen(false);
+    setPreviousCalculator("bruttoNetto");
     setIsModalOpen(true);
     document.body.style.overflow = "hidden";
   };
@@ -688,6 +804,7 @@ export default function App() {
 
   const handleBudgetRechnerToAudit = () => {
     setIsBudgetRechnerOpen(false);
+    setPreviousCalculator("budget");
     setIsModalOpen(true);
     document.body.style.overflow = "hidden";
   };
@@ -730,6 +847,7 @@ export default function App() {
 
   const handleEtfRechnerToAudit = () => {
     setIsEtfRechnerOpen(false);
+    setPreviousCalculator("etf");
     setIsModalOpen(true);
     document.body.style.overflow = "hidden";
   };
@@ -763,6 +881,7 @@ export default function App() {
 
   const handleFreiheitsRechnerToAudit = () => {
     setIsFreiheitsRechnerOpen(false);
+    setPreviousCalculator("freiheit");
     setIsModalOpen(true);
     document.body.style.overflow = "hidden";
   };
@@ -792,13 +911,71 @@ export default function App() {
   };
   const handleOpenPremiumModal = (e: any) => {
     e.preventDefault();
+    setPreviousCalculator(null);
     setIsPremiumModalOpen(true);
     document.body.style.overflow = "hidden";
   };
   const handleClosePremiumModal = () => {
+    if (previousCalculator) {
+      handleReturnToPreviousCalculator();
+      return;
+    }
     setIsPremiumModalOpen(false);
+    setPreviousCalculator(null);
     document.body.style.overflow = "auto";
   };
+
+  useEffect(() => {
+    if (!isModalOpen && !isPremiumModalOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (isModalOpen) {
+        if (previousCalculator) {
+          const target = previousCalculator;
+          setIsModalOpen(false);
+          setPreviousCalculator(null);
+          setTimeout(() => {
+            setIsSuccess(false);
+            setIsSubmitting(false);
+          }, 200);
+          window.requestAnimationFrame(() => {
+            if (target === "bruttoNetto") setIsBruttoNettoOpen(true);
+            else if (target === "budget") setIsBudgetRechnerOpen(true);
+            else if (target === "etf") setIsEtfRechnerOpen(true);
+            else if (target === "freiheit") setIsFreiheitsRechnerOpen(true);
+            else if (target === "wealthRank") setIsWealthRankOpen(true);
+            else if (target === "generationen") setIsGenerationenRechnerOpen(true);
+            document.body.style.overflow = "hidden";
+          });
+        } else {
+          handleCloseModalCompletely();
+        }
+      } else if (isPremiumModalOpen) {
+        if (previousCalculator) {
+          const target = previousCalculator;
+          setIsPremiumModalOpen(false);
+          setPreviousCalculator(null);
+          window.requestAnimationFrame(() => {
+            if (target === "bruttoNetto") setIsBruttoNettoOpen(true);
+            else if (target === "budget") setIsBudgetRechnerOpen(true);
+            else if (target === "etf") setIsEtfRechnerOpen(true);
+            else if (target === "freiheit") setIsFreiheitsRechnerOpen(true);
+            else if (target === "wealthRank") setIsWealthRankOpen(true);
+            else if (target === "generationen") setIsGenerationenRechnerOpen(true);
+            document.body.style.overflow = "hidden";
+          });
+        } else {
+          setIsPremiumModalOpen(false);
+          setPreviousCalculator(null);
+          document.body.style.overflow = "auto";
+        }
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown, true);
+    return () => document.removeEventListener("keydown", handleKeyDown, true);
+  }, [isModalOpen, isPremiumModalOpen, previousCalculator]);
 
   const handleSubmit = async (e: any) => {
     e.preventDefault();
@@ -2286,8 +2463,8 @@ export default function App() {
             </div>
             <div className="flex flex-col gap-3 sm:gap-4 text-center md:text-left items-center md:items-start">
               <h4 className="text-[#efe7dd] font-semibold text-base sm:text-lg mb-1 sm:mb-2 border-b border-[#e0937a]/30 pb-2 inline-block w-fit">Rechtliches</h4>
-              <a href="#impressum" className="text-gray-400 text-sm sm:text-base font-light hover:text-[#e0937a] md:hover:translate-x-1 transition-all">Impressum</a>
-              <a href="#datenschutz" className="text-gray-400 text-sm sm:text-base font-light hover:text-[#e0937a] md:hover:translate-x-1 transition-all">Datenschutzerklärung</a>
+              <a href="#impressum" onClick={saveScrollBeforeLegal} className="text-gray-400 text-sm sm:text-base font-light hover:text-[#e0937a] md:hover:translate-x-1 transition-all">Impressum</a>
+              <a href="#datenschutz" onClick={saveScrollBeforeLegal} className="text-gray-400 text-sm sm:text-base font-light hover:text-[#e0937a] md:hover:translate-x-1 transition-all">Datenschutzerklärung</a>
               <button type="button" onClick={handleOpenCookieSettings} className="text-gray-400 text-sm sm:text-base font-light hover:text-[#e0937a] md:hover:translate-x-1 transition-all cursor-pointer bg-transparent border-0 p-0 text-center md:text-left">Cookie-Einstellungen</button>
             </div>
             <div className="flex flex-col gap-3 sm:gap-4 text-center md:text-left items-center md:items-start">
@@ -2306,8 +2483,23 @@ export default function App() {
 
       {}
       {isModalOpen && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center p-0 sm:p-4 md:p-6 bg-black/90 sm:bg-black/80 backdrop-blur-md overflow-y-auto">
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) handleCloseModal();
+          }}
+          className="fixed inset-0 z-[200] flex items-center justify-center p-0 sm:p-4 md:p-6 bg-black/90 sm:bg-black/80 backdrop-blur-md overflow-y-auto"
+        >
           <div className="relative w-full h-full sm:h-auto sm:max-w-4xl bg-[#111] sm:border border-[#e0937a]/30 sm:rounded-2xl shadow-[0_0_50px_rgba(224,147,122,0.15)] my-auto flex flex-col sm:max-h-[90vh]">
+            {previousCalculator && (
+              <button
+                type="button"
+                onClick={handleReturnToPreviousCalculator}
+                className="absolute top-4 sm:top-6 left-4 sm:left-6 z-20 inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-[#e0937a]/35 bg-[#1a1a1a]/90 px-3 sm:px-3.5 text-xs sm:text-sm font-medium text-[#efe7dd] hover:border-[#e0937a] hover:text-[#e0937a] hover:bg-[#e0937a]/10 transition-all cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4 text-[#e0937a]" />
+                <span>Zurück</span>
+              </button>
+            )}
             <button onClick={handleCloseModal} className="absolute top-4 sm:top-6 right-4 sm:right-6 text-gray-400 hover:text-[#e0937a] hover:rotate-90 transition-all z-20 bg-black/50 sm:bg-transparent p-2 sm:p-0 rounded-full sm:rounded-none">
               <X className="w-6 h-6 sm:w-8 sm:h-8" />
             </button>
@@ -2426,7 +2618,7 @@ export default function App() {
                       />
                       <span className="text-xs sm:text-sm text-gray-300 font-light leading-relaxed">
                         Ich habe die{" "}
-                        <a href="#datenschutz" onClick={handleCloseModal} className="text-[#e0937a] hover:underline transition-all">Datenschutzerklärung</a>{" "}
+                        <a href="#datenschutz" onClick={() => { saveScrollBeforeLegal(); handleCloseModalCompletely(); }} className="text-[#e0937a] hover:underline transition-all">Datenschutzerklärung</a>{" "}
                         zur Kenntnis genommen und stimme zu, dass meine Angaben zur Kontaktaufnahme und für Rückfragen dauerhaft gespeichert werden.
                       </span>
                     </label>
@@ -2476,8 +2668,23 @@ export default function App() {
 
       {}
       {isPremiumModalOpen && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center p-0 sm:p-4 md:p-6 bg-black/90 sm:bg-black/80 backdrop-blur-md overflow-y-auto">
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) handleClosePremiumModal();
+          }}
+          className="fixed inset-0 z-[200] flex items-center justify-center p-0 sm:p-4 md:p-6 bg-black/90 sm:bg-black/80 backdrop-blur-md overflow-y-auto"
+        >
           <div className="relative w-full h-full sm:h-auto sm:max-w-3xl bg-[#111] sm:border border-[#e0937a]/30 sm:rounded-2xl shadow-[0_0_50px_rgba(224,147,122,0.15)] my-auto flex flex-col sm:max-h-[90vh]">
+            {previousCalculator && (
+              <button
+                type="button"
+                onClick={handleReturnToPreviousCalculator}
+                className="absolute top-4 sm:top-6 left-4 sm:left-6 z-20 inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-[#e0937a]/35 bg-[#1a1a1a]/90 px-3 sm:px-3.5 text-xs sm:text-sm font-medium text-[#efe7dd] hover:border-[#e0937a] hover:text-[#e0937a] hover:bg-[#e0937a]/10 transition-all cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4 text-[#e0937a]" />
+                <span>Zurück</span>
+              </button>
+            )}
             <button onClick={handleClosePremiumModal} className="absolute top-4 sm:top-6 right-4 sm:right-6 text-gray-400 hover:text-[#e0937a] hover:rotate-90 transition-all z-20 bg-black/50 sm:bg-transparent p-2 sm:p-0 rounded-full sm:rounded-none">
               <X className="w-6 h-6 sm:w-8 sm:h-8" />
             </button>
