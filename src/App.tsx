@@ -1,12 +1,21 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Analytics } from "@vercel/analytics/react";
 import WealthRankTool from "./WealthRankTool";
+import BruttoNettoRechnerModal from "./BruttoNettoRechnerModal";
+import BudgetRechnerModal from "./BudgetRechnerModal";
+import EtfZinseszinsModal from "./EtfZinseszinsModal";
+import FreiheitsRechnerModal from "./FreiheitsRechnerModal";
+import GenerationenRechnerModal from "./GenerationenRechnerModal";
 import {
   ChevronDown,
   ChevronRight,
   ArrowRight,
   BookOpen,
   BarChart,
+  Calculator,
+  Compass,
+  PieChart,
+  Wallet,
   Mail,
   Lock,
   ExternalLink,
@@ -203,7 +212,20 @@ export default function App() {
   const [startkapital, setStartkapital] = useState(10000);
   
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isBruttoNettoOpen, setIsBruttoNettoOpen] = useState(false);
   const [isWealthRankOpen, setIsWealthRankOpen] = useState(false);
+  const [isBudgetRechnerOpen, setIsBudgetRechnerOpen] = useState(false);
+  const [budgetPrefilledNetIncome, setBudgetPrefilledNetIncome] = useState<number | null>(null);
+  const [budgetPrefillVersion, setBudgetPrefillVersion] = useState(0);
+  const [isEtfRechnerOpen, setIsEtfRechnerOpen] = useState(false);
+  const [etfPrefilledSavings, setEtfPrefilledSavings] = useState<number | null>(null);
+  const [etfPrefillVersion, setEtfPrefillVersion] = useState(0);
+  const [etfPrefillSourceLabel, setEtfPrefillSourceLabel] = useState<string | null>(null);
+  const [isFreiheitsRechnerOpen, setIsFreiheitsRechnerOpen] = useState(false);
+  const [isGenerationenRechnerOpen, setIsGenerationenRechnerOpen] = useState(false);
+  const [genPrefilledStartCapital, setGenPrefilledStartCapital] = useState<number | null>(null);
+  const [genPrefilledMonthlySavings, setGenPrefilledMonthlySavings] = useState<number | null>(null);
+  const [genPrefillVersion, setGenPrefillVersion] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   
@@ -220,8 +242,13 @@ export default function App() {
   const [isYearly, setIsYearly] = useState(false);
   const [isPremiumModalOpen, setIsPremiumModalOpen] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isRechnerHoverOpen, setIsRechnerHoverOpen] = useState(false);
+  const [isRechnerClickOpen, setIsRechnerClickOpen] = useState(false);
+  const isRechnerDropdownOpen = isRechnerHoverOpen || isRechnerClickOpen;
+  const [isMobileRechnerOpen, setIsMobileRechnerOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<string>("");
   const menuRef = useRef<HTMLDivElement>(null);
+  const rechnerDropdownRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLElement>(null);
 
   const menuItems = [
@@ -307,7 +334,10 @@ export default function App() {
   }, [currentPath]);
 
   useEffect(() => {
-    const sectionIds = menuItems.map((item) => item.href.replace(/^#/, ""));
+    const sectionIds = menuItems.flatMap((item) => {
+      const id = item.href.replace(/^#/, "");
+      return id === "rechner" ? ["rechner", "rechner-hub"] : [id];
+    });
     const updateActiveSection = () => {
       if (currentPath === "#impressum" || currentPath === "#datenschutz") return;
       const navHeight = navRef.current ? navRef.current.getBoundingClientRect().height : 0;
@@ -366,6 +396,37 @@ export default function App() {
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, [isMenuOpen]);
+
+  useEffect(() => {
+    if (!isMenuOpen) {
+      setIsMobileRechnerOpen(false);
+    }
+  }, [isMenuOpen]);
+
+  useEffect(() => {
+    if (!isRechnerDropdownOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        rechnerDropdownRef.current &&
+        !rechnerDropdownRef.current.contains(event.target as Node)
+      ) {
+        setIsRechnerHoverOpen(false);
+        setIsRechnerClickOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsRechnerHoverOpen(false);
+        setIsRechnerClickOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isRechnerDropdownOpen]);
 
   useEffect(() => {
     const onHashChange = () => {
@@ -497,6 +558,9 @@ export default function App() {
   const handleOpenWealthRank = (e?: React.MouseEvent) => {
     if (e) e.preventDefault();
     setIsMenuOpen(false);
+    setIsRechnerHoverOpen(false);
+    setIsRechnerClickOpen(false);
+    setIsMobileRechnerOpen(false);
     setIsWealthRankOpen(true);
     document.body.style.overflow = "hidden";
   };
@@ -522,6 +586,209 @@ export default function App() {
       const targetTop = targetEl.getBoundingClientRect().top + window.scrollY - navHeight + 1;
       window.scrollTo({ top: Math.max(0, Math.round(targetTop)), behavior: "smooth" });
     }, 50);
+  };
+
+  const handleOpenGenerationenRechner = (e?: React.MouseEvent) => {
+    if (e) e.preventDefault();
+    setIsMenuOpen(false);
+    setIsRechnerHoverOpen(false);
+    setIsRechnerClickOpen(false);
+    setIsMobileRechnerOpen(false);
+    setIsGenerationenRechnerOpen(true);
+    document.body.style.overflow = "hidden";
+  };
+
+  const handleCloseGenerationenRechner = () => {
+    setIsGenerationenRechnerOpen(false);
+    document.body.style.overflow = "auto";
+  };
+
+  const handleGenerationenRechnerToAudit = () => {
+    setIsGenerationenRechnerOpen(false);
+    setIsModalOpen(true);
+    document.body.style.overflow = "hidden";
+  };
+
+  const handleGenerationenRechnerToBudget = () => {
+    setIsGenerationenRechnerOpen(false);
+    document.body.style.overflow = "auto";
+    setTimeout(() => {
+      const targetEl = document.getElementById("budgetplaner");
+      if (!targetEl) return;
+      const navHeight = navRef.current ? navRef.current.getBoundingClientRect().height : 0;
+      const targetTop = targetEl.getBoundingClientRect().top + window.scrollY - navHeight + 1;
+      window.scrollTo({ top: Math.max(0, Math.round(targetTop)), behavior: "smooth" });
+    }, 50);
+  };
+
+  const handleOpenBruttoNetto = (e?: React.MouseEvent) => {
+    if (e) e.preventDefault();
+    setIsMenuOpen(false);
+    setIsRechnerHoverOpen(false);
+    setIsRechnerClickOpen(false);
+    setIsMobileRechnerOpen(false);
+    setIsBruttoNettoOpen(true);
+    document.body.style.overflow = "hidden";
+  };
+
+  const handleCloseBruttoNetto = () => {
+    setIsBruttoNettoOpen(false);
+    document.body.style.overflow = "auto";
+  };
+
+  const handleBruttoNettoToAudit = () => {
+    setIsBruttoNettoOpen(false);
+    setIsModalOpen(true);
+    document.body.style.overflow = "hidden";
+  };
+
+  const handleBruttoNettoToBudgetPlaner = () => {
+    setIsBruttoNettoOpen(false);
+    document.body.style.overflow = "auto";
+    setTimeout(() => {
+      const targetEl = document.getElementById("budgetplaner");
+      if (!targetEl) return;
+      const navHeight = navRef.current ? navRef.current.getBoundingClientRect().height : 0;
+      const targetTop = targetEl.getBoundingClientRect().top + window.scrollY - navHeight + 1;
+      window.scrollTo({ top: Math.max(0, Math.round(targetTop)), behavior: "smooth" });
+    }, 50);
+  };
+
+  const handleBruttoNettoToBudgetRechner = (monthlyNetAmount: number) => {
+    setIsBruttoNettoOpen(false);
+    setBudgetPrefilledNetIncome(monthlyNetAmount);
+    setBudgetPrefillVersion((prev) => prev + 1);
+    setIsBudgetRechnerOpen(true);
+    document.body.style.overflow = "hidden";
+  };
+
+  const handleBruttoNettoToCompound = (monthlySavingsAmount: number) => {
+    setIsBruttoNettoOpen(false);
+    setEtfPrefilledSavings(monthlySavingsAmount);
+    setEtfPrefillSourceLabel("Aus Brutto-Netto-Rechner übernommen");
+    setEtfPrefillVersion((prev) => prev + 1);
+    setIsEtfRechnerOpen(true);
+    document.body.style.overflow = "hidden";
+  };
+
+  const handleOpenBudgetRechner = (e?: React.MouseEvent) => {
+    if (e) e.preventDefault();
+    setIsMenuOpen(false);
+    setIsRechnerHoverOpen(false);
+    setIsRechnerClickOpen(false);
+    setIsMobileRechnerOpen(false);
+    setIsBudgetRechnerOpen(true);
+    document.body.style.overflow = "hidden";
+  };
+
+  const handleCloseBudgetRechner = () => {
+    setIsBudgetRechnerOpen(false);
+    document.body.style.overflow = "auto";
+  };
+
+  const handleBudgetRechnerToAudit = () => {
+    setIsBudgetRechnerOpen(false);
+    setIsModalOpen(true);
+    document.body.style.overflow = "hidden";
+  };
+
+  const handleBudgetRechnerToBudget = () => {
+    setIsBudgetRechnerOpen(false);
+    document.body.style.overflow = "auto";
+    setTimeout(() => {
+      const targetEl = document.getElementById("budgetplaner");
+      if (!targetEl) return;
+      const navHeight = navRef.current ? navRef.current.getBoundingClientRect().height : 0;
+      const targetTop = targetEl.getBoundingClientRect().top + window.scrollY - navHeight + 1;
+      window.scrollTo({ top: Math.max(0, Math.round(targetTop)), behavior: "smooth" });
+    }, 50);
+  };
+
+  const handleBudgetRechnerToCompound = (monthlySavingsAmount: number) => {
+    setIsBudgetRechnerOpen(false);
+    setEtfPrefilledSavings(monthlySavingsAmount);
+    setEtfPrefillSourceLabel("Aus Budget-Rechner übernommen");
+    setEtfPrefillVersion((prev) => prev + 1);
+    setIsEtfRechnerOpen(true);
+    document.body.style.overflow = "hidden";
+  };
+
+  const handleOpenEtfRechner = (e?: React.MouseEvent) => {
+    if (e) e.preventDefault();
+    setIsMenuOpen(false);
+    setIsRechnerHoverOpen(false);
+    setIsRechnerClickOpen(false);
+    setIsMobileRechnerOpen(false);
+    setIsEtfRechnerOpen(true);
+    document.body.style.overflow = "hidden";
+  };
+
+  const handleCloseEtfRechner = () => {
+    setIsEtfRechnerOpen(false);
+    document.body.style.overflow = "auto";
+  };
+
+  const handleEtfRechnerToAudit = () => {
+    setIsEtfRechnerOpen(false);
+    setIsModalOpen(true);
+    document.body.style.overflow = "hidden";
+  };
+
+  const handleEtfRechnerToBudget = () => {
+    setIsEtfRechnerOpen(false);
+    document.body.style.overflow = "auto";
+    setTimeout(() => {
+      const targetEl = document.getElementById("budgetplaner");
+      if (!targetEl) return;
+      const navHeight = navRef.current ? navRef.current.getBoundingClientRect().height : 0;
+      const targetTop = targetEl.getBoundingClientRect().top + window.scrollY - navHeight + 1;
+      window.scrollTo({ top: Math.max(0, Math.round(targetTop)), behavior: "smooth" });
+    }, 50);
+  };
+
+  const handleOpenFreiheitsRechner = (e?: React.MouseEvent) => {
+    if (e) e.preventDefault();
+    setIsMenuOpen(false);
+    setIsRechnerHoverOpen(false);
+    setIsRechnerClickOpen(false);
+    setIsMobileRechnerOpen(false);
+    setIsFreiheitsRechnerOpen(true);
+    document.body.style.overflow = "hidden";
+  };
+
+  const handleCloseFreiheitsRechner = () => {
+    setIsFreiheitsRechnerOpen(false);
+    document.body.style.overflow = "auto";
+  };
+
+  const handleFreiheitsRechnerToAudit = () => {
+    setIsFreiheitsRechnerOpen(false);
+    setIsModalOpen(true);
+    document.body.style.overflow = "hidden";
+  };
+
+  const handleFreiheitsRechnerToBudget = () => {
+    setIsFreiheitsRechnerOpen(false);
+    document.body.style.overflow = "auto";
+    setTimeout(() => {
+      const targetEl = document.getElementById("budgetplaner");
+      if (!targetEl) return;
+      const navHeight = navRef.current ? navRef.current.getBoundingClientRect().height : 0;
+      const targetTop = targetEl.getBoundingClientRect().top + window.scrollY - navHeight + 1;
+      window.scrollTo({ top: Math.max(0, Math.round(targetTop)), behavior: "smooth" });
+    }, 50);
+  };
+
+  const handleFreiheitsRechnerToGenerationen = (payload: {
+    startCapital: number;
+    monthlySavings: number;
+  }) => {
+    setIsFreiheitsRechnerOpen(false);
+    setGenPrefilledStartCapital(payload.startCapital);
+    setGenPrefilledMonthlySavings(payload.monthlySavings);
+    setGenPrefillVersion((prev) => prev + 1);
+    setIsGenerationenRechnerOpen(true);
+    document.body.style.overflow = "hidden";
   };
   const handleOpenPremiumModal = (e: any) => {
     e.preventDefault();
@@ -787,18 +1054,104 @@ export default function App() {
                 role="menu"
                 className="absolute left-0 mt-2.5 w-60 sm:w-64 bg-[#111111]/95 backdrop-blur-xl border border-[#e0937a]/40 rounded-lg shadow-[0_20px_50px_rgba(0,0,0,0.85),0_0_25px_rgba(224,147,122,0.15)] py-2 z-[120] overflow-hidden"
               >
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={handleOpenWealthRank}
-                  className="w-full flex items-center justify-between px-4 py-2.5 text-xs sm:text-sm font-semibold text-[#e0937a] bg-[#e0937a]/10 border-b border-[#e0937a]/20 hover:bg-[#e0937a]/20 hover:text-[#efe7dd] transition-colors duration-200 cursor-pointer"
-                >
-                  <span className="flex items-center gap-2">
-                    <BarChart className="w-3.5 h-3.5 text-[#e0937a]" />
-                    <span>Vermögens-Check</span>
-                  </span>
-                  <ChevronRight className="w-3.5 h-3.5 text-[#e0937a]" />
-                </button>
+                <div className="border-b border-[#e0937a]/20">
+                  <button
+                    type="button"
+                    aria-expanded={isMobileRechnerOpen}
+                    onClick={() => setIsMobileRechnerOpen((prev) => !prev)}
+                    className={`w-full flex items-center justify-between px-4 py-2.5 text-xs sm:text-sm font-semibold text-[#e0937a] border-l-2 hover:bg-[#e0937a]/20 hover:text-[#efe7dd] transition-colors duration-200 cursor-pointer ${
+                      activeSection === "#rechner-hub"
+                        ? "border-[#e0937a] bg-[#e0937a]/20"
+                        : "border-transparent bg-[#e0937a]/10"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <Calculator className="w-3.5 h-3.5 text-[#e0937a]" />
+                      <span>Rechner</span>
+                    </span>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 text-[#e0937a] transition-transform duration-200 ${
+                        isMobileRechnerOpen ? "rotate-180" : ""
+                      }`}
+                    />
+                  </button>
+                  {isMobileRechnerOpen && (
+                    <div className="bg-[#0a0a0a]/90 border-t border-[#e0937a]/20 py-1">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={handleOpenBruttoNetto}
+                        className="w-full flex items-center justify-between pl-6 pr-3.5 py-2 text-xs sm:text-sm font-medium text-[#efe7dd] hover:bg-[#e0937a]/15 hover:text-[#e0937a] transition-colors duration-200 cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <Wallet className="w-3.5 h-3.5 shrink-0 text-[#e0937a]" />
+                          <span className="truncate">Brutto-Netto-Rechner</span>
+                        </span>
+                        <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#e0937a]/80" />
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={handleOpenBudgetRechner}
+                        className="w-full flex items-center justify-between pl-6 pr-3.5 py-2 text-xs sm:text-sm font-medium text-[#efe7dd] hover:bg-[#e0937a]/15 hover:text-[#e0937a] transition-colors duration-200 cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <PieChart className="w-3.5 h-3.5 shrink-0 text-[#e0937a]" />
+                          <span className="truncate">Budget-Rechner</span>
+                        </span>
+                        <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#e0937a]/80" />
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={handleOpenEtfRechner}
+                        className="w-full flex items-center justify-between pl-6 pr-3.5 py-2 text-xs sm:text-sm font-medium text-[#efe7dd] hover:bg-[#e0937a]/15 hover:text-[#e0937a] transition-colors duration-200 cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <LineChart className="w-3.5 h-3.5 shrink-0 text-[#e0937a]" />
+                          <span className="truncate">Zinseszins-Rechner</span>
+                        </span>
+                        <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#e0937a]/80" />
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={handleOpenFreiheitsRechner}
+                        className="w-full flex items-center justify-between pl-6 pr-3.5 py-2 text-xs sm:text-sm font-medium text-[#efe7dd] hover:bg-[#e0937a]/15 hover:text-[#e0937a] transition-colors duration-200 cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <Compass className="w-3.5 h-3.5 shrink-0 text-[#e0937a]" />
+                          <span className="truncate">Freiheits-Rechner</span>
+                        </span>
+                        <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#e0937a]/80" />
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={handleOpenWealthRank}
+                        className="w-full flex items-center justify-between pl-6 pr-3.5 py-2 text-xs sm:text-sm font-medium text-[#efe7dd] hover:bg-[#e0937a]/15 hover:text-[#e0937a] transition-colors duration-200 cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <BarChart className="w-3.5 h-3.5 shrink-0 text-[#e0937a]" />
+                          <span className="truncate">Vermögens-Check</span>
+                        </span>
+                        <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#e0937a]/80" />
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={handleOpenGenerationenRechner}
+                        className="w-full flex items-center justify-between pl-6 pr-3.5 py-2 text-xs sm:text-sm font-medium text-[#efe7dd] hover:bg-[#e0937a]/15 hover:text-[#e0937a] transition-colors duration-200 cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <TrendingUp className="w-3.5 h-3.5 shrink-0 text-[#e0937a]" />
+                          <span className="truncate">Generationen-Rechner</span>
+                        </span>
+                        <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#e0937a]/80" />
+                      </button>
+                    </div>
+                  )}
+                </div>
                 {menuItems.map((item) => {
                   const isActive = activeSection === item.href;
                   return (
@@ -825,21 +1178,129 @@ export default function App() {
               </div>
             )}
           </div>
-          <button
-            type="button"
-            onClick={handleOpenWealthRank}
-            className={`hidden lg:inline-flex items-center gap-2 font-semibold text-[#efe7dd] bg-[#111111]/70 border border-[#e0937a]/40 rounded-sm hover:border-[#e0937a] hover:text-[#e0937a] hover:bg-[#e0937a]/10 transition-all duration-300 cursor-pointer ${isScrolled ? 'text-xs px-3.5 py-2' : 'text-sm px-4 py-2.5'}`}
+          <div
+            ref={rechnerDropdownRef}
+            className="hidden lg:block relative"
+            onMouseEnter={() => setIsRechnerHoverOpen(true)}
+            onMouseLeave={() => setIsRechnerHoverOpen(false)}
           >
-            <BarChart className="w-4 h-4 text-[#e0937a]" />
-            <span>Vermögens-Check</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (isRechnerClickOpen) {
+                  setIsRechnerClickOpen(false);
+                  setIsRechnerHoverOpen(false);
+                } else {
+                  setIsRechnerClickOpen(true);
+                }
+              }}
+              aria-expanded={isRechnerDropdownOpen}
+              aria-haspopup="true"
+              className={`inline-flex items-center gap-2 font-semibold text-[#efe7dd] bg-[#111111]/70 border rounded-sm hover:border-[#e0937a] hover:text-[#e0937a] hover:bg-[#e0937a]/10 transition-all duration-300 cursor-pointer ${
+                isRechnerDropdownOpen
+                  ? "border-[#e0937a] text-[#e0937a] bg-[#e0937a]/10"
+                  : "border-[#e0937a]/40"
+              } ${isScrolled ? "text-xs px-3.5 py-2" : "text-sm px-4 py-2.5"}`}
+            >
+              <Calculator className="w-4 h-4 text-[#e0937a]" />
+              <span>Rechner</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 text-[#e0937a] transition-transform duration-200 ${
+                  isRechnerDropdownOpen ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+
+            {isRechnerDropdownOpen && (
+              <div className="absolute left-0 top-full pt-2.5 z-[120]">
+                <div
+                  role="menu"
+                  aria-label="Rechner auswählen"
+                  className="w-72 bg-[#111111]/95 backdrop-blur-xl border border-[#e0937a]/40 rounded-lg shadow-[0_20px_50px_rgba(0,0,0,0.85),0_0_25px_rgba(224,147,122,0.15)] py-1.5 overflow-hidden"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={handleOpenBruttoNetto}
+                    className="w-full flex items-center justify-between px-4 py-3 text-sm font-medium text-[#efe7dd] border-b border-[#e0937a]/15 hover:bg-[#e0937a]/15 hover:text-[#e0937a] transition-colors duration-200 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Wallet className="w-4 h-4 shrink-0 text-[#e0937a]" />
+                      <span>Brutto-Netto-Rechner</span>
+                    </span>
+                    <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#e0937a]/80" />
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={handleOpenBudgetRechner}
+                    className="w-full flex items-center justify-between px-4 py-3 text-sm font-medium text-[#efe7dd] border-b border-[#e0937a]/15 hover:bg-[#e0937a]/15 hover:text-[#e0937a] transition-colors duration-200 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <PieChart className="w-4 h-4 shrink-0 text-[#e0937a]" />
+                      <span>Budget-Rechner</span>
+                    </span>
+                    <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#e0937a]/80" />
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={handleOpenEtfRechner}
+                    className="w-full flex items-center justify-between px-4 py-3 text-sm font-medium text-[#efe7dd] border-b border-[#e0937a]/15 hover:bg-[#e0937a]/15 hover:text-[#e0937a] transition-colors duration-200 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <LineChart className="w-4 h-4 shrink-0 text-[#e0937a]" />
+                      <span>Zinseszins-Rechner</span>
+                    </span>
+                    <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#e0937a]/80" />
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={handleOpenFreiheitsRechner}
+                    className="w-full flex items-center justify-between px-4 py-3 text-sm font-medium text-[#efe7dd] border-b border-[#e0937a]/15 hover:bg-[#e0937a]/15 hover:text-[#e0937a] transition-colors duration-200 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Compass className="w-4 h-4 shrink-0 text-[#e0937a]" />
+                      <span>Freiheits-Rechner</span>
+                    </span>
+                    <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#e0937a]/80" />
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={handleOpenWealthRank}
+                    className="w-full flex items-center justify-between px-4 py-3 text-sm font-medium text-[#efe7dd] border-b border-[#e0937a]/15 hover:bg-[#e0937a]/15 hover:text-[#e0937a] transition-colors duration-200 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <BarChart className="w-4 h-4 shrink-0 text-[#e0937a]" />
+                      <span>Vermögens-Check</span>
+                    </span>
+                    <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#e0937a]/80" />
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={handleOpenGenerationenRechner}
+                    className="w-full flex items-center justify-between px-4 py-3 text-sm font-medium text-[#efe7dd] hover:bg-[#e0937a]/15 hover:text-[#e0937a] transition-colors duration-200 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <TrendingUp className="w-4 h-4 shrink-0 text-[#e0937a]" />
+                      <span>Generationen-Rechner</span>
+                    </span>
+                    <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#e0937a]/80" />
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
         <div className="flex items-center gap-2 sm:gap-4">
-          <a href="#" onClick={handleOpenModal} className={`font-bold text-[#e0937a] border border-[#e0937a]/50 rounded-sm hover:border-[#e0937a] hover:bg-[#e0937a]/10 hover:-translate-y-1 hover:shadow-[0_10px_25px_rgba(224,147,122,0.2)] transition-all duration-300 inline-block text-center leading-tight ${isScrolled ? 'text-[9px] sm:text-xs px-2 sm:px-4 py-1.5 sm:py-2' : 'text-[10px] sm:text-sm px-2.5 sm:px-6 py-2 sm:py-3.5'}`}>
+          <a href="#" onClick={handleOpenModal} className={`inline-flex min-h-[44px] items-center justify-center font-bold text-[#1a1a1a] bg-[#e0937a] rounded-sm hover:bg-[#efe7dd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e0937a]/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#1a1a1a] hover:-translate-y-1 hover:shadow-[0_10px_25px_rgba(224,147,122,0.6)] transition-all duration-300 text-center leading-tight ${isScrolled ? 'text-[9px] sm:text-xs px-2 sm:px-5 py-1.5 sm:py-2' : 'text-[10px] sm:text-sm px-2.5 sm:px-8 py-2 sm:py-3.5'}`}>
             <span className="hidden sm:inline">Kostenloses Erstgespräch</span>
             <span className="sm:hidden">Kostenloses<br/>Erstgespräch</span>
           </a>
-          <a href="#premium" className={`font-bold text-[#1a1a1a] bg-[#e0937a] rounded-sm hover:bg-[#efe7dd] hover:-translate-y-1 hover:shadow-[0_10px_25px_rgba(224,147,122,0.6)] transition-all duration-300 inline-block text-center leading-tight ${isScrolled ? 'text-[9px] sm:text-xs px-2 sm:px-5 py-1.5 sm:py-2' : 'text-[10px] sm:text-sm px-2.5 sm:px-8 py-2 sm:py-3.5'}`}>
+          <a href="#premium" className={`inline-flex min-h-[44px] items-center justify-center font-bold text-[#e0937a] border border-[#e0937a]/50 rounded-sm hover:border-[#e0937a] hover:bg-[#e0937a]/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e0937a]/60 focus-visible:ring-offset-2 focus-visible:ring-offset-[#1a1a1a] hover:-translate-y-1 hover:shadow-[0_10px_25px_rgba(224,147,122,0.2)] transition-all duration-300 text-center leading-tight ${isScrolled ? 'text-[9px] sm:text-xs px-2 sm:px-4 py-1.5 sm:py-2' : 'text-[10px] sm:text-sm px-2.5 sm:px-6 py-2 sm:py-3.5'}`}>
             <span className="hidden sm:inline">Premium Mitglied werden</span>
             <span className="sm:hidden">Premium<br/>Mitglied werden</span>
           </a>
@@ -1202,6 +1663,108 @@ export default function App() {
           <span className="block mt-4 text-xs sm:text-sm font-sans font-bold text-[#e0937a] tracking-widest uppercase not-italic">— Mark Zuckerberg</span>
         </p>
       </div>
+
+      {/* FINANZ-RECHNER SEKTION */}
+      <section
+        id="rechner-hub"
+        aria-labelledby="finanz-rechner-heading"
+        className="scroll-mt-14 sm:scroll-mt-16 md:scroll-mt-[88px] relative bg-[#1a1a1a] border-y border-[#e0937a]/15 py-16 sm:py-20 px-5 sm:px-6 md:px-12 lg:px-24 overflow-hidden"
+      >
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(224,147,122,0.08)_0%,transparent_70%)] pointer-events-none"></div>
+        <div className="relative z-10 max-w-7xl mx-auto">
+          <div className="text-center mb-10 sm:mb-14">
+            <p className="text-[#e0937a] text-xs sm:text-sm font-bold tracking-[0.2em] uppercase mb-2">
+              SELBST-CHECK
+            </p>
+            <h3
+              id="finanz-rechner-heading"
+              className="text-2xl sm:text-3xl md:text-5xl font-bold uppercase mb-4 text-[#efe7dd]"
+            >
+              6 FINANZ-RECHNER
+            </h3>
+            <p className="text-gray-400 font-light text-sm sm:text-base max-w-2xl mx-auto leading-relaxed">
+              Rechne deine eigenen Zahlen durch, bevor wir ins Mentoring gehen.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-5 lg:gap-6 max-w-5xl mx-auto">
+            {[
+              {
+                num: "01",
+                title: "Brutto-Netto",
+                subtitle: "Was bleibt netto?",
+                icon: Wallet,
+                onClick: handleOpenBruttoNetto,
+              },
+              {
+                num: "02",
+                title: "Budget",
+                subtitle: "Ausgaben & Sparquote",
+                icon: PieChart,
+                onClick: handleOpenBudgetRechner,
+              },
+              {
+                num: "03",
+                title: "Zinseszins",
+                subtitle: "Vermögensaufbau",
+                icon: LineChart,
+                onClick: handleOpenEtfRechner,
+              },
+              {
+                num: "04",
+                title: "Freiheit",
+                subtitle: "Entnahme & Zielalter",
+                icon: Compass,
+                onClick: handleOpenFreiheitsRechner,
+              },
+              {
+                num: "05",
+                title: "Vermögens-Check",
+                subtitle: "Dein Vergleich",
+                icon: BarChart,
+                onClick: handleOpenWealthRank,
+              },
+              {
+                num: "06",
+                title: "Generationen",
+                subtitle: "Langfrist-Hebel",
+                icon: TrendingUp,
+                onClick: handleOpenGenerationenRechner,
+              },
+            ].map((tool) => {
+              const Icon = tool.icon;
+              return (
+                <button
+                  key={tool.num}
+                  type="button"
+                  onClick={() => tool.onClick()}
+                  className="relative overflow-hidden bg-[#111] border border-white/5 p-5 sm:p-7 rounded-2xl text-left flex flex-col justify-between min-h-[140px] sm:min-h-[160px] group transition-all duration-500 cursor-pointer hover:border-[#e0937a]/50 hover:bg-gradient-to-br hover:from-[#111] hover:to-[#e0937a]/15 hover:-translate-y-2 hover:shadow-[0_15px_40px_-10px_rgba(224,147,122,0.35)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e0937a]/70 min-w-0"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-2.5 right-3 sm:top-3 sm:right-4 font-serif-elegant text-[64px] sm:text-[84px] font-bold text-white/[0.03] group-hover:text-[#e0937a]/[0.1] group-hover:scale-110 origin-top-right transition-all duration-500 leading-none pointer-events-none select-none"
+                  >
+                    {tool.num}
+                  </span>
+
+                  <div className="relative z-10 w-10 h-10 sm:w-12 sm:h-12 bg-[#e0937a]/10 rounded-full flex items-center justify-center shrink-0 group-hover:scale-110 group-hover:shadow-[0_0_20px_rgba(224,147,122,0.45)] transition-all duration-500">
+                    <Icon className="w-4 h-4 sm:w-5 sm:h-5 text-[#e0937a]" />
+                  </div>
+
+                  <div className="relative z-10 mt-5 min-w-0 w-full">
+                    <span className="block font-serif-elegant text-base sm:text-xl font-semibold text-[#efe7dd] group-hover:text-[#e0937a] transition-colors leading-snug break-words">
+                      {tool.title}
+                    </span>
+                    <span className="block text-[11px] sm:text-sm text-gray-400 font-light mt-1 leading-snug break-words">
+                      {tool.subtitle}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
 
       {}
       <section id="mentoring" className="scroll-mt-14 sm:scroll-mt-16 md:scroll-mt-[88px] relative bg-[#111] pt-16 sm:pt-24 pb-12 px-5 sm:px-6 md:px-12 lg:px-24 overflow-hidden">
@@ -2148,11 +2711,53 @@ export default function App() {
           </div>
         </div>
       )}
+      <BruttoNettoRechnerModal
+        isOpen={isBruttoNettoOpen}
+        onClose={handleCloseBruttoNetto}
+        onOpenAudit={handleBruttoNettoToAudit}
+        onNavigateToBudget={handleBruttoNettoToBudgetPlaner}
+        onTransferToBudgetRechner={handleBruttoNettoToBudgetRechner}
+        onTransferToCompound={handleBruttoNettoToCompound}
+      />
       <WealthRankTool
         isOpen={isWealthRankOpen}
         onClose={handleCloseWealthRank}
         onOpenAudit={handleWealthRankToAudit}
         onNavigateToBudget={handleWealthRankToBudget}
+      />
+      <BudgetRechnerModal
+        isOpen={isBudgetRechnerOpen}
+        onClose={handleCloseBudgetRechner}
+        onOpenAudit={handleBudgetRechnerToAudit}
+        onNavigateToBudget={handleBudgetRechnerToBudget}
+        onContinueToCompound={handleBudgetRechnerToCompound}
+        prefilledNetIncome={budgetPrefilledNetIncome}
+        prefillVersion={budgetPrefillVersion}
+      />
+      <EtfZinseszinsModal
+        isOpen={isEtfRechnerOpen}
+        onClose={handleCloseEtfRechner}
+        onOpenAudit={handleEtfRechnerToAudit}
+        onNavigateToBudget={handleEtfRechnerToBudget}
+        prefilledMonthlySavings={etfPrefilledSavings}
+        prefillVersion={etfPrefillVersion}
+        prefillSourceLabel={etfPrefillSourceLabel}
+      />
+      <FreiheitsRechnerModal
+        isOpen={isFreiheitsRechnerOpen}
+        onClose={handleCloseFreiheitsRechner}
+        onOpenAudit={handleFreiheitsRechnerToAudit}
+        onNavigateToBudget={handleFreiheitsRechnerToBudget}
+        onTransferToGenerationen={handleFreiheitsRechnerToGenerationen}
+      />
+      <GenerationenRechnerModal
+        isOpen={isGenerationenRechnerOpen}
+        onClose={handleCloseGenerationenRechner}
+        onOpenAudit={handleGenerationenRechnerToAudit}
+        onNavigateToBudget={handleGenerationenRechnerToBudget}
+        prefilledStartCapital={genPrefilledStartCapital}
+        prefilledMonthlySavings={genPrefilledMonthlySavings}
+        prefillVersion={genPrefillVersion}
       />
       <Analytics />
     </div>
