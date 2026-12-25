@@ -810,6 +810,9 @@ export const GenerationenRechnerModal: React.FC<GenerationenRechnerModalProps> =
               <Calculator className="h-3 w-3 shrink-0" />
               <span>Generationen-Rechner</span>
             </span>
+            <span className="text-[11px] font-medium text-[#e0937a]/80 tabular-nums whitespace-nowrap">
+              Schritt 6 / 6
+            </span>
           </div>
 
           <div className="mt-2.5 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
@@ -1740,6 +1743,18 @@ export const GenerationenRechnerModal: React.FC<GenerationenRechnerModalProps> =
             </p>
             <p className="mt-1 text-[10px] font-medium tracking-[0.22em] text-[#e0937a]/80">
               yagibasan-capital.de
+            </p>
+          </div>
+
+          {/* Abschluss-Hinweis (Schritt 6 / 6) */}
+          <div className="rounded-xl border border-[#e0937a]/25 bg-[#111] p-4">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#e0937a]">
+              Abschluss · Schritt 6 / 6
+            </p>
+            <p className="mt-1 text-xs leading-relaxed text-neutral-300">
+              Du kennst jetzt alle deine Kennzahlen – vom Netto bis zum
+              Generationen-Hebel. Im kostenlosen 1:1 Mentoring-Audit setzen wir
+              daraus deinen persönlichen Umsetzungsplan auf.
             </p>
           </div>
 

@@ -26,6 +26,11 @@ export interface EtfZinseszinsModalProps {
   prefillVersion?: number;
   /** Optionaler Hinweistext für das Übernahme-Badge */
   prefillSourceLabel?: string | null;
+  /** Übergabe in den Freiheits-Rechner (Schritt 03 → 04) */
+  onTransferToFreiheit?: (payload: {
+    startCapital: number;
+    monthlySavings: number;
+  }) => void;
 }
 
 type SavingsInterval = 'monthly' | 'yearly';
@@ -188,6 +193,7 @@ export const EtfZinseszinsModal: React.FC<EtfZinseszinsModalProps> = ({
   prefilledMonthlySavings = null,
   prefillVersion = 0,
   prefillSourceLabel = null,
+  onTransferToFreiheit,
 }) => {
   const [startCapital, setStartCapital] = useState<number>(
     LIMITS.startCapital.defaultValue
@@ -660,6 +666,9 @@ export const EtfZinseszinsModal: React.FC<EtfZinseszinsModalProps> = ({
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[#e0937a]/35 bg-[#e0937a]/10 px-2.5 py-0.5 text-[11px] sm:text-xs font-semibold tracking-[0.14em] text-[#e0937a]">
               <LineChart className="h-3 w-3" />
               <span>Zinseszins-Rechner</span>
+            </span>
+            <span className="text-[11px] font-medium text-[#e0937a]/80 tabular-nums whitespace-nowrap">
+              Schritt 3 / 6
             </span>
           </div>
 
@@ -1581,6 +1590,51 @@ export const EtfZinseszinsModal: React.FC<EtfZinseszinsModalProps> = ({
               </div>
             </div>
           </div>
+
+          {/* Einheitliche „Nächster Schritt“-Karte (03 → 04) */}
+          {onTransferToFreiheit && (
+            <div className="rounded-xl border border-[#e0937a]/25 bg-[#111] p-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#e0937a]">
+                    Nächster Schritt
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-neutral-300">
+                    Prüfe mit{' '}
+                    <span className="font-semibold text-[#efe7dd] tabular-nums">
+                      {formatEuro(startCapital)}
+                    </span>{' '}
+                    Startkapital &amp;{' '}
+                    <span className="font-semibold text-[#efe7dd] tabular-nums">
+                      {formatEuro(
+                        interval === 'monthly'
+                          ? savingsAmount
+                          : Math.round(savingsAmount / 12)
+                      )}{' '}
+                      / Mt.
+                    </span>
+                    , wann dein Kapital dein Leben trägt.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onTransferToFreiheit({
+                      startCapital,
+                      monthlySavings:
+                        interval === 'monthly'
+                          ? savingsAmount
+                          : Math.round(savingsAmount / 12),
+                    })
+                  }
+                  className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl border border-[#e0937a]/65 bg-[#e0937a]/15 px-4 py-2.5 text-xs sm:text-sm font-semibold text-[#efe7dd] transition hover:bg-[#e0937a] hover:text-[#0a0a0a] cursor-pointer whitespace-nowrap"
+                >
+                  <span>In Freiheits-Rechner</span>
+                  <ArrowRight className="h-4 w-4 shrink-0" />
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* 4. Footer-Aktionen */}
           <div className="flex flex-col gap-3 pt-1">

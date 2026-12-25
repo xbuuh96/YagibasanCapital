@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { Analytics } from "@vercel/analytics/react";
 import WealthRankTool from "./WealthRankTool";
 import BruttoNettoRechnerModal from "./BruttoNettoRechnerModal";
@@ -6,9 +6,13 @@ import BudgetRechnerModal from "./BudgetRechnerModal";
 import EtfZinseszinsModal from "./EtfZinseszinsModal";
 import FreiheitsRechnerModal from "./FreiheitsRechnerModal";
 import GenerationenRechnerModal from "./GenerationenRechnerModal";
+import FinanzDashboard from "./FinanzDashboard";
+import FinanzDashboardShowcase from "./FinanzDashboardShowcase";
+import SiteFooter from "./SiteFooter";
 import {
   ChevronDown,
   ChevronRight,
+  ArrowLeft,
   ArrowRight,
   BookOpen,
   BarChart,
@@ -17,16 +21,13 @@ import {
   PieChart,
   Wallet,
   Mail,
-  Lock,
   ExternalLink,
   Heart,
   TrendingUp,
-  Brain,
-  Shield,
   LineChart,
-  CalendarDays,
   MessageCircle,
   Check,
+  Minus,
   X,
   Clock,
   Target,
@@ -36,8 +37,7 @@ import {
   TrendingDown,
   Send,
   Loader2,
-  MapPin,
-  Phone,
+  LayoutDashboard,
   Menu,
 } from "lucide-react";
 
@@ -212,8 +212,15 @@ export default function App() {
   const [startkapital, setStartkapital] = useState(10000);
   
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [previousCalculator, setPreviousCalculator] = useState<
+    "bruttoNetto" | "budget" | "etf" | "freiheit" | "wealthRank" | "generationen" | null
+  >(null);
   const [isBruttoNettoOpen, setIsBruttoNettoOpen] = useState(false);
   const [isWealthRankOpen, setIsWealthRankOpen] = useState(false);
+  const [wealthPrefilledWealth, setWealthPrefilledWealth] = useState<number | null>(null);
+  const [wealthPrefilledAge, setWealthPrefilledAge] = useState<number | null>(null);
+  const [wealthPrefilledSavings, setWealthPrefilledSavings] = useState<number | null>(null);
+  const [wealthPrefillVersion, setWealthPrefillVersion] = useState(0);
   const [isBudgetRechnerOpen, setIsBudgetRechnerOpen] = useState(false);
   const [budgetPrefilledNetIncome, setBudgetPrefilledNetIncome] = useState<number | null>(null);
   const [budgetPrefillVersion, setBudgetPrefillVersion] = useState(0);
@@ -222,6 +229,9 @@ export default function App() {
   const [etfPrefillVersion, setEtfPrefillVersion] = useState(0);
   const [etfPrefillSourceLabel, setEtfPrefillSourceLabel] = useState<string | null>(null);
   const [isFreiheitsRechnerOpen, setIsFreiheitsRechnerOpen] = useState(false);
+  const [freiheitPrefilledStartCapital, setFreiheitPrefilledStartCapital] = useState<number | null>(null);
+  const [freiheitPrefilledMonthlySavings, setFreiheitPrefilledMonthlySavings] = useState<number | null>(null);
+  const [freiheitPrefillVersion, setFreiheitPrefillVersion] = useState(0);
   const [isGenerationenRechnerOpen, setIsGenerationenRechnerOpen] = useState(false);
   const [genPrefilledStartCapital, setGenPrefilledStartCapital] = useState<number | null>(null);
   const [genPrefilledMonthlySavings, setGenPrefilledMonthlySavings] = useState<number | null>(null);
@@ -238,28 +248,93 @@ export default function App() {
   const [isNewsletterSubmitting, setIsNewsletterSubmitting] = useState(false);
   const [isNewsletterSuccess, setIsNewsletterSuccess] = useState(false);
   const [auditConsent, setAuditConsent] = useState(false);
-  
-  const [isYearly, setIsYearly] = useState(false);
-  const [isPremiumModalOpen, setIsPremiumModalOpen] = useState(false);
+
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [isRechnerHoverOpen, setIsRechnerHoverOpen] = useState(false);
-  const [isRechnerClickOpen, setIsRechnerClickOpen] = useState(false);
-  const isRechnerDropdownOpen = isRechnerHoverOpen || isRechnerClickOpen;
+  const [isDesktopLeistungenOpen, setIsDesktopLeistungenOpen] = useState(false);
+  const [isDesktopRechnerOpen, setIsDesktopRechnerOpen] = useState(false);
   const [isMobileRechnerOpen, setIsMobileRechnerOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<string>("");
   const menuRef = useRef<HTMLDivElement>(null);
-  const rechnerDropdownRef = useRef<HTMLDivElement>(null);
+  const desktopLeistungenRef = useRef<HTMLDivElement>(null);
+  const desktopRechnerRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLElement>(null);
+  const LEGAL_RETURN_SCROLL_KEY = "yc_legal_return_scroll_y";
+  const savedScrollYRef = useRef<number | null>(null);
+  const prevPathRef = useRef<string>(window.location.hash);
+  const pendingRestoreScrollRef = useRef<number | null>(null);
+  const returnToDashboardRef = useRef<boolean>(false);
+
+  const saveScrollBeforeLegal = () => {
+    const y = Math.max(0, Math.round(window.scrollY));
+    savedScrollYRef.current = y;
+    try {
+      window.sessionStorage.setItem(LEGAL_RETURN_SCROLL_KEY, String(y));
+    } catch {
+      // sessionStorage optional
+    }
+  };
+
+  const instantScrollTo = (top: number) => {
+    const target = Math.max(0, Math.round(top));
+    const htmlEl = document.documentElement;
+    const prevBehavior = htmlEl.style.scrollBehavior;
+    htmlEl.style.scrollBehavior = "auto";
+    try {
+      window.scrollTo({ top: target, left: 0, behavior: "instant" as ScrollBehavior });
+    } catch {
+      window.scrollTo(0, target);
+    }
+    window.requestAnimationFrame(() => {
+      htmlEl.style.scrollBehavior = prevBehavior;
+    });
+  };
+
+  const isDashboardHash = (hash: string) => hash === "#dashboard" || hash === "#workbook";
+
+  const closeAllNavDropdowns = () => {
+    setIsMenuOpen(false);
+    setIsDesktopLeistungenOpen(false);
+    setIsDesktopRechnerOpen(false);
+    setIsMobileRechnerOpen(false);
+  };
+
+  const handleLogoClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
+    closeAllNavDropdowns();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (window.history && window.history.replaceState) {
+      window.history.replaceState(null, "", "#");
+    }
+  };
+
+  const handleOpenDashboard = () => {
+    closeAllNavDropdowns();
+    document.body.style.overflow = "auto";
+    returnToDashboardRef.current = false;
+    window.location.hash = "#dashboard";
+  };
 
   const menuItems = [
-    { label: "Meine Geschichte", href: "#about" },
+    { label: "Über mich", href: "#about" },
+    { label: "Der Unterschied", href: "#vergleich" },
     { label: "Mein Depot-Einblick", href: "#depot" },
     { label: "Inflation vs. Investieren", href: "#rechner" },
-    { label: "1:1 Mentoring", href: "#mentoring" },
+    { label: "Die 16 Module", href: "#mentoring" },
+    { label: "Passt das zu dir?", href: "#eignung" },
+    { label: "Der Ablauf", href: "#ablauf" },
+    { label: "Finanz-Dashboard", href: "#finanz-dashboard" },
     { label: "Pakete & Preise", href: "#pakete" },
     { label: "Newsletter", href: "#newsletter" },
     { label: "Budgetplaner", href: "#budgetplaner" },
     { label: "FAQ", href: "#faq" },
+  ];
+
+  const desktopLeistungenItems = [
+    { label: "16 Module", desc: "Struktur & Praxis in 4 Wochen", href: "#mentoring" },
+    { label: "Passt das zu dir?", desc: "Ehrliche Einordnung vorab", href: "#eignung" },
+    { label: "Der Ablauf", desc: "Von Fragebogen bis Übergabe", href: "#ablauf" },
+    { label: "Budgetplaner", desc: "Kostenlose Excel-Vorlage", href: "#budgetplaner" },
+    { label: "Newsletter", desc: "Ruhige Impulse per Mail", href: "#newsletter" },
   ];
 
   const COOKIE_CONSENT_KEY = "yc_cookie_consent_v1";
@@ -271,47 +346,20 @@ export default function App() {
     marketing: false,
   });
 
-  // Pricing Mobile Slider Logic
-  const pricingScrollRef = useRef<HTMLDivElement>(null);
-  const [activeCardIndex, setActiveCardIndex] = useState(1); // 0=Starter, 1=Premium, 2=InnerCircle
-
   useEffect(() => {
-    // Initialer lautloser Scroll zur Mitte (Premium-Karte) auf mobilen Geräten
-    const timer = setTimeout(() => {
-      if (pricingScrollRef.current && window.innerWidth < 768) {
-        const container = pricingScrollRef.current;
-        container.scrollLeft = (container.scrollWidth - container.clientWidth) / 2;
-      }
-    }, 150);
-    return () => clearTimeout(timer);
-  }, []);
-
-  const handlePricingScroll = () => {
-    if (!pricingScrollRef.current) return;
-    const { scrollLeft, scrollWidth, clientWidth } = pricingScrollRef.current;
-    const maxScroll = scrollWidth - clientWidth;
-    
-    if (maxScroll <= 0) return; // Auf Desktop abbrechen
-    
-    const scrollPercentage = scrollLeft / maxScroll;
-    if (scrollPercentage < 0.3) {
-      setActiveCardIndex(0); // Starter
-    } else if (scrollPercentage > 0.7) {
-      setActiveCardIndex(2); // Mentoring
-    } else {
-      setActiveCardIndex(1); // Premium (Mitte)
-    }
-  };
-
-  useEffect(() => {
-    const handleScroll = () => setIsScrolled(window.scrollY > 20);
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
+    const handleScroll = () => {
+      setIsScrolled((prev) =>
+        window.scrollY > 60 ? true : window.scrollY < 15 ? false : prev
+      );
+    };
+    handleScroll();
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
   useEffect(() => {
     const updateScrollProgress = () => {
-      if (currentPath === "#impressum" || currentPath === "#datenschutz") {
+      if (currentPath === "#impressum" || currentPath === "#datenschutz" || isDashboardHash(currentPath)) {
         setScrollProgress(0);
         return;
       }
@@ -334,46 +382,84 @@ export default function App() {
   }, [currentPath]);
 
   useEffect(() => {
-    const sectionIds = menuItems.flatMap((item) => {
-      const id = item.href.replace(/^#/, "");
-      return id === "rechner" ? ["rechner", "rechner-hub"] : [id];
-    });
+    const scrollSpyZones: Array<{ id: string; navHref: string }> = [
+      { id: "about", navHref: "#about" },
+      { id: "mission", navHref: "#about" },
+      { id: "werte-leiste", navHref: "#about" },
+      { id: "vergleich", navHref: "#vergleich" },
+      { id: "depot", navHref: "#depot" },
+      { id: "rechner", navHref: "#rechner" },
+      { id: "rechner-hub", navHref: "#rechner-hub" },
+      { id: "mentoring", navHref: "#mentoring" },
+      { id: "eignung", navHref: "#eignung" },
+      { id: "ablauf", navHref: "#ablauf" },
+      { id: "finanz-dashboard", navHref: "#finanz-dashboard" },
+      { id: "pakete", navHref: "#pakete" },
+      { id: "newsletter", navHref: "#newsletter" },
+      { id: "budgetplaner", navHref: "#budgetplaner" },
+      { id: "faq", navHref: "#faq" },
+    ];
+
+    let rafId: number | null = null;
+
     const updateActiveSection = () => {
-      if (currentPath === "#impressum" || currentPath === "#datenschutz") return;
+      rafId = null;
+      if (
+        currentPath === "#impressum" ||
+        currentPath === "#datenschutz" ||
+        isDashboardHash(currentPath)
+      ) {
+        return;
+      }
+
+      const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+      if (maxScroll > 0 && window.scrollY >= maxScroll - 40) {
+        setActiveSection("#faq");
+        return;
+      }
+
       const navHeight = navRef.current ? navRef.current.getBoundingClientRect().height : 0;
-      const triggerY = navHeight + 24;
+      const triggerY = Math.max(120, Math.min(160, Math.round(navHeight + 56)));
       let currentActive = "";
 
-      for (const id of sectionIds) {
-        const el = document.getElementById(id);
+      for (const zone of scrollSpyZones) {
+        const el = document.getElementById(zone.id);
         if (!el) continue;
         const rect = el.getBoundingClientRect();
         if (rect.top <= triggerY && rect.bottom > triggerY) {
-          currentActive = `#${id}`;
+          currentActive = zone.navHref;
           break;
         }
       }
 
       if (!currentActive) {
-        for (const id of sectionIds) {
-          const el = document.getElementById(id);
+        for (const zone of scrollSpyZones) {
+          const el = document.getElementById(zone.id);
           if (!el) continue;
           const rect = el.getBoundingClientRect();
           if (rect.top <= triggerY) {
-            currentActive = `#${id}`;
+            currentActive = zone.navHref;
           }
         }
       }
 
-      setActiveSection(currentActive);
+      setActiveSection((prev) => (prev === currentActive ? prev : currentActive));
+    };
+
+    const scheduleUpdate = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(updateActiveSection);
     };
 
     updateActiveSection();
-    window.addEventListener("scroll", updateActiveSection, { passive: true });
-    window.addEventListener("resize", updateActiveSection);
+    window.addEventListener("scroll", scheduleUpdate, { passive: true });
+    window.addEventListener("resize", scheduleUpdate, { passive: true });
     return () => {
-      window.removeEventListener("scroll", updateActiveSection);
-      window.removeEventListener("resize", updateActiveSection);
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
+      window.removeEventListener("scroll", scheduleUpdate);
+      window.removeEventListener("resize", scheduleUpdate);
     };
   }, [currentPath]);
 
@@ -404,20 +490,28 @@ export default function App() {
   }, [isMenuOpen]);
 
   useEffect(() => {
-    if (!isRechnerDropdownOpen) return;
+    if (!isDesktopLeistungenOpen && !isDesktopRechnerOpen) return;
     const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
       if (
-        rechnerDropdownRef.current &&
-        !rechnerDropdownRef.current.contains(event.target as Node)
+        isDesktopLeistungenOpen &&
+        desktopLeistungenRef.current &&
+        !desktopLeistungenRef.current.contains(target)
       ) {
-        setIsRechnerHoverOpen(false);
-        setIsRechnerClickOpen(false);
+        setIsDesktopLeistungenOpen(false);
+      }
+      if (
+        isDesktopRechnerOpen &&
+        desktopRechnerRef.current &&
+        !desktopRechnerRef.current.contains(target)
+      ) {
+        setIsDesktopRechnerOpen(false);
       }
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        setIsRechnerHoverOpen(false);
-        setIsRechnerClickOpen(false);
+        setIsDesktopLeistungenOpen(false);
+        setIsDesktopRechnerOpen(false);
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
@@ -426,19 +520,106 @@ export default function App() {
       document.removeEventListener("mousedown", handleClickOutside);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [isRechnerDropdownOpen]);
+  }, [isDesktopLeistungenOpen, isDesktopRechnerOpen]);
 
   useEffect(() => {
     const onHashChange = () => {
-      const hash = window.location.hash;
-      setCurrentPath(hash);
-      if (hash === "#impressum" || hash === "#datenschutz" || hash === "" || hash === "#") {
-        window.scrollTo(0, 0);
+      const nextHash = window.location.hash;
+      const prevHash = prevPathRef.current;
+      const wasLegal = prevHash === "#impressum" || prevHash === "#datenschutz";
+      const wasDashboard = isDashboardHash(prevHash);
+      const isNextLegal = nextHash === "#impressum" || nextHash === "#datenschutz";
+      const isNextDashboard = isDashboardHash(nextHash);
+      const isNextHome = nextHash === "" || nextHash === "#";
+
+      // Scroll-Position vor dem Wechsel auf Impressum/Datenschutz sichern (nicht aus Dashboard)
+      if (!wasLegal && !wasDashboard && isNextLegal) {
+        if (savedScrollYRef.current === null) {
+          saveScrollBeforeLegal();
+        }
+        instantScrollTo(0);
+      } else if (wasDashboard && isNextLegal) {
+        savedScrollYRef.current = 0;
+        try {
+          window.sessionStorage.setItem(LEGAL_RETURN_SCROLL_KEY, "0");
+        } catch {
+          // sessionStorage optional
+        }
+        instantScrollTo(0);
+      } else if (isNextDashboard) {
+        // Scroll-Reset auf top: 0 passiert synchron vor dem Paint in useLayoutEffect
+      } else if (wasDashboard && isNextHome && returnToDashboardRef.current) {
+        // Rücksprung zur #finanz-dashboard-Sektion passiert synchron vor dem Paint in useLayoutEffect
+      } else if (wasLegal && isNextHome) {
+        // Bei Rückkehr aus Impressum/Datenschutz gespeicherte Scroll-Position vormerken
+        let restoreY: number | null = savedScrollYRef.current;
+        if (restoreY === null) {
+          try {
+            const raw = window.sessionStorage.getItem(LEGAL_RETURN_SCROLL_KEY);
+            if (raw !== null) {
+              const parsed = Number(raw);
+              if (Number.isFinite(parsed) && parsed >= 0) {
+                restoreY = parsed;
+              }
+            }
+          } catch {
+            // sessionStorage optional
+          }
+        }
+        savedScrollYRef.current = null;
+        try {
+          window.sessionStorage.removeItem(LEGAL_RETURN_SCROLL_KEY);
+        } catch {
+          // sessionStorage optional
+        }
+        pendingRestoreScrollRef.current = restoreY !== null ? restoreY : 0;
+      } else if (isNextLegal || isNextHome) {
+        instantScrollTo(0);
       }
+
+      prevPathRef.current = nextHash;
+      setCurrentPath(nextHash);
     };
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
+
+  // Dashboard-Ansicht immer sofort bei top: 0 öffnen & beim Zurück-Klick sofort zur #finanz-dashboard-Sektion springen
+  useLayoutEffect(() => {
+    if (isDashboardHash(currentPath)) {
+      instantScrollTo(0);
+      return;
+    }
+    if (currentPath === "#impressum" || currentPath === "#datenschutz") return;
+    if (returnToDashboardRef.current) {
+      returnToDashboardRef.current = false;
+      const el = document.getElementById("finanz-dashboard");
+      if (el) {
+        const navHeight =
+          window.innerWidth >= 1024
+            ? 72
+            : navRef.current
+              ? navRef.current.getBoundingClientRect().height
+              : 64;
+        const targetY = Math.max(
+          0,
+          Math.round(el.getBoundingClientRect().top + window.scrollY - navHeight)
+        );
+        instantScrollTo(targetY);
+      }
+    }
+  }, [currentPath]);
+
+  // Gespeicherte Scroll-Position sofort nach dem Rendern der Hauptansicht wiederherstellen
+  useEffect(() => {
+    if (currentPath === "#impressum" || currentPath === "#datenschutz" || isDashboardHash(currentPath)) return;
+    if (pendingRestoreScrollRef.current === null) return;
+    const targetY = pendingRestoreScrollRef.current;
+    pendingRestoreScrollRef.current = null;
+    window.requestAnimationFrame(() => {
+      instantScrollTo(targetY);
+    });
+  }, [currentPath]);
 
   useEffect(() => {
     const targetDate = new Date("2030-06-12T00:00:00").getTime();
@@ -520,13 +701,18 @@ export default function App() {
 
   const handleMenuAnchorClick = (e: React.MouseEvent<HTMLAnchorElement>, href: string) => {
     e.preventDefault();
-    setIsMenuOpen(false);
+    closeAllNavDropdowns();
     setActiveSection(href);
     const targetId = href.replace(/^#/, "");
     const targetEl = document.getElementById(targetId);
     if (!targetEl) return;
 
-    const navHeight = navRef.current ? navRef.current.getBoundingClientRect().height : 0;
+    const navHeight =
+      window.innerWidth >= 1024
+        ? 72
+        : navRef.current
+          ? navRef.current.getBoundingClientRect().height
+          : 0;
     const targetTop = targetEl.getBoundingClientRect().top + window.scrollY - navHeight + 1;
 
     window.scrollTo({
@@ -543,11 +729,17 @@ export default function App() {
   
   const handleOpenModal = (e: any) => {
     e.preventDefault();
+    setPreviousCalculator(null);
     setIsModalOpen(true);
     document.body.style.overflow = "hidden";
   };
   const handleCloseModal = () => {
+    if (previousCalculator) {
+      handleReturnToPreviousCalculator();
+      return;
+    }
     setIsModalOpen(false);
+    setPreviousCalculator(null);
     document.body.style.overflow = "auto";
     setTimeout(() => {
       setIsSuccess(false);
@@ -555,12 +747,40 @@ export default function App() {
     }, 500);
   };
 
+  const handleCloseModalCompletely = () => {
+    setIsModalOpen(false);
+    setPreviousCalculator(null);
+    document.body.style.overflow = "auto";
+    setTimeout(() => {
+      setIsSuccess(false);
+      setIsSubmitting(false);
+    }, 500);
+  };
+
+  const handleReturnToPreviousCalculator = () => {
+    const target = previousCalculator;
+    setIsModalOpen(false);
+    setPreviousCalculator(null);
+    setTimeout(() => {
+      setIsSuccess(false);
+      setIsSubmitting(false);
+    }, 200);
+    if (!target) {
+      document.body.style.overflow = "auto";
+      return;
+    }
+    if (target === "bruttoNetto") setIsBruttoNettoOpen(true);
+    else if (target === "budget") setIsBudgetRechnerOpen(true);
+    else if (target === "etf") setIsEtfRechnerOpen(true);
+    else if (target === "freiheit") setIsFreiheitsRechnerOpen(true);
+    else if (target === "wealthRank") setIsWealthRankOpen(true);
+    else if (target === "generationen") setIsGenerationenRechnerOpen(true);
+    document.body.style.overflow = "hidden";
+  };
+
   const handleOpenWealthRank = (e?: React.MouseEvent) => {
     if (e) e.preventDefault();
-    setIsMenuOpen(false);
-    setIsRechnerHoverOpen(false);
-    setIsRechnerClickOpen(false);
-    setIsMobileRechnerOpen(false);
+    closeAllNavDropdowns();
     setIsWealthRankOpen(true);
     document.body.style.overflow = "hidden";
   };
@@ -572,7 +792,20 @@ export default function App() {
 
   const handleWealthRankToAudit = () => {
     setIsWealthRankOpen(false);
+    setPreviousCalculator("wealthRank");
     setIsModalOpen(true);
+    document.body.style.overflow = "hidden";
+  };
+
+  const handleWealthRankToGenerationen = (payload: {
+    startCapital: number;
+    monthlySavings: number;
+  }) => {
+    setIsWealthRankOpen(false);
+    setGenPrefilledStartCapital(payload.startCapital);
+    setGenPrefilledMonthlySavings(payload.monthlySavings);
+    setGenPrefillVersion((prev) => prev + 1);
+    setIsGenerationenRechnerOpen(true);
     document.body.style.overflow = "hidden";
   };
 
@@ -590,10 +823,7 @@ export default function App() {
 
   const handleOpenGenerationenRechner = (e?: React.MouseEvent) => {
     if (e) e.preventDefault();
-    setIsMenuOpen(false);
-    setIsRechnerHoverOpen(false);
-    setIsRechnerClickOpen(false);
-    setIsMobileRechnerOpen(false);
+    closeAllNavDropdowns();
     setIsGenerationenRechnerOpen(true);
     document.body.style.overflow = "hidden";
   };
@@ -605,6 +835,7 @@ export default function App() {
 
   const handleGenerationenRechnerToAudit = () => {
     setIsGenerationenRechnerOpen(false);
+    setPreviousCalculator("generationen");
     setIsModalOpen(true);
     document.body.style.overflow = "hidden";
   };
@@ -623,10 +854,7 @@ export default function App() {
 
   const handleOpenBruttoNetto = (e?: React.MouseEvent) => {
     if (e) e.preventDefault();
-    setIsMenuOpen(false);
-    setIsRechnerHoverOpen(false);
-    setIsRechnerClickOpen(false);
-    setIsMobileRechnerOpen(false);
+    closeAllNavDropdowns();
     setIsBruttoNettoOpen(true);
     document.body.style.overflow = "hidden";
   };
@@ -638,6 +866,7 @@ export default function App() {
 
   const handleBruttoNettoToAudit = () => {
     setIsBruttoNettoOpen(false);
+    setPreviousCalculator("bruttoNetto");
     setIsModalOpen(true);
     document.body.style.overflow = "hidden";
   };
@@ -673,10 +902,7 @@ export default function App() {
 
   const handleOpenBudgetRechner = (e?: React.MouseEvent) => {
     if (e) e.preventDefault();
-    setIsMenuOpen(false);
-    setIsRechnerHoverOpen(false);
-    setIsRechnerClickOpen(false);
-    setIsMobileRechnerOpen(false);
+    closeAllNavDropdowns();
     setIsBudgetRechnerOpen(true);
     document.body.style.overflow = "hidden";
   };
@@ -688,6 +914,7 @@ export default function App() {
 
   const handleBudgetRechnerToAudit = () => {
     setIsBudgetRechnerOpen(false);
+    setPreviousCalculator("budget");
     setIsModalOpen(true);
     document.body.style.overflow = "hidden";
   };
@@ -715,10 +942,7 @@ export default function App() {
 
   const handleOpenEtfRechner = (e?: React.MouseEvent) => {
     if (e) e.preventDefault();
-    setIsMenuOpen(false);
-    setIsRechnerHoverOpen(false);
-    setIsRechnerClickOpen(false);
-    setIsMobileRechnerOpen(false);
+    closeAllNavDropdowns();
     setIsEtfRechnerOpen(true);
     document.body.style.overflow = "hidden";
   };
@@ -730,6 +954,7 @@ export default function App() {
 
   const handleEtfRechnerToAudit = () => {
     setIsEtfRechnerOpen(false);
+    setPreviousCalculator("etf");
     setIsModalOpen(true);
     document.body.style.overflow = "hidden";
   };
@@ -746,12 +971,21 @@ export default function App() {
     }, 50);
   };
 
+  const handleEtfRechnerToFreiheit = (payload: {
+    startCapital: number;
+    monthlySavings: number;
+  }) => {
+    setIsEtfRechnerOpen(false);
+    setFreiheitPrefilledStartCapital(payload.startCapital);
+    setFreiheitPrefilledMonthlySavings(payload.monthlySavings);
+    setFreiheitPrefillVersion((prev) => prev + 1);
+    setIsFreiheitsRechnerOpen(true);
+    document.body.style.overflow = "hidden";
+  };
+
   const handleOpenFreiheitsRechner = (e?: React.MouseEvent) => {
     if (e) e.preventDefault();
-    setIsMenuOpen(false);
-    setIsRechnerHoverOpen(false);
-    setIsRechnerClickOpen(false);
-    setIsMobileRechnerOpen(false);
+    closeAllNavDropdowns();
     setIsFreiheitsRechnerOpen(true);
     document.body.style.overflow = "hidden";
   };
@@ -763,6 +997,7 @@ export default function App() {
 
   const handleFreiheitsRechnerToAudit = () => {
     setIsFreiheitsRechnerOpen(false);
+    setPreviousCalculator("freiheit");
     setIsModalOpen(true);
     document.body.style.overflow = "hidden";
   };
@@ -779,6 +1014,20 @@ export default function App() {
     }, 50);
   };
 
+  const handleFreiheitsRechnerToWealthRank = (payload: {
+    wealth: number;
+    age: number;
+    monthlySavings: number;
+  }) => {
+    setIsFreiheitsRechnerOpen(false);
+    setWealthPrefilledWealth(payload.wealth);
+    setWealthPrefilledAge(payload.age);
+    setWealthPrefilledSavings(payload.monthlySavings);
+    setWealthPrefillVersion((prev) => prev + 1);
+    setIsWealthRankOpen(true);
+    document.body.style.overflow = "hidden";
+  };
+
   const handleFreiheitsRechnerToGenerationen = (payload: {
     startCapital: number;
     monthlySavings: number;
@@ -790,15 +1039,37 @@ export default function App() {
     setIsGenerationenRechnerOpen(true);
     document.body.style.overflow = "hidden";
   };
-  const handleOpenPremiumModal = (e: any) => {
-    e.preventDefault();
-    setIsPremiumModalOpen(true);
-    document.body.style.overflow = "hidden";
-  };
-  const handleClosePremiumModal = () => {
-    setIsPremiumModalOpen(false);
-    document.body.style.overflow = "auto";
-  };
+
+  useEffect(() => {
+    if (!isModalOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (previousCalculator) {
+        const target = previousCalculator;
+        setIsModalOpen(false);
+        setPreviousCalculator(null);
+        setTimeout(() => {
+          setIsSuccess(false);
+          setIsSubmitting(false);
+        }, 200);
+        window.requestAnimationFrame(() => {
+          if (target === "bruttoNetto") setIsBruttoNettoOpen(true);
+          else if (target === "budget") setIsBudgetRechnerOpen(true);
+          else if (target === "etf") setIsEtfRechnerOpen(true);
+          else if (target === "freiheit") setIsFreiheitsRechnerOpen(true);
+          else if (target === "wealthRank") setIsWealthRankOpen(true);
+          else if (target === "generationen") setIsGenerationenRechnerOpen(true);
+          document.body.style.overflow = "hidden";
+        });
+      } else {
+        handleCloseModalCompletely();
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown, true);
+    return () => document.removeEventListener("keydown", handleKeyDown, true);
+  }, [isModalOpen, previousCalculator]);
 
   const handleSubmit = async (e: any) => {
     e.preventDefault();
@@ -896,7 +1167,7 @@ export default function App() {
     if (hoveredAsset === "etfs") return { pct: depotWerte.etfs, label: "Welt-ETFs", color: colors.etfs };
     if (hoveredAsset === "aktien") return { pct: depotWerte.aktien, label: "Einzelaktien", color: colors.aktien };
     if (hoveredAsset === "krypto") return { pct: depotWerte.krypto, label: "Krypto", color: colors.krypto };
-    return { pct: 100, label: "Echtes Geld", color: "#efe7dd" };
+    return { pct: 100, label: "Gesamtvermögen", color: "#efe7dd" };
   };
   const centerData = getCenterText();
   const circumference = 2 * Math.PI * 40;
@@ -912,16 +1183,304 @@ export default function App() {
   const faqs = [
     { question: "Brauche ich finanzielles Vorwissen?", answer: "Absolut nicht! Jeder fängt mal an. Wir bauen dein Wissen von Grund auf gemeinsam auf. Du lernst Schritt für Schritt, wie du dein Geld planst und anfängst zu investieren." },
     { question: "Ist das hier Anlageberatung?", answer: "Nein. Ich biete keine Anlageberatung an. Ich teile hier meinen eigenen, echten Weg, meine Erfahrungen und meine Strategien mit dir – völlig transparent, damit du daraus lernen kannst." },
-    { question: "Was genau beinhaltet die Premium Mitgliedschaft?", answer: "Du siehst exakt, welche Einzelaktien ich wann kaufe, erhältst Einblick in meinen monatlichen Dividendenkalender und bekommst tiefergehende Strategie-Updates zu meinen Entscheidungen." },
+    { question: "Gibt es ein Abo oder eine Community?", answer: "Aktuell liegt der Fokus auf dem kostenlosen Einstieg (Rechner, Budgetplaner, Newsletter) und dem persönlichen 1:1 Mentoring. Eine bezahlte Community ist perspektivisch geplant." },
     { question: "Wie viel Startkapital brauche ich?", answer: "Vermögensaufbau funktioniert auch mit kleinen Beträgen. Du kannst bereits ab 25€ oder 50€ im Monat einen Sparplan einrichten. Wichtig ist nur, dass du anfängst." },
     { question: "Für wen ist das 1:1 Mentoring gedacht?", answer: "Für alle, die keine Zeit für Trial-and-Error haben. Wenn du eine Abkürzung suchst, um dein Fundament fehlerfrei aufzustellen und eine maßgeschneiderte Strategie für deinen Alltag brauchst." },
-    { question: "Gibt es eine Mindestlaufzeit für Premium?", answer: "Nein. Du kannst die Premium-Mitgliedschaft ganz flexibel testen und sie ist jederzeit monatlich kündbar. Keine versteckten Fallen." },
     { question: "Welche Märkte und Assets handelst du?", answer: "Mein Kernfundament (Core) besteht aus weltweiten ETFs. Dazu kommen als Satelliten ausgewählte Einzelaktien (Fokus auf starke Cashflows & Dividenden) sowie ein kleiner Teil Bitcoin/Krypto." },
     { question: "Wie läuft das Erstgespräch ab?", answer: "Völlig entspannt und kostenlos. Wir lernen uns kurz kennen, schauen wo du aktuell stehst und prüfen, ob mein Mentoring für deine aktuelle Situation überhaupt Sinn macht." }
   ];
 
+  const renderCookieBanner = () => {
+    if (!showCookieBanner) return null;
+    return (
+      <div
+        role="dialog"
+        aria-modal="false"
+        aria-label="Cookie-Einstellungen"
+        className="wb-no-print fixed bottom-3 left-3 right-3 sm:bottom-6 sm:right-6 sm:left-auto z-[190] w-auto sm:w-full sm:max-w-lg max-h-[85vh] overflow-y-auto bg-[#111111]/95 backdrop-blur-xl border border-[#e0937a]/40 rounded-xl shadow-[0_20px_60px_rgba(0,0,0,0.85),0_0_30px_rgba(224,147,122,0.15)] p-5 sm:p-6 text-[#efe7dd]"
+      >
+        <div className="flex items-start gap-3 mb-3">
+          <div className="w-9 h-9 rounded-lg bg-[#e0937a]/10 border border-[#e0937a]/30 flex items-center justify-center flex-shrink-0 mt-0.5">
+            <ShieldCheck className="w-5 h-5 text-[#e0937a]" />
+          </div>
+          <div>
+            <h3 className="font-serif-elegant text-lg sm:text-xl font-bold text-[#efe7dd] leading-snug">
+              Privatsphäre & Cookie-Einstellungen
+            </h3>
+            <p className="text-[11px] uppercase tracking-[0.2em] text-[#e0937a] font-semibold mt-0.5">
+              Yagibasan Capital
+            </p>
+          </div>
+        </div>
+
+        <p className="text-xs sm:text-sm text-gray-300 font-light leading-relaxed mb-4">
+          Wir nutzen technisch notwendige Speicherungen für den sicheren Betrieb dieser Website. Optionale Komfort- oder Marketing-Funktionen aktivieren wir nur mit deiner ausdrücklichen Einwilligung. Mehr dazu findest du in unserer{" "}
+          <a href="#datenschutz" className="text-[#e0937a] hover:underline transition-all">
+            Datenschutzerklärung
+          </a>
+          {" "}und im{" "}
+          <a href="#impressum" className="text-[#e0937a] hover:underline transition-all">
+            Impressum
+          </a>
+          .
+        </p>
+
+        {showCookieSettings && (
+          <div className="bg-[#1a1a1a] border border-white/10 rounded-lg p-4 mb-4 space-y-4">
+            <div className="flex items-start justify-between gap-4 pb-3 border-b border-white/5">
+              <div>
+                <p className="text-xs sm:text-sm font-semibold text-[#efe7dd]">Technisch notwendig</p>
+                <p className="text-[11px] sm:text-xs text-gray-400 font-light leading-relaxed mt-0.5">
+                  Erforderlich für Grundfunktionen und die lokale Speicherung deiner Cookie-Auswahl.
+                </p>
+              </div>
+              <span className="text-[10px] uppercase tracking-widest font-bold text-[#e0937a] bg-[#e0937a]/10 border border-[#e0937a]/30 px-2.5 py-1 rounded-sm whitespace-nowrap flex-shrink-0">
+                Immer aktiv
+              </span>
+            </div>
+
+            <div className="flex items-start justify-between gap-4 pb-3 border-b border-white/5">
+              <div>
+                <p className="text-xs sm:text-sm font-semibold text-[#efe7dd]">Funktional & Komfort</p>
+                <p className="text-[11px] sm:text-xs text-gray-400 font-light leading-relaxed mt-0.5">
+                  Ermöglicht optionale Komfort- und lokale Speicherfunktionen für eine angenehmere Nutzung.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={cookiePreferences.functional}
+                aria-label="Funktionale Cookies umschalten"
+                onClick={() =>
+                  setCookiePreferences((prev) => ({
+                    ...prev,
+                    functional: !prev.functional,
+                  }))
+                }
+                className={`w-11 h-6 rounded-full p-0.5 border transition-colors duration-300 flex-shrink-0 cursor-pointer ${
+                  cookiePreferences.functional
+                    ? "bg-[#e0937a]/25 border-[#e0937a]"
+                    : "bg-[#111111] border-white/20"
+                }`}
+              >
+                <span
+                  className={`block w-4 h-4 rounded-full transition-transform duration-300 ${
+                    cookiePreferences.functional
+                      ? "translate-x-5 bg-[#e0937a]"
+                      : "translate-x-0 bg-gray-500"
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-xs sm:text-sm font-semibold text-[#efe7dd]">Marketing & Externe Inhalte</p>
+                <p className="text-[11px] sm:text-xs text-gray-400 font-light leading-relaxed mt-0.5">
+                  Optionale Einbindung externer Inhalte und Reichweiten- bzw. Marketingfunktionen.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={cookiePreferences.marketing}
+                aria-label="Marketing und externe Inhalte umschalten"
+                onClick={() =>
+                  setCookiePreferences((prev) => ({
+                    ...prev,
+                    marketing: !prev.marketing,
+                  }))
+                }
+                className={`w-11 h-6 rounded-full p-0.5 border transition-colors duration-300 flex-shrink-0 cursor-pointer ${
+                  cookiePreferences.marketing
+                    ? "bg-[#e0937a]/25 border-[#e0937a]"
+                    : "bg-[#111111] border-white/20"
+                }`}
+              >
+                <span
+                  className={`block w-4 h-4 rounded-full transition-transform duration-300 ${
+                    cookiePreferences.marketing
+                      ? "translate-x-5 bg-[#e0937a]"
+                      : "translate-x-0 bg-gray-500"
+                  }`}
+                />
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={handleAcceptNecessaryCookies}
+            className="w-full px-4 py-3 rounded-sm bg-[#1a1a1a] border border-[#e0937a] text-[#efe7dd] font-semibold text-xs sm:text-sm hover:bg-[#e0937a] hover:text-[#1a1a1a] transition-all duration-300 cursor-pointer"
+          >
+            Nur notwendige
+          </button>
+          <button
+            type="button"
+            onClick={handleAcceptAllCookies}
+            className="w-full px-4 py-3 rounded-sm bg-[#1a1a1a] border border-[#e0937a] text-[#efe7dd] font-semibold text-xs sm:text-sm hover:bg-[#e0937a] hover:text-[#1a1a1a] transition-all duration-300 cursor-pointer"
+          >
+            Alle akzeptieren
+          </button>
+        </div>
+
+        <div className="mt-3 flex flex-col sm:flex-row items-center justify-between gap-2.5 pt-3 border-t border-white/10">
+          <button
+            type="button"
+            onClick={() => setShowCookieSettings((prev) => !prev)}
+            className="inline-flex items-center gap-1.5 text-xs text-gray-300 hover:text-[#e0937a] transition-colors cursor-pointer bg-transparent border-0 p-1"
+          >
+            <Settings className="w-3.5 h-3.5 text-[#e0937a]" />
+            <span>{showCookieSettings ? "Einstellungen ausblenden" : "Einstellungen anpassen"}</span>
+            <ChevronDown
+              className={`w-3.5 h-3.5 transition-transform duration-300 ${
+                showCookieSettings ? "rotate-180" : ""
+              }`}
+            />
+          </button>
+
+          {showCookieSettings && (
+            <button
+              type="button"
+              onClick={handleSaveCustomCookies}
+              className="w-full sm:w-auto px-5 py-2.5 rounded-sm bg-[#e0937a] text-[#1a1a1a] font-bold text-xs sm:text-sm hover:bg-[#efe7dd] transition-all duration-300 cursor-pointer"
+            >
+              Auswahl speichern
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   if (currentPath === "#impressum") return <Impressum />;
   if (currentPath === "#datenschutz") return <Datenschutz />;
+  if (isDashboardHash(currentPath)) {
+    return (
+      <>
+        <style dangerouslySetInnerHTML={{ __html: `
+          @font-face { font-display: swap; font-family: 'Montserrat'; font-style: normal; font-weight: 300; src: url('/fonts/montserrat-v31-latin-300.woff2') format('woff2'); }
+          @font-face { font-display: swap; font-family: 'Montserrat'; font-style: normal; font-weight: 400; src: url('/fonts/montserrat-v31-latin-regular.woff2') format('woff2'); }
+          @font-face { font-display: swap; font-family: 'Montserrat'; font-style: normal; font-weight: 500; src: url('/fonts/montserrat-v31-latin-500.woff2') format('woff2'); }
+          @font-face { font-display: swap; font-family: 'Montserrat'; font-style: normal; font-weight: 600; src: url('/fonts/montserrat-v31-latin-600.woff2') format('woff2'); }
+          @font-face { font-display: swap; font-family: 'Montserrat'; font-style: normal; font-weight: 700; src: url('/fonts/montserrat-v31-latin-700.woff2') format('woff2'); }
+          @font-face { font-display: swap; font-family: 'Playfair Display'; font-style: normal; font-weight: 400; src: url('/fonts/playfair-display-v40-latin-regular.woff2') format('woff2'); }
+          @font-face { font-display: swap; font-family: 'Playfair Display'; font-style: normal; font-weight: 600; src: url('/fonts/playfair-display-v40-latin-600.woff2') format('woff2'); }
+          @font-face { font-display: swap; font-family: 'Playfair Display'; font-style: normal; font-weight: 700; src: url('/fonts/playfair-display-v40-latin-700.woff2') format('woff2'); }
+        ` }} />
+        <FinanzDashboard
+          onBack={() => {
+            returnToDashboardRef.current = true;
+            window.location.hash = "";
+          }}
+          onOpenAudit={() => {
+            setPreviousCalculator(null);
+            setIsModalOpen(true);
+            document.body.style.overflow = "hidden";
+          }}
+        />
+        <div className="wb-no-print">
+          <SiteFooter onOpenCookieSettings={handleOpenCookieSettings} />
+        </div>
+        {isModalOpen && (
+          <div
+            onClick={(e) => {
+              if (e.target === e.currentTarget) handleCloseModal();
+            }}
+            className="fixed inset-0 z-[200] flex items-center justify-center p-0 sm:p-4 md:p-6 bg-black/90 sm:bg-black/80 backdrop-blur-md overflow-y-auto"
+          >
+            <div className="relative w-full h-full sm:h-auto sm:max-w-4xl bg-[#111] sm:border border-[#e0937a]/30 sm:rounded-2xl shadow-[0_0_50px_rgba(224,147,122,0.15)] my-auto flex flex-col sm:max-h-[90vh]">
+              <button
+                onClick={handleCloseModal}
+                aria-label="Mentoring-Audit schließen"
+                className="absolute top-4 sm:top-6 right-4 sm:right-6 text-gray-400 hover:text-[#e0937a] hover:rotate-90 transition-all z-20 bg-black/50 sm:bg-transparent p-2 sm:p-0 rounded-full sm:rounded-none cursor-pointer"
+              >
+                <X className="w-6 h-6 sm:w-8 sm:h-8" />
+              </button>
+              <div className="p-5 sm:p-8 md:p-12 overflow-y-auto custom-scrollbar h-full">
+                {!isSuccess ? (
+                  <form onSubmit={handleSubmit} className="space-y-6 pb-8 sm:pb-0">
+                    <div className="text-center border-b border-white/10 pb-6 pt-4 sm:pt-0">
+                      <img src="/YAGIBASAN_CAPITAL_Gesamtes_Logo_Verlauf_HighRes.png" alt="Yagibasan Capital Logo" className="w-20 h-20 sm:w-28 sm:h-28 mx-auto object-contain mb-4 drop-shadow-[0_0_15px_rgba(224,147,122,0.3)]" />
+                      <h2 className="text-[#e0937a] text-xs sm:text-sm font-bold tracking-[0.2em] uppercase mb-2">Mentoring-Audit</h2>
+                      <h3 className="text-2xl sm:text-3xl font-bold font-serif-elegant text-[#efe7dd] mb-2">Der Status Quo</h3>
+                      <p className="text-gray-400 font-light text-xs sm:text-sm max-w-xl mx-auto leading-relaxed">
+                        Finanzielle Autonomie beginnt mit radikaler Ehrlichkeit. Teile hier kurz deine Ausgangslage für unser kostenloses Erstgespräch.
+                      </p>
+                    </div>
+                    <div className="space-y-4 bg-[#1a1a1a] p-5 sm:p-7 rounded-xl border border-white/5">
+                      <div>
+                        <label className="block text-xs sm:text-sm font-medium text-gray-300 mb-1.5">1. Alter &amp; aktuelle berufliche Situation</label>
+                        <input type="text" name="1_alter_beruf" placeholder="z. B. 30, Industriemechaniker / Angestellter" required className="w-full bg-[#111] border border-white/10 rounded-sm px-3 sm:px-4 py-2.5 text-sm text-[#efe7dd] focus:outline-none focus:border-[#e0937a]" />
+                      </div>
+                      <div>
+                        <label className="block text-xs sm:text-sm font-medium text-gray-300 mb-1.5">2. Dein aktuelles Ziel &amp; offene Fragen</label>
+                        <textarea name="dashboard_anfrage_ziel" rows={3} placeholder="Was möchtest du als Nächstes strukturiert umsetzen?" required className="w-full bg-[#111] border border-white/10 rounded-sm px-3 sm:px-4 py-2.5 text-sm text-[#efe7dd] focus:outline-none focus:border-[#e0937a]" />
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-xs sm:text-sm font-medium text-gray-300 mb-1.5">Vor- &amp; Nachname</label>
+                          <input type="text" name="vor_nachname" placeholder="Max Mustermann" required className="w-full bg-[#111] border border-white/10 rounded-sm px-3 sm:px-4 py-2.5 text-sm text-[#efe7dd] focus:outline-none focus:border-[#e0937a]" />
+                        </div>
+                        <div>
+                          <label className="block text-xs sm:text-sm font-medium text-gray-300 mb-1.5">E-Mail-Adresse</label>
+                          <input type="email" name="email" placeholder="max@beispiel.de" required className="w-full bg-[#111] border border-white/10 rounded-sm px-3 sm:px-4 py-2.5 text-sm text-[#efe7dd] focus:outline-none focus:border-[#e0937a]" />
+                        </div>
+                      </div>
+                      <label className="flex items-start gap-2.5 text-xs text-gray-400 cursor-pointer pt-1">
+                        <input
+                          type="checkbox"
+                          checked={auditConsent}
+                          onChange={(e) => setAuditConsent(e.target.checked)}
+                          required
+                          className="mt-0.5 h-4 w-4 accent-[#e0937a]"
+                        />
+                        <span>
+                          Ich stimme der Verarbeitung meiner Angaben gemäß der{" "}
+                          <a href="#datenschutz" onClick={handleCloseModalCompletely} className="text-[#e0937a] hover:underline">
+                            Datenschutzerklärung
+                          </a>{" "}
+                          zu.
+                        </span>
+                      </label>
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={isSubmitting || !auditConsent}
+                      className="w-full min-h-[48px] bg-[#e0937a] text-[#1a1a1a] font-bold rounded-sm hover:bg-[#efe7dd] transition-all cursor-pointer disabled:opacity-50"
+                    >
+                      {isSubmitting ? "Wird gesendet …" : "Mentoring-Audit anfragen"}
+                    </button>
+                  </form>
+                ) : (
+                  <div className="text-center py-16 flex flex-col items-center">
+                    <div className="w-20 h-20 bg-[#e0937a]/20 rounded-full flex items-center justify-center mb-6">
+                      <Check className="w-10 h-10 text-[#e0937a]" />
+                    </div>
+                    <h3 className="text-2xl sm:text-3xl font-bold font-serif-elegant text-[#efe7dd] mb-3">
+                      Audit erfolgreich übermittelt.
+                    </h3>
+                    <p className="text-gray-400 font-light text-sm max-w-md mx-auto leading-relaxed">
+                      Ich habe deine Daten erhalten und melde mich in Kürze bei dir.
+                    </p>
+                    <button
+                      onClick={handleCloseModal}
+                      className="mt-8 bg-[#e0937a] text-[#1a1a1a] font-bold px-8 py-3.5 rounded-sm hover:bg-[#efe7dd] transition-all cursor-pointer"
+                    >
+                      Schließen
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+        {renderCookieBanner()}
+      </>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#1a1a1a] text-[#efe7dd] font-['Montserrat',sans-serif] selection:bg-[#e0937a] selection:text-[#1a1a1a] flex flex-col">
@@ -1013,343 +1572,567 @@ export default function App() {
         .font-serif-elegant { font-family: 'Playfair Display', serif; }
       `}} />
 
-      {/* NAVBAR */}
-      <nav ref={navRef} className={`sticky top-0 z-[100] flex items-center justify-between px-5 sm:px-6 md:px-12 lg:px-24 bg-[#1a1a1a]/90 backdrop-blur-xl border-b border-white/5 shadow-[0_10px_30px_-15px_rgba(0,0,0,0.8)] transition-all duration-500 ${isScrolled ? 'py-2 md:py-3' : 'py-4 md:py-5'}`}>
+      {/* EIGENSTÄNDIGE SCROLL-PROGRESS-LEISTE */}
+      {currentPath !== "#impressum" && currentPath !== "#datenschutz" && (
         <div
           aria-hidden="true"
-          className="absolute top-0 left-0 w-full h-[2px] bg-white/5 pointer-events-none"
+          className={`fixed top-0 left-0 right-0 h-[2px] z-[110] bg-[#0a0a0a]/80 pointer-events-none overflow-hidden transition-opacity duration-150 ${
+            scrollProgress > 0.005 ? "opacity-100" : "opacity-0"
+          }`}
         >
           <div
-            className="h-full w-full bg-gradient-to-r from-[#c07a63] via-[#e0937a] to-[#efe7dd] shadow-[0_0_8px_rgba(224,147,122,0.45)] will-change-transform"
-            style={{ transform: `scaleX(${scrollProgress})`, transformOrigin: "left" }}
+            className="h-full w-full origin-left bg-gradient-to-r from-[#c07a63] via-[#e0937a] to-[#efe7dd]"
+            style={{ transform: `translate3d(0,0,0) scaleX(${scrollProgress})` }}
           />
         </div>
-        <div className="flex items-center gap-2 sm:gap-4">
-          <a href="#" className="flex items-center hover:scale-105 transition-transform">
-            <img
-              src="/YAGIBASAN_CAPITAL_Gesamtes_Logo_Verlauf_HighRes.png"
-              alt="Yagibasan Capital Logo"
-              className={`object-contain drop-shadow-[0_0_10px_rgba(224,147,122,0.2)] transition-all duration-500 ${isScrolled ? 'w-10 h-10 sm:w-12 sm:h-12 md:w-16 md:h-16' : 'w-14 h-14 sm:w-20 sm:h-20 md:w-24 md:h-24'}`}
-            />
-          </a>
-          <div ref={menuRef} className="relative">
-            <button
-              type="button"
-              onClick={() => setIsMenuOpen((prev) => !prev)}
-              aria-expanded={isMenuOpen}
-              aria-haspopup="true"
-              aria-label="Navigationsmenü öffnen"
-              className={`flex items-center gap-1.5 sm:gap-2 font-semibold text-[#efe7dd] bg-[#111111]/70 border border-[#e0937a]/40 rounded-sm hover:border-[#e0937a] hover:text-[#e0937a] hover:bg-[#e0937a]/10 transition-all duration-300 cursor-pointer ${isScrolled ? 'text-[10px] sm:text-xs px-2.5 sm:px-3.5 py-1.5 sm:py-2' : 'text-xs sm:text-sm px-3 sm:px-4 py-2 sm:py-2.5'}`}
-            >
-              {isMenuOpen ? (
-                <X className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#e0937a]" />
-              ) : (
-                <Menu className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#e0937a]" />
-              )}
-              <span>Menü</span>
-            </button>
+      )}
 
-            {isMenuOpen && (
-              <div
-                role="menu"
-                className="absolute left-0 mt-2.5 w-60 sm:w-64 bg-[#111111]/95 backdrop-blur-xl border border-[#e0937a]/40 rounded-lg shadow-[0_20px_50px_rgba(0,0,0,0.85),0_0_25px_rgba(224,147,122,0.15)] py-2 z-[120] overflow-hidden"
-              >
-                <div className="border-b border-[#e0937a]/20">
-                  <button
-                    type="button"
-                    aria-expanded={isMobileRechnerOpen}
-                    onClick={() => setIsMobileRechnerOpen((prev) => !prev)}
-                    className={`w-full flex items-center justify-between px-4 py-2.5 text-xs sm:text-sm font-semibold text-[#e0937a] border-l-2 hover:bg-[#e0937a]/20 hover:text-[#efe7dd] transition-colors duration-200 cursor-pointer ${
-                      activeSection === "#rechner-hub"
-                        ? "border-[#e0937a] bg-[#e0937a]/20"
-                        : "border-transparent bg-[#e0937a]/10"
-                    }`}
-                  >
-                    <span className="flex items-center gap-2">
-                      <Calculator className="w-3.5 h-3.5 text-[#e0937a]" />
-                      <span>Rechner</span>
-                    </span>
-                    <ChevronDown
-                      className={`w-3.5 h-3.5 text-[#e0937a] transition-transform duration-200 ${
-                        isMobileRechnerOpen ? "rotate-180" : ""
-                      }`}
-                    />
-                  </button>
-                  {isMobileRechnerOpen && (
-                    <div className="bg-[#0a0a0a]/90 border-t border-[#e0937a]/20 py-1">
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={handleOpenBruttoNetto}
-                        className="w-full flex items-center justify-between pl-6 pr-3.5 py-2 text-xs sm:text-sm font-medium text-[#efe7dd] hover:bg-[#e0937a]/15 hover:text-[#e0937a] transition-colors duration-200 cursor-pointer"
-                      >
-                        <span className="flex items-center gap-2 min-w-0">
-                          <Wallet className="w-3.5 h-3.5 shrink-0 text-[#e0937a]" />
-                          <span className="truncate">Brutto-Netto-Rechner</span>
-                        </span>
-                        <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#e0937a]/80" />
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={handleOpenBudgetRechner}
-                        className="w-full flex items-center justify-between pl-6 pr-3.5 py-2 text-xs sm:text-sm font-medium text-[#efe7dd] hover:bg-[#e0937a]/15 hover:text-[#e0937a] transition-colors duration-200 cursor-pointer"
-                      >
-                        <span className="flex items-center gap-2 min-w-0">
-                          <PieChart className="w-3.5 h-3.5 shrink-0 text-[#e0937a]" />
-                          <span className="truncate">Budget-Rechner</span>
-                        </span>
-                        <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#e0937a]/80" />
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={handleOpenEtfRechner}
-                        className="w-full flex items-center justify-between pl-6 pr-3.5 py-2 text-xs sm:text-sm font-medium text-[#efe7dd] hover:bg-[#e0937a]/15 hover:text-[#e0937a] transition-colors duration-200 cursor-pointer"
-                      >
-                        <span className="flex items-center gap-2 min-w-0">
-                          <LineChart className="w-3.5 h-3.5 shrink-0 text-[#e0937a]" />
-                          <span className="truncate">Zinseszins-Rechner</span>
-                        </span>
-                        <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#e0937a]/80" />
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={handleOpenFreiheitsRechner}
-                        className="w-full flex items-center justify-between pl-6 pr-3.5 py-2 text-xs sm:text-sm font-medium text-[#efe7dd] hover:bg-[#e0937a]/15 hover:text-[#e0937a] transition-colors duration-200 cursor-pointer"
-                      >
-                        <span className="flex items-center gap-2 min-w-0">
-                          <Compass className="w-3.5 h-3.5 shrink-0 text-[#e0937a]" />
-                          <span className="truncate">Freiheits-Rechner</span>
-                        </span>
-                        <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#e0937a]/80" />
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={handleOpenWealthRank}
-                        className="w-full flex items-center justify-between pl-6 pr-3.5 py-2 text-xs sm:text-sm font-medium text-[#efe7dd] hover:bg-[#e0937a]/15 hover:text-[#e0937a] transition-colors duration-200 cursor-pointer"
-                      >
-                        <span className="flex items-center gap-2 min-w-0">
-                          <BarChart className="w-3.5 h-3.5 shrink-0 text-[#e0937a]" />
-                          <span className="truncate">Vermögens-Check</span>
-                        </span>
-                        <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#e0937a]/80" />
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={handleOpenGenerationenRechner}
-                        className="w-full flex items-center justify-between pl-6 pr-3.5 py-2 text-xs sm:text-sm font-medium text-[#efe7dd] hover:bg-[#e0937a]/15 hover:text-[#e0937a] transition-colors duration-200 cursor-pointer"
-                      >
-                        <span className="flex items-center gap-2 min-w-0">
-                          <TrendingUp className="w-3.5 h-3.5 shrink-0 text-[#e0937a]" />
-                          <span className="truncate">Generationen-Rechner</span>
-                        </span>
-                        <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#e0937a]/80" />
-                      </button>
-                    </div>
-                  )}
-                </div>
-                {menuItems.map((item) => {
-                  const isActive = activeSection === item.href;
-                  return (
-                    <a
-                      key={item.href}
-                      href={item.href}
-                      role="menuitem"
-                      onClick={(e) => handleMenuAnchorClick(e, item.href)}
-                      className={`flex items-center justify-between px-4 py-2.5 text-xs sm:text-sm transition-colors duration-200 ${
-                        isActive
-                          ? "text-[#e0937a] bg-[#e0937a]/10 border-l-2 border-[#e0937a] font-semibold"
-                          : "text-[#efe7dd] border-l-2 border-transparent hover:text-[#e0937a] hover:bg-[#e0937a]/10 font-medium"
-                      }`}
-                    >
-                      <span>{item.label}</span>
-                      <ChevronRight
-                        className={`w-3.5 h-3.5 transition-colors duration-200 ${
-                          isActive ? "text-[#e0937a]" : "text-gray-500"
-                        }`}
-                      />
-                    </a>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-          <div
-            ref={rechnerDropdownRef}
-            className="hidden lg:block relative"
-            onMouseEnter={() => setIsRechnerHoverOpen(true)}
-            onMouseLeave={() => setIsRechnerHoverOpen(false)}
+      {/* NAVBAR */}
+      <nav
+        ref={navRef}
+        className={`fixed top-0 left-0 right-0 z-[100] transition-[height,padding,background-color,box-shadow] duration-300 ease-out ${
+          isScrolled
+            ? "bg-[#1a1a1a]/[0.92] backdrop-blur-md shadow-[0_10px_30px_-15px_rgba(0,0,0,0.8)]"
+            : "bg-[#1a1a1a] border-b border-white/[0.04]"
+        }`}
+      >
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-[#e0937a]/35 to-transparent transition-opacity duration-300 ${
+            isScrolled ? "opacity-100" : "opacity-0"
+          }`}
+        />
+        {/* DESKTOP NAVBAR (ab lg: / 1024px) */}
+        <div
+          className={`hidden lg:flex max-w-[1440px] mx-auto px-5 xl:px-12 items-center justify-between gap-4 xl:gap-6 transition-[height,padding,background-color,box-shadow] duration-300 ease-out ${
+            isScrolled ? "h-16 lg:h-[72px]" : "h-24 lg:h-28"
+          }`}
+        >
+          {/* Links: Icon + HighRes Kupfer-Wortmarke */}
+          <a
+            href="#"
+            onClick={handleLogoClick}
+            className="flex items-center gap-2.5 lg:gap-3 shrink-0 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e0937a]/70 rounded-sm"
           >
-            <button
-              type="button"
-              onClick={() => {
-                if (isRechnerClickOpen) {
-                  setIsRechnerClickOpen(false);
-                  setIsRechnerHoverOpen(false);
-                } else {
-                  setIsRechnerClickOpen(true);
-                }
-              }}
-              aria-expanded={isRechnerDropdownOpen}
-              aria-haspopup="true"
-              className={`inline-flex items-center gap-2 font-semibold text-[#efe7dd] bg-[#111111]/70 border rounded-sm hover:border-[#e0937a] hover:text-[#e0937a] hover:bg-[#e0937a]/10 transition-all duration-300 cursor-pointer ${
-                isRechnerDropdownOpen
-                  ? "border-[#e0937a] text-[#e0937a] bg-[#e0937a]/10"
-                  : "border-[#e0937a]/40"
-              } ${isScrolled ? "text-xs px-3.5 py-2" : "text-sm px-4 py-2.5"}`}
+            <img
+              src="/Icon_Verlauf_HighRes.png"
+              alt="Yagibasan Capital Icon"
+              className={`object-contain shrink-0 transition-all duration-300 drop-shadow-[0_0_16px_rgba(224,147,122,0.36)] group-hover:drop-shadow-[0_0_20px_rgba(224,147,122,0.48)] ${
+                isScrolled ? "h-8 w-8 lg:h-9 lg:w-9" : "h-11 w-11 lg:h-12 lg:w-12"
+              }`}
+            />
+            <span
+              className={`relative top-[6px] lg:top-[7px] block overflow-hidden shrink-0 transition-[height,width] duration-300 aspect-[2.765/1] ${
+                isScrolled ? "h-7 lg:h-[30px]" : "h-10 lg:h-[44px]"
+              }`}
             >
-              <Calculator className="w-4 h-4 text-[#e0937a]" />
-              <span>Rechner</span>
-              <ChevronDown
-                className={`w-3.5 h-3.5 text-[#e0937a] transition-transform duration-200 ${
-                  isRechnerDropdownOpen ? "rotate-180" : ""
-                }`}
+              <img
+                src="/YAGIBASAN_CAPITAL_Verlauf_HighRes.png"
+                alt="Yagibasan Capital"
+                className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[114.3%] max-w-none h-auto pointer-events-none select-none transition-all duration-300"
               />
-            </button>
+            </span>
+          </a>
 
-            {isRechnerDropdownOpen && (
-              <div className="absolute left-0 top-full pt-2.5 z-[120]">
+          {/* Mitte: 7 ruhige Text-Links mit feiner Kupfer-Unterstreichung */}
+          <div className="flex items-center gap-3.5 xl:gap-6 min-w-0">
+            <a
+              href="#vergleich"
+              onClick={(e) => handleMenuAnchorClick(e, "#vergleich")}
+              className={`relative py-1 text-[12px] xl:text-[13px] tracking-[0.03em] xl:tracking-[0.06em] transition-colors duration-200 whitespace-nowrap after:content-[''] after:absolute after:left-0 after:right-0 after:bottom-0 after:h-px after:bg-gradient-to-r after:from-[#f3c1ae] after:via-[#e0937a] after:to-[#c97a63] after:origin-left after:transition-transform after:duration-300 after:ease-out ${
+                activeSection === "#vergleich"
+                  ? "text-[#e9a892] after:scale-x-100"
+                  : "text-[#d6cec3] hover:text-[#e9a892] after:scale-x-0 hover:after:scale-x-100"
+              }`}
+            >
+              Unterschied
+            </a>
+
+            {/* Leistungen Dropdown */}
+            <div ref={desktopLeistungenRef} className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsDesktopLeistungenOpen((prev) => {
+                    const next = !prev;
+                    if (next) {
+                      setIsDesktopRechnerOpen(false);
+                      setIsMenuOpen(false);
+                    }
+                    return next;
+                  });
+                }}
+                aria-expanded={isDesktopLeistungenOpen}
+                aria-haspopup="true"
+                className={`relative inline-flex items-center gap-1 py-1 text-[12px] xl:text-[13px] tracking-[0.03em] xl:tracking-[0.06em] transition-colors duration-200 whitespace-nowrap cursor-pointer bg-transparent border-0 after:content-[''] after:absolute after:left-0 after:right-0 after:bottom-0 after:h-px after:bg-gradient-to-r after:from-[#f3c1ae] after:via-[#e0937a] after:to-[#c97a63] after:origin-left after:transition-transform after:duration-300 after:ease-out ${
+                  isDesktopLeistungenOpen ||
+                  desktopLeistungenItems.some((item) => activeSection === item.href)
+                    ? "text-[#e9a892] after:scale-x-100"
+                    : "text-[#d6cec3] hover:text-[#e9a892] after:scale-x-0 hover:after:scale-x-100"
+                }`}
+              >
+                <span>Leistungen</span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
+                    isDesktopLeistungenOpen ? "rotate-180 text-[#e9a892]" : "opacity-80"
+                  }`}
+                />
+              </button>
+              {isDesktopLeistungenOpen && (
+                <div
+                  role="menu"
+                  aria-label="Leistungen auswählen"
+                  className="absolute left-1/2 -translate-x-1/2 top-full mt-4 bg-[#1a1a1a]/[0.96] backdrop-blur-md border border-white/[0.08] rounded-xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.65)] min-w-[270px] z-[120]"
+                >
+                  <div
+                    aria-hidden="true"
+                    className="h-px w-full bg-gradient-to-r from-transparent via-[#e0937a]/55 to-transparent"
+                  />
+                  <div className="p-2">
+                    {desktopLeistungenItems.map((item) => {
+                      const isActive = activeSection === item.href;
+                      return (
+                        <a
+                          key={item.href}
+                          href={item.href}
+                          role="menuitem"
+                          onClick={(e) => handleMenuAnchorClick(e, item.href)}
+                          className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg transition-colors duration-200 ${
+                            isActive
+                              ? "text-[#e9a892] bg-[#e0937a]/10"
+                              : "text-[#d6cec3] hover:text-[#efe7dd] hover:bg-white/[0.05]"
+                          }`}
+                        >
+                          <span className="flex flex-col min-w-0">
+                            <span className="text-[13px] font-medium leading-tight">
+                              {item.label}
+                            </span>
+                            <span className="text-[11px] text-[#9b9389] mt-0.5 leading-snug whitespace-nowrap">
+                              {item.desc}
+                            </span>
+                          </span>
+                          <ChevronRight className="w-3.5 h-3.5 opacity-60 shrink-0" />
+                        </a>
+                      );
+                    })}
+                    <div className="my-1.5 border-t border-white/[0.08]" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handleOpenDashboard}
+                      className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-lg text-[13px] font-medium text-[#e9a892] hover:bg-[#e0937a]/12 hover:text-[#f3c1ae] transition-colors duration-200 cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2">
+                        <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
+                        <span>Dashboard öffnen</span>
+                      </span>
+                      <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <a
+              href="#finanz-dashboard"
+              onClick={(e) => handleMenuAnchorClick(e, "#finanz-dashboard")}
+              className={`relative py-1 text-[12px] xl:text-[13px] tracking-[0.03em] xl:tracking-[0.06em] transition-colors duration-200 whitespace-nowrap after:content-[''] after:absolute after:left-0 after:right-0 after:bottom-0 after:h-px after:bg-gradient-to-r after:from-[#f3c1ae] after:via-[#e0937a] after:to-[#c97a63] after:origin-left after:transition-transform after:duration-300 after:ease-out ${
+                activeSection === "#finanz-dashboard"
+                  ? "text-[#e9a892] after:scale-x-100"
+                  : "text-[#d6cec3] hover:text-[#e9a892] after:scale-x-0 hover:after:scale-x-100"
+              }`}
+            >
+              Dashboard
+            </a>
+
+            {/* Rechner Dropdown (Desktop) */}
+            <div ref={desktopRechnerRef} className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsDesktopRechnerOpen((prev) => {
+                    const next = !prev;
+                    if (next) {
+                      setIsDesktopLeistungenOpen(false);
+                      setIsMenuOpen(false);
+                    }
+                    return next;
+                  });
+                }}
+                aria-expanded={isDesktopRechnerOpen}
+                aria-haspopup="true"
+                className={`relative inline-flex items-center gap-1 py-1 text-[12px] xl:text-[13px] tracking-[0.03em] xl:tracking-[0.06em] transition-colors duration-200 whitespace-nowrap cursor-pointer bg-transparent border-0 after:content-[''] after:absolute after:left-0 after:right-0 after:bottom-0 after:h-px after:bg-gradient-to-r after:from-[#f3c1ae] after:via-[#e0937a] after:to-[#c97a63] after:origin-left after:transition-transform after:duration-300 after:ease-out ${
+                  isDesktopRechnerOpen ||
+                  activeSection === "#rechner" ||
+                  activeSection === "#rechner-hub"
+                    ? "text-[#e9a892] after:scale-x-100"
+                    : "text-[#d6cec3] hover:text-[#e9a892] after:scale-x-0 hover:after:scale-x-100"
+                }`}
+              >
+                <span>Rechner</span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
+                    isDesktopRechnerOpen ? "rotate-180 text-[#e9a892]" : "opacity-80"
+                  }`}
+                />
+              </button>
+              {isDesktopRechnerOpen && (
                 <div
                   role="menu"
                   aria-label="Rechner auswählen"
-                  className="w-72 bg-[#111111]/95 backdrop-blur-xl border border-[#e0937a]/40 rounded-lg shadow-[0_20px_50px_rgba(0,0,0,0.85),0_0_25px_rgba(224,147,122,0.15)] py-1.5 overflow-hidden"
+                  className="absolute left-1/2 -translate-x-1/2 top-full mt-4 bg-[#1a1a1a]/[0.96] backdrop-blur-md border border-white/[0.08] rounded-xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.65)] min-w-[260px] z-[120]"
                 >
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={handleOpenBruttoNetto}
-                    className="w-full flex items-center justify-between px-4 py-3 text-sm font-medium text-[#efe7dd] border-b border-[#e0937a]/15 hover:bg-[#e0937a]/15 hover:text-[#e0937a] transition-colors duration-200 cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <Wallet className="w-4 h-4 shrink-0 text-[#e0937a]" />
-                      <span>Brutto-Netto-Rechner</span>
-                    </span>
-                    <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#e0937a]/80" />
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={handleOpenBudgetRechner}
-                    className="w-full flex items-center justify-between px-4 py-3 text-sm font-medium text-[#efe7dd] border-b border-[#e0937a]/15 hover:bg-[#e0937a]/15 hover:text-[#e0937a] transition-colors duration-200 cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <PieChart className="w-4 h-4 shrink-0 text-[#e0937a]" />
-                      <span>Budget-Rechner</span>
-                    </span>
-                    <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#e0937a]/80" />
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={handleOpenEtfRechner}
-                    className="w-full flex items-center justify-between px-4 py-3 text-sm font-medium text-[#efe7dd] border-b border-[#e0937a]/15 hover:bg-[#e0937a]/15 hover:text-[#e0937a] transition-colors duration-200 cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <LineChart className="w-4 h-4 shrink-0 text-[#e0937a]" />
-                      <span>Zinseszins-Rechner</span>
-                    </span>
-                    <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#e0937a]/80" />
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={handleOpenFreiheitsRechner}
-                    className="w-full flex items-center justify-between px-4 py-3 text-sm font-medium text-[#efe7dd] border-b border-[#e0937a]/15 hover:bg-[#e0937a]/15 hover:text-[#e0937a] transition-colors duration-200 cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <Compass className="w-4 h-4 shrink-0 text-[#e0937a]" />
-                      <span>Freiheits-Rechner</span>
-                    </span>
-                    <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#e0937a]/80" />
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={handleOpenWealthRank}
-                    className="w-full flex items-center justify-between px-4 py-3 text-sm font-medium text-[#efe7dd] border-b border-[#e0937a]/15 hover:bg-[#e0937a]/15 hover:text-[#e0937a] transition-colors duration-200 cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <BarChart className="w-4 h-4 shrink-0 text-[#e0937a]" />
-                      <span>Vermögens-Check</span>
-                    </span>
-                    <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#e0937a]/80" />
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={handleOpenGenerationenRechner}
-                    className="w-full flex items-center justify-between px-4 py-3 text-sm font-medium text-[#efe7dd] hover:bg-[#e0937a]/15 hover:text-[#e0937a] transition-colors duration-200 cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <TrendingUp className="w-4 h-4 shrink-0 text-[#e0937a]" />
-                      <span>Generationen-Rechner</span>
-                    </span>
-                    <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#e0937a]/80" />
-                  </button>
+                  <div
+                    aria-hidden="true"
+                    className="h-px w-full bg-gradient-to-r from-transparent via-[#e0937a]/55 to-transparent"
+                  />
+                  <div className="p-2">
+                    {[
+                      { label: "Brutto-Netto-Rechner", icon: Wallet, handler: handleOpenBruttoNetto },
+                      { label: "Budget-Rechner", icon: PieChart, handler: handleOpenBudgetRechner },
+                      { label: "Zinseszins-Rechner", icon: LineChart, handler: handleOpenEtfRechner },
+                      { label: "Freiheits-Rechner", icon: Compass, handler: handleOpenFreiheitsRechner },
+                      { label: "Vermögens-Check", icon: BarChart, handler: handleOpenWealthRank },
+                      { label: "Generationen-Rechner", icon: TrendingUp, handler: handleOpenGenerationenRechner },
+                    ].map((calc) => {
+                      const CalcIcon = calc.icon;
+                      return (
+                        <button
+                          key={calc.label}
+                          type="button"
+                          role="menuitem"
+                          onClick={calc.handler}
+                          className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-lg text-[13px] text-[#d6cec3] hover:text-[#efe7dd] hover:bg-white/[0.05] transition-colors duration-200 cursor-pointer"
+                        >
+                          <span className="flex items-center gap-2.5">
+                            <CalcIcon className="w-4 h-4 shrink-0 text-[#e0937a]" />
+                            <span>{calc.label}</span>
+                          </span>
+                          <ChevronRight className="w-3.5 h-3.5 opacity-60 shrink-0" />
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
+
+            <a
+              href="#about"
+              onClick={(e) => handleMenuAnchorClick(e, "#about")}
+              className={`relative py-1 text-[12px] xl:text-[13px] tracking-[0.03em] xl:tracking-[0.06em] transition-colors duration-200 whitespace-nowrap after:content-[''] after:absolute after:left-0 after:right-0 after:bottom-0 after:h-px after:bg-gradient-to-r after:from-[#f3c1ae] after:via-[#e0937a] after:to-[#c97a63] after:origin-left after:transition-transform after:duration-300 after:ease-out ${
+                activeSection === "#about"
+                  ? "text-[#e9a892] after:scale-x-100"
+                  : "text-[#d6cec3] hover:text-[#e9a892] after:scale-x-0 hover:after:scale-x-100"
+              }`}
+            >
+              Über mich
+            </a>
+
+            <a
+              href="#pakete"
+              onClick={(e) => handleMenuAnchorClick(e, "#pakete")}
+              className={`relative py-1 text-[12px] xl:text-[13px] tracking-[0.03em] xl:tracking-[0.06em] transition-colors duration-200 whitespace-nowrap after:content-[''] after:absolute after:left-0 after:right-0 after:bottom-0 after:h-px after:bg-gradient-to-r after:from-[#f3c1ae] after:via-[#e0937a] after:to-[#c97a63] after:origin-left after:transition-transform after:duration-300 after:ease-out ${
+                activeSection === "#pakete"
+                  ? "text-[#e9a892] after:scale-x-100"
+                  : "text-[#d6cec3] hover:text-[#e9a892] after:scale-x-0 hover:after:scale-x-100"
+              }`}
+            >
+              Preise
+            </a>
+
+            <a
+              href="#faq"
+              onClick={(e) => handleMenuAnchorClick(e, "#faq")}
+              className={`relative py-1 text-[12px] xl:text-[13px] tracking-[0.03em] xl:tracking-[0.06em] transition-colors duration-200 whitespace-nowrap after:content-[''] after:absolute after:left-0 after:right-0 after:bottom-0 after:h-px after:bg-gradient-to-r after:from-[#f3c1ae] after:via-[#e0937a] after:to-[#c97a63] after:origin-left after:transition-transform after:duration-300 after:ease-out ${
+                activeSection === "#faq"
+                  ? "text-[#e9a892] after:scale-x-100"
+                  : "text-[#d6cec3] hover:text-[#e9a892] after:scale-x-0 hover:after:scale-x-100"
+              }`}
+            >
+              FAQ
+            </a>
           </div>
+
+          {/* Rechts: Scharfer, architektonischer Kupfer-CTA */}
+          <button
+            type="button"
+            onClick={handleOpenModal}
+            className={`rounded-[2px] bg-[#e0937a] hover:bg-[#e9a892] text-[#141211] font-semibold tracking-[0.04em] whitespace-nowrap transition-all duration-300 cursor-pointer shrink-0 hover:-translate-y-0.5 hover:shadow-[0_0_20px_rgba(224,147,122,0.28)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e0937a]/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#1a1a1a] ${
+              isScrolled
+                ? "px-3.5 xl:px-6 py-2 xl:py-2.5 text-[11.5px] xl:text-[12.5px]"
+                : "px-4 xl:px-7 py-3 xl:py-3.5 text-[12px] xl:text-[13px]"
+            }`}
+          >
+            Kostenloses Erstgespräch
+          </button>
         </div>
-        <div className="flex items-center gap-2 sm:gap-4">
-          <a href="#" onClick={handleOpenModal} className={`inline-flex min-h-[44px] items-center justify-center font-bold text-[#1a1a1a] bg-[#e0937a] rounded-sm hover:bg-[#efe7dd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e0937a]/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#1a1a1a] hover:-translate-y-1 hover:shadow-[0_10px_25px_rgba(224,147,122,0.6)] transition-all duration-300 text-center leading-tight ${isScrolled ? 'text-[9px] sm:text-xs px-2 sm:px-5 py-1.5 sm:py-2' : 'text-[10px] sm:text-sm px-2.5 sm:px-8 py-2 sm:py-3.5'}`}>
-            <span className="hidden sm:inline">Kostenloses Erstgespräch</span>
-            <span className="sm:hidden">Kostenloses<br/>Erstgespräch</span>
+
+        {/* MOBILE / TABLET NAVBAR (< lg: / bis 1023px) */}
+        <div
+          className={`flex lg:hidden items-center justify-between gap-2 sm:gap-3 px-3 sm:px-6 md:px-10 transition-[height,padding,background-color,box-shadow] duration-300 ease-out ${
+            isScrolled ? "py-2" : "py-3 sm:py-4"
+          }`}
+        >
+          {/* Links: Nur Icon auf Mobile/Tablet (< lg:) */}
+          <a
+            href="#"
+            onClick={handleLogoClick}
+            className="flex shrink-0 items-center gap-2.5 hover:opacity-95 transition-opacity"
+          >
+            <img
+              src="/Icon_Verlauf_HighRes.png"
+              alt="Yagibasan Capital"
+              className={`object-contain shrink-0 transition-all duration-300 drop-shadow-[0_0_16px_rgba(224,147,122,0.38)] ${
+                isScrolled
+                  ? "h-8 w-8"
+                  : "h-9 w-9 sm:h-10 sm:w-10"
+              }`}
+            />
           </a>
-          <a href="#premium" className={`inline-flex min-h-[44px] items-center justify-center font-bold text-[#e0937a] border border-[#e0937a]/50 rounded-sm hover:border-[#e0937a] hover:bg-[#e0937a]/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e0937a]/60 focus-visible:ring-offset-2 focus-visible:ring-offset-[#1a1a1a] hover:-translate-y-1 hover:shadow-[0_10px_25px_rgba(224,147,122,0.2)] transition-all duration-300 text-center leading-tight ${isScrolled ? 'text-[9px] sm:text-xs px-2 sm:px-4 py-1.5 sm:py-2' : 'text-[10px] sm:text-sm px-2.5 sm:px-6 py-2 sm:py-3.5'}`}>
-            <span className="hidden sm:inline">Premium Mitglied werden</span>
-            <span className="sm:hidden">Premium<br/>Mitglied werden</span>
-          </a>
+
+          {/* Rechts: Erstgespräch-CTA + Menü-Button */}
+          <div className="flex items-center gap-2 shrink-0">
+            <a
+              href="#"
+              onClick={handleOpenModal}
+              className="inline-flex min-h-[40px] items-center justify-center whitespace-nowrap font-semibold tracking-[0.02em] text-[#141211] bg-[#e0937a] rounded-[2px] hover:bg-[#e9a892] hover:shadow-[0_0_20px_rgba(224,147,122,0.28)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e0937a]/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#1a1a1a] transition-[padding,background-color,box-shadow] duration-300 text-center leading-tight px-3.5 py-2.5 text-[12px] sm:px-5 sm:text-[13px]"
+            >
+              Kostenloses Erstgespräch
+            </a>
+
+            <div ref={menuRef} className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsMenuOpen((prev) => !prev)}
+                aria-expanded={isMenuOpen}
+                aria-haspopup="true"
+                aria-label="Navigationsmenü öffnen"
+                className={`inline-flex min-h-[40px] items-center gap-1.5 sm:gap-2 whitespace-nowrap font-semibold rounded-[2px] border transition-[padding,background-color,box-shadow] duration-300 cursor-pointer px-3 py-2.5 text-[12px] sm:px-3.5 sm:text-[13px] ${
+                  isMenuOpen
+                    ? "border-[#e0937a] text-[#e9a892] bg-[#e0937a]/10"
+                    : "border-[#e0937a]/40 text-[#efe7dd] bg-[#141211]/70 hover:border-[#e0937a] hover:text-[#e9a892] hover:bg-[#e0937a]/10"
+                }`}
+              >
+                {isMenuOpen ? (
+                  <X className="w-4 h-4 shrink-0 text-[#e0937a]" />
+                ) : (
+                  <Menu className="w-4 h-4 shrink-0 text-[#e0937a]" />
+                )}
+                <span>Menü</span>
+              </button>
+
+              {isMenuOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-2.5 w-64 bg-[#1a1a1a]/[0.96] backdrop-blur-md border border-white/[0.08] rounded-xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.7)] z-[120]"
+                >
+                  <div
+                    aria-hidden="true"
+                    className="h-px w-full bg-gradient-to-r from-transparent via-[#e0937a]/55 to-transparent"
+                  />
+                  <div className="max-h-[80vh] overflow-y-auto py-2">
+                    <div className="border-b border-white/[0.08] pb-1 mb-1">
+                      <button
+                        type="button"
+                        aria-expanded={isMobileRechnerOpen}
+                        onClick={() => setIsMobileRechnerOpen((prev) => !prev)}
+                        className={`w-full flex items-center justify-between px-4 py-2.5 text-xs sm:text-sm font-semibold text-[#e0937a] border-l-2 hover:bg-[#e0937a]/20 hover:text-[#efe7dd] transition-colors duration-200 cursor-pointer ${
+                          activeSection === "#rechner-hub"
+                            ? "border-[#e0937a] bg-[#e0937a]/20"
+                            : "border-transparent bg-[#e0937a]/10"
+                        }`}
+                      >
+                        <span className="flex items-center gap-2">
+                          <Calculator className="w-3.5 h-3.5 text-[#e0937a]" />
+                          <span>Rechner</span>
+                        </span>
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 text-[#e0937a] transition-transform duration-200 ${
+                            isMobileRechnerOpen ? "rotate-180" : ""
+                          }`}
+                        />
+                      </button>
+                      {isMobileRechnerOpen && (
+                        <div className="bg-[#121110]/95 border-t border-white/[0.08] py-1">
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={handleOpenBruttoNetto}
+                            className="w-full flex items-center justify-between pl-6 pr-3.5 py-2 text-xs sm:text-sm font-medium text-[#efe7dd] hover:bg-[#e0937a]/15 hover:text-[#e0937a] transition-colors duration-200 cursor-pointer"
+                          >
+                            <span className="flex items-center gap-2 min-w-0">
+                              <Wallet className="w-3.5 h-3.5 shrink-0 text-[#e0937a]" />
+                              <span className="truncate">Brutto-Netto-Rechner</span>
+                            </span>
+                            <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#e0937a]/80" />
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={handleOpenBudgetRechner}
+                            className="w-full flex items-center justify-between pl-6 pr-3.5 py-2 text-xs sm:text-sm font-medium text-[#efe7dd] hover:bg-[#e0937a]/15 hover:text-[#e0937a] transition-colors duration-200 cursor-pointer"
+                          >
+                            <span className="flex items-center gap-2 min-w-0">
+                              <PieChart className="w-3.5 h-3.5 shrink-0 text-[#e0937a]" />
+                              <span className="truncate">Budget-Rechner</span>
+                            </span>
+                            <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#e0937a]/80" />
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={handleOpenEtfRechner}
+                            className="w-full flex items-center justify-between pl-6 pr-3.5 py-2 text-xs sm:text-sm font-medium text-[#efe7dd] hover:bg-[#e0937a]/15 hover:text-[#e0937a] transition-colors duration-200 cursor-pointer"
+                          >
+                            <span className="flex items-center gap-2 min-w-0">
+                              <LineChart className="w-3.5 h-3.5 shrink-0 text-[#e0937a]" />
+                              <span className="truncate">Zinseszins-Rechner</span>
+                            </span>
+                            <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#e0937a]/80" />
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={handleOpenFreiheitsRechner}
+                            className="w-full flex items-center justify-between pl-6 pr-3.5 py-2 text-xs sm:text-sm font-medium text-[#efe7dd] hover:bg-[#e0937a]/15 hover:text-[#e0937a] transition-colors duration-200 cursor-pointer"
+                          >
+                            <span className="flex items-center gap-2 min-w-0">
+                              <Compass className="w-3.5 h-3.5 shrink-0 text-[#e0937a]" />
+                              <span className="truncate">Freiheits-Rechner</span>
+                            </span>
+                            <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#e0937a]/80" />
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={handleOpenWealthRank}
+                            className="w-full flex items-center justify-between pl-6 pr-3.5 py-2 text-xs sm:text-sm font-medium text-[#efe7dd] hover:bg-[#e0937a]/15 hover:text-[#e0937a] transition-colors duration-200 cursor-pointer"
+                          >
+                            <span className="flex items-center gap-2 min-w-0">
+                              <BarChart className="w-3.5 h-3.5 shrink-0 text-[#e0937a]" />
+                              <span className="truncate">Vermögens-Check</span>
+                            </span>
+                            <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#e0937a]/80" />
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={handleOpenGenerationenRechner}
+                            className="w-full flex items-center justify-between pl-6 pr-3.5 py-2 text-xs sm:text-sm font-medium text-[#efe7dd] hover:bg-[#e0937a]/15 hover:text-[#e0937a] transition-colors duration-200 cursor-pointer"
+                          >
+                            <span className="flex items-center gap-2 min-w-0">
+                              <TrendingUp className="w-3.5 h-3.5 shrink-0 text-[#e0937a]" />
+                              <span className="truncate">Generationen-Rechner</span>
+                            </span>
+                            <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#e0937a]/80" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                    {menuItems.map((item) => {
+                      const isActive = activeSection === item.href;
+                      return (
+                        <a
+                          key={item.href}
+                          href={item.href}
+                          role="menuitem"
+                          onClick={(e) => handleMenuAnchorClick(e, item.href)}
+                          className={`flex items-center justify-between px-4 py-2.5 text-xs sm:text-sm transition-colors duration-200 ${
+                            isActive
+                              ? "text-[#e9a892] bg-[#e0937a]/10 border-l-2 border-[#e0937a] font-semibold"
+                              : "text-[#efe7dd] border-l-2 border-transparent hover:text-[#e9a892] hover:bg-[#e0937a]/10 font-medium"
+                          }`}
+                        >
+                          <span>{item.label}</span>
+                          <ChevronRight
+                            className={`w-3.5 h-3.5 transition-colors duration-200 ${
+                              isActive ? "text-[#e9a892]" : "text-gray-500"
+                            }`}
+                          />
+                        </a>
+                      );
+                    })}
+                    <div className="mt-1.5 border-t border-white/[0.08] pt-2 px-2.5 pb-1">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={handleOpenDashboard}
+                        className="w-full flex items-center justify-between rounded-[2px] border border-[#e0937a]/35 bg-[#e0937a]/10 px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-[#e9a892] hover:bg-[#e0937a] hover:text-[#141211] transition-all duration-200 cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2">
+                          <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
+                          <span>Dashboard öffnen</span>
+                        </span>
+                        <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       </nav>
 
-      {/* HERO SECTION */}
-      <section className="relative px-5 sm:px-6 py-16 overflow-hidden md:py-24 md:px-12 lg:px-24">
+      {/* HERO SECTION (fester Offset für fixed Navbar) */}
+      <div className="pt-24 lg:pt-28">
+      <section className="relative px-5 sm:px-6 pt-4 pb-10 sm:pt-6 sm:pb-12 lg:pt-2 lg:pb-3 overflow-hidden md:px-12 lg:px-24">
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[400px] sm:w-[700px] h-[400px] sm:h-[700px] bg-[#e0937a] rounded-full blur-[150px] sm:blur-[250px] opacity-10 pointer-events-none"></div>
 
-        <div className="relative z-10 max-w-7xl mx-auto flex flex-col md:flex-row items-center gap-10 sm:gap-12 lg:gap-24">
-          <div className="w-full md:w-1/2 flex flex-col items-start text-left">
-            <div className="flex flex-col items-center mx-auto md:mx-0 mb-8 sm:mb-12 mt-4">
-              <img src="/YAGIBASAN_CAPITAL_Gesamtes_Logo_Verlauf_HighRes.png" alt="Yagibasan Capital Logo" className="w-48 sm:w-64 md:w-72 h-auto mb-4 sm:mb-6 object-contain drop-shadow-[0_10px_20px_rgba(224,147,122,0.15)]" />
-              <p className="text-[#e0937a] text-[10px] sm:text-xs md:text-sm font-bold tracking-[0.3em] sm:tracking-[0.4em] uppercase drop-shadow-[0_0_8px_rgba(224,147,122,0.4)] text-center">
+        <div className="relative z-10 max-w-7xl mx-auto flex flex-col md:flex-row items-center gap-8 sm:gap-10 lg:gap-12 xl:gap-16">
+          <div className="w-full md:w-[56%] flex flex-col items-start text-left">
+            <div
+              className="flex flex-col items-center mx-auto md:mx-0 mb-5 mt-2 lg:mt-0"
+              style={{ marginBottom: "22px" }}
+            >
+              <img src="/YAGIBASAN_CAPITAL_Gesamtes_Logo_Verlauf_HighRes.png" alt="Yagibasan Capital Logo" className="lg:hidden w-40 sm:w-52 md:w-60 h-auto mb-3 sm:mb-4 object-contain drop-shadow-[0_10px_20px_rgba(224,147,122,0.15)]" />
+              <p className="text-[#e0937a] text-[10px] sm:text-xs md:text-sm font-bold tracking-[0.3em] sm:tracking-[0.4em] uppercase drop-shadow-[0_0_8px_rgba(224,147,122,0.4)] text-center lg:text-left">
                 Werte für Generationen
               </p>
             </div>
             
-            <h1 className="mb-10 sm:mb-14 leading-[1.1]">
+            <h1 className="mb-4 sm:mb-5 lg:mb-3">
               <span className="sr-only">Yagibasan Capital – Finanzielle Bildung &amp; 1:1 Mentoring: </span>
-              <span className="block text-[#efe7dd] font-extrabold text-3xl sm:text-4xl md:text-5xl lg:text-6xl tracking-tight mb-2 uppercase">Über Geld spricht man nicht?</span>
-              <span className="block text-[#e0937a] font-serif-elegant italic text-4xl sm:text-5xl md:text-6xl lg:text-7xl mt-6 sm:mt-8 drop-shadow-[0_0_15px_rgba(224,147,122,0.3)]">Über Geld spricht man!</span>
+              <span
+                className="block font-serif-elegant font-normal text-[#efe7dd] text-3xl sm:text-4xl md:text-[42px] xl:text-[52px] tracking-[-0.02em] leading-[1.12]"
+                style={{ lineHeight: 1.12 }}
+              >
+                Über Geld spricht man nicht?
+              </span>
+              <span
+                className="inline-block italic font-serif-elegant font-normal text-4xl sm:text-5xl md:text-[48px] xl:text-[58px] bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-1 -mb-1 pr-2 mt-2.5 lg:mt-3 lg:whitespace-nowrap"
+                style={{ lineHeight: 1.15 }}
+              >
+                Über Geld spricht man!
+              </span>
             </h1>
             
-            <div className="border-l-4 border-[#e0937a] pl-5 sm:pl-6 py-3 sm:py-4 mb-8 sm:mb-10 bg-gradient-to-r from-[#e0937a]/15 to-transparent rounded-r-lg shadow-[inset_10px_0_20px_-10px_rgba(224,147,122,0.3)]">
-              <p className="text-xl sm:text-2xl md:text-3xl font-semibold text-[#efe7dd] tracking-wide">Schön, dass du hier bist.</p>
-              <p className="text-base sm:text-lg md:text-xl font-medium text-[#e0937a] mt-2">Willkommen bei Yagibasan Capital.</p>
+            <div className="border-l-4 border-[#e0937a] pl-5 sm:pl-6 py-2.5 sm:py-3 lg:py-2 mb-4 sm:mb-5 lg:mb-3 bg-gradient-to-r from-[#e0937a]/15 to-transparent rounded-r-lg shadow-[inset_10px_0_20px_-10px_rgba(224,147,122,0.3)]">
+              <p className="text-xl sm:text-2xl xl:text-[26px] font-semibold text-[#efe7dd] tracking-wide">Schön, dass du hier bist.</p>
+              <p className="text-base sm:text-lg xl:text-xl font-medium text-[#e0937a] mt-1">Willkommen bei Yagibasan Capital.</p>
             </div>
             
-            <p className="text-sm sm:text-base md:text-lg text-gray-300 mb-8 sm:mb-10 leading-relaxed max-w-lg font-light">
-              Jeder fängt mal an – ganz egal, ob du neu in der Finanzwelt bist oder dein Depot bereits läuft, hier bist du genau richtig. Lass uns das Thema Finanzen gemeinsam, ehrlich und vor allem transparent angehen.<br /><br />
-              Ich dokumentiere hier offen meinen eigenen Weg in die finanzielle Unabhängigkeit. Komm gerne mit.
+            <p className="text-sm sm:text-base xl:text-[16.5px] text-gray-300 mb-5 sm:mb-6 lg:mb-4 leading-relaxed max-w-xl font-light">
+              Jeder fängt mal an – ganz egal, ob du neu in der Finanzwelt bist oder dein Depot bereits läuft, hier bist du genau richtig. Bei Yagibasan Capital begleite ich dich Schritt für Schritt dabei, deine Finanzen zu strukturieren und langfristig in ETFs und Qualitätsaktien zu investieren.<br /><br />
+              Probier direkt den kostenlosen Budgetplaner aus oder vereinbare ein unverbindliches Erstgespräch, damit wir gemeinsam deine nächsten Schritte besprechen.
             </p>
             
-            <div className="flex flex-col w-full sm:flex-row gap-4 sm:gap-5">
-              <a href="#about" className="flex items-center justify-center gap-2 bg-[#e0937a] text-[#1a1a1a] font-bold px-6 py-3.5 sm:px-8 sm:py-4 rounded-sm hover:bg-[#efe7dd] hover:-translate-y-1 hover:shadow-[0_10px_30px_rgba(224,147,122,0.6)] transition-all duration-300">Meine Geschichte</a>
-              <a href="#depot" className="flex items-center justify-center gap-2 border-2 border-[#e0937a] text-[#e0937a] font-bold px-6 py-3.5 sm:px-8 sm:py-4 rounded-sm hover:bg-[#e0937a] hover:text-[#1a1a1a] hover:-translate-y-1 hover:shadow-[0_10px_25px_rgba(224,147,122,0.4)] transition-all duration-300">Mein Depot-Einblick</a>
+            <div className="flex flex-col w-full sm:flex-row gap-3.5 sm:gap-4">
+              <a href="#" onClick={handleOpenModal} className="flex items-center justify-center gap-2 bg-[#e0937a] text-[#1a1a1a] font-bold px-6 py-3.5 sm:px-7 sm:py-3.5 rounded-sm hover:bg-[#efe7dd] hover:-translate-y-1 hover:shadow-[0_10px_30px_rgba(224,147,122,0.6)] transition-all duration-300 whitespace-nowrap">Kostenloses Erstgespräch</a>
+              <a href="#budgetplaner" onClick={(e) => handleMenuAnchorClick(e, "#budgetplaner")} className="flex items-center justify-center gap-2 border-2 border-[#e0937a] text-[#e0937a] font-bold px-6 py-3.5 sm:px-7 sm:py-3.5 rounded-sm hover:bg-[#e0937a] hover:text-[#1a1a1a] hover:-translate-y-1 hover:shadow-[0_10px_25px_rgba(224,147,122,0.4)] transition-all duration-300 whitespace-nowrap">Kostenloser Budgetplaner</a>
             </div>
           </div>
           
-          <div className="w-full md:w-1/2 relative flex justify-center md:justify-end mt-12 md:mt-0">
+          <div className="w-full md:w-[44%] relative flex justify-center md:justify-end mt-8 md:mt-0">
             <div className="absolute inset-0 bg-[#e0937a] blur-[60px] sm:blur-[100px] opacity-25 rounded-full scale-75 pointer-events-none"></div>
-            <div className="relative w-full max-w-[260px] sm:max-w-md aspect-[3/4] rounded-t-[10rem] border border-white/5 overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.5)] flex flex-col items-center justify-center bg-[#1a1a1a] group hover:shadow-[0_0_50px_rgba(224,147,122,0.3)] transition-all duration-500 cursor-pointer">
+            <div className="relative w-full max-w-[260px] sm:max-w-md lg:max-h-[70vh] lg:w-auto aspect-[3/4] rounded-t-[10rem] border border-white/5 overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.5)] flex flex-col items-center justify-center bg-[#1a1a1a] group hover:shadow-[0_0_50px_rgba(224,147,122,0.3)] transition-all duration-500 cursor-pointer">
               <img src="/IMG-20260516-WA0035.jpg" alt="Burak Yagibasan" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" />
             </div>
           </div>
         </div>
       </section>
+      </div>
 
       {/* QUOTE 1 */}
       <div className="w-full bg-[#0a0a0a] py-10 sm:py-12 px-5 sm:px-6 text-center border-y border-[#e0937a]/10 relative overflow-hidden">
@@ -1361,139 +2144,376 @@ export default function App() {
       </div>
 
       {/* ABOUT ME */}
-      <section id="about" className="scroll-mt-14 sm:scroll-mt-16 md:scroll-mt-[88px] relative bg-[#111] py-16 sm:py-24 px-5 sm:px-6 md:px-12 lg:px-24 overflow-hidden">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_left,rgba(224,147,122,0.12)_0%,transparent_60%)] pointer-events-none"></div>
-        <div className="relative z-10 max-w-7xl mx-auto flex flex-col lg:flex-row gap-12 sm:gap-16 lg:gap-24">
-          <div className="w-full lg:w-5/12">
-            <h2 className="text-[#e0937a] text-xs sm:text-sm font-bold tracking-[0.2em] uppercase mb-4 sm:mb-6">Der Gründer</h2>
-            <h3 className="mb-8 sm:mb-10 leading-[1.3]">
-              <span className="block text-[#efe7dd] font-extrabold text-3xl sm:text-4xl md:text-5xl lg:text-6xl mb-4 sm:mb-6 drop-shadow-md">Mein Name ist Burak.</span>
-              <span className="block text-[#e0937a] font-serif-elegant italic text-2xl sm:text-3xl md:text-4xl lg:text-5xl drop-shadow-[0_0_12px_rgba(224,147,122,0.3)]">Ich bin der Gründer von Yagibasan Capital.</span>
-            </h3>
-            <div className="border-l-4 border-[#e0937a] pl-5 sm:pl-6 py-4 sm:py-6 bg-gradient-to-r from-[#e0937a]/15 to-transparent rounded-r-lg shadow-[inset_10px_0_30px_-10px_rgba(224,147,122,0.3)] mt-8 sm:mt-12 relative">
-              <p className="text-[#efe7dd] font-serif-elegant italic text-lg sm:text-xl leading-relaxed">
-                „Ich bin heute nicht hier, um dir zu erzählen, dass ich auf einer Yacht in Dubai sitze. Ich posiere nicht vor geleasten Sportwagen und verspreche keine Krypto-Wunder über Nacht.“
-              </p>
-            </div>
-          </div>
-          <div className="w-full lg:w-7/12 space-y-5 sm:space-y-6 text-gray-300 leading-relaxed text-base sm:text-lg font-light pt-2">
-            <p>Und ja, ich bin Angestellter - genau wie die meisten, die diese Zeilen lesen. Ich kenne den Wecker am Morgen, die Abzüge auf dem Gehaltszettel und das Gefühl, wie die Inflation deine harte Arbeit jeden Tag ein Stück mehr entwertet.</p>
-            <p>Ich war an exakt dem Punkt, an dem du heute vielleicht stehst. Ich habe nach den traditionellen Regeln gespielt: Geh zur Schule, leiste gute Arbeit, spar dein Geld auf dem Tagesgeldkonto. Bis ich gemerkt habe, dass man so auf der Stelle tritt.</p>
-            <p>Ich habe mir ohne Erbe und neben meinem Vollzeitjob ein finanzielles Fundament aufgebaut, das mich heute objektiv in die Top 1 % der Selfmade-Investoren meiner Altersklasse in Deutschland bringt. Nicht durch Glück oder riskante Wetten, sondern durch konsequente Entscheidungen, klare Regeln und ein Verständnis dafür, wie Geld langfristig arbeitet.</p>
-            <p>Weil mein Weg dorthin am Anfang durch viel „Ausprobieren“ unnötig teuer und nervenaufreibend war, möchte ich meine Erfahrung heute mit dir teilen. Damit du direkt von Beginn an entspannt und richtig an die Sache rangehst.</p>
-          </div>
-        </div>
-      </section>
+      <section
+        id="about"
+        aria-labelledby="about-heading"
+        className="scroll-mt-[72px] relative bg-[#111] py-16 sm:py-24 px-5 sm:px-6 md:px-12 lg:px-24 overflow-hidden"
+      >
+        {/* Top- & Bottom-Kupfer-Hairlines */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#e0937a]/25 to-transparent"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-[#e0937a]/25 to-transparent"
+        />
+        {/* Ambient Radial-Glow von links */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              "radial-gradient(ellipse 55% 75% at 0% 40%, rgba(224,147,122,0.14), rgba(224,147,122,0.04) 40%, transparent 72%)",
+          }}
+        />
 
-      {/* 3 SÄULEN */}
-      <section className="relative py-16 sm:py-24 px-5 sm:px-6 md:px-12 lg:px-24 bg-[#1a1a1a] overflow-hidden">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_right,rgba(224,147,122,0.1)_0%,transparent_60%)] pointer-events-none"></div>
-        <div className="relative z-10 max-w-7xl mx-auto">
-          <div className="text-center mb-12 sm:mb-16">
-            <h2 className="text-[#e0937a] text-xs sm:text-sm font-bold tracking-[0.2em] uppercase mb-2">Wie wir vorgehen</h2>
-            <h3 className="text-2xl sm:text-3xl md:text-5xl font-bold uppercase mb-4 sm:mb-6">Meine 3 Säulen</h3>
-            <p className="text-gray-400 font-light text-sm sm:text-base max-w-2xl mx-auto">Vermögensaufbau ist kein Hexenwerk und keine Glückssache. Es ist ein klarer, entspannter Weg, der auf drei einfachen, logischen Schritten basiert.</p>
+        <div className="relative z-10 max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
+          <div className="lg:col-span-5">
+            <p className="text-[11px] font-bold tracking-[0.24em] uppercase text-[#e0937a] mb-4">
+              Der Gründer
+            </p>
+            <h2
+              id="about-heading"
+              className="font-serif-elegant text-3xl sm:text-4xl lg:text-[42px] font-medium text-[#efe7dd] tracking-[-0.02em] leading-[1.12]"
+            >
+              Mein Name ist Burak.
+            </h2>
+            <p className="mt-5 lg:mt-6">
+              <span className="inline-block italic font-serif-elegant text-2xl sm:text-[26px] leading-[1.3] pb-1 -mb-1 pr-1 bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)]">
+                Ich bin der Gründer von Yagibasan Capital.
+              </span>
+            </p>
+
+            {/* Hervorgehobene Zitat-Karte im Yagibasan-Look */}
+            <blockquote className="mt-9 lg:mt-10 relative rounded-r-2xl rounded-l-[2px] border border-white/[0.07] border-l-[3px] border-l-[#e0937a] bg-gradient-to-r from-[#e0937a]/[0.09] via-[#151210]/85 to-[#11100f]/75 p-6 sm:p-7 backdrop-blur-sm shadow-[0_18px_50px_-20px_rgba(0,0,0,0.85),-8px_0_32px_-12px_rgba(224,147,122,0.28)] transition-all duration-300 ease-out hover:border-l-[#f3c1ae] hover:shadow-[0_20px_55px_-18px_rgba(0,0,0,0.9),-10px_0_40px_-10px_rgba(224,147,122,0.42)]">
+              <span
+                aria-hidden="true"
+                className="block text-[#e0937a]/80 text-3xl leading-none mb-2 font-serif-elegant"
+              >
+                „
+              </span>
+              <p className="font-serif-elegant italic text-[18px] sm:text-[19px] leading-[1.6] text-[#efe7dd]/95">
+                Generationenübergreifender Wohlstand beginnt damit, dass eine einzige Person in der Familie beschließt, es jetzt unbequem zu haben, damit es alle nach ihr später bequem haben können.
+              </p>
+              <footer className="mt-4 pt-3 border-t border-white/[0.07] text-[11px] font-medium tracking-[0.22em] uppercase text-[#e9a892]">
+                — Werte für Generationen
+              </footer>
+            </blockquote>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 sm:gap-8">
-            <div className="bg-[#111] border border-white/5 p-6 sm:p-8 md:p-10 rounded-2xl hover:border-[#e0937a]/40 hover:bg-gradient-to-br hover:from-[#111] hover:to-[#e0937a]/15 hover:-translate-y-2 hover:shadow-[0_15px_40px_-10px_rgba(224,147,122,0.4)] transition-all duration-500 group">
-              <div className="w-12 h-12 sm:w-14 sm:h-14 bg-[#e0937a]/10 rounded-full flex items-center justify-center mb-5 sm:mb-6 group-hover:scale-110 group-hover:shadow-[0_0_20px_rgba(224,147,122,0.5)] transition-all">
-                <Brain className="w-6 h-6 sm:w-7 sm:h-7 text-[#e0937a]" />
-              </div>
-              <h4 className="text-xl sm:text-2xl font-serif-elegant mb-3 sm:mb-4 text-[#efe7dd]">1. Das Fundament</h4>
-              <p className="text-gray-400 font-light text-sm sm:text-base leading-relaxed">Bevor wir investieren, räumen wir auf. Wir filtern unnötige Ausgaben, optimieren dein Budget und bauen ein starkes Mindset auf. Ohne Fundament stürzt das beste Haus ein.</p>
-            </div>
-            <div className="bg-[#111] border border-white/5 p-6 sm:p-8 md:p-10 rounded-2xl hover:border-[#e0937a]/40 hover:bg-gradient-to-br hover:from-[#111] hover:to-[#e0937a]/15 hover:-translate-y-2 hover:shadow-[0_15px_40px_-10px_rgba(224,147,122,0.4)] transition-all duration-500 group">
-              <div className="w-12 h-12 sm:w-14 sm:h-14 bg-[#e0937a]/10 rounded-full flex items-center justify-center mb-5 sm:mb-6 group-hover:scale-110 group-hover:shadow-[0_0_20px_rgba(224,147,122,0.5)] transition-all">
-                <Shield className="w-6 h-6 sm:w-7 sm:h-7 text-[#e0937a]" />
-              </div>
-              <h4 className="text-xl sm:text-2xl font-serif-elegant mb-3 sm:mb-4 text-[#efe7dd]">2. Dein Notgroschen</h4>
-              <p className="text-gray-400 font-light text-sm sm:text-base leading-relaxed">Wir bauen dir eine Rücklage auf, die dir den Rücken freihält. Dieses Geld sorgt dafür, dass du nachts immer ruhig schlafen kannst – egal was im Alltag passiert.</p>
-            </div>
-            <div className="bg-[#111] border border-white/5 p-6 sm:p-8 md:p-10 rounded-2xl hover:border-[#e0937a]/40 hover:bg-gradient-to-br hover:from-[#111] hover:to-[#e0937a]/15 hover:-translate-y-2 hover:shadow-[0_15px_40px_-10px_rgba(224,147,122,0.4)] transition-all duration-500 group">
-              <div className="w-12 h-12 sm:w-14 sm:h-14 bg-[#e0937a]/10 rounded-full flex items-center justify-center mb-5 sm:mb-6 group-hover:scale-110 group-hover:shadow-[0_0_20px_rgba(224,147,122,0.5)] transition-all">
-                <TrendingUp className="w-6 h-6 sm:w-7 sm:h-7 text-[#e0937a]" />
-              </div>
-              <h4 className="text-xl sm:text-2xl font-serif-elegant mb-3 sm:mb-4 text-[#efe7dd]">3. Das Wachstum</h4>
-              <p className="text-gray-400 font-light text-sm sm:text-base leading-relaxed">Erst wenn die Basis steht, lassen wir dein Geld für dich arbeiten. Mit weltweiten ETFs als Motor und gezielten Einzelaktien bauen wir langfristig echtes Vermögen auf.</p>
-            </div>
+
+          <div className="relative lg:col-span-7 lg:pt-8 lg:pl-12 not-italic text-[15.5px] sm:text-[16px] leading-[1.78] text-[#cfc6ba] font-light space-y-5">
+            <div
+              aria-hidden="true"
+              className="hidden lg:block pointer-events-none absolute left-0 top-2 bottom-2 w-px bg-gradient-to-b from-transparent via-[#e0937a]/35 to-transparent"
+            />
+            <p>
+              Und ja, ich bin Angestellter – genau wie die meisten, die diese Zeilen lesen. Ich kenne den Wecker am Morgen, die Abzüge auf dem Gehaltszettel und das Gefühl, wie die Inflation deine harte Arbeit jeden Tag ein Stück mehr entwertet.
+            </p>
+            <p>
+              Ich war an exakt dem Punkt, an dem du heute vielleicht stehst. Ich habe nach den traditionellen Regeln gespielt: Geh zur Schule, leiste gute Arbeit, spar dein Geld auf dem Tagesgeldkonto. Bis ich gemerkt habe, dass man so auf der Stelle tritt.
+            </p>
+            <p>
+              Ich habe mir ohne Erbe und neben meinem Vollzeitjob ein solides finanzielles Fundament aufgebaut. Nicht durch Glück oder riskante Wetten, sondern durch konsequente Entscheidungen, klare Regeln und ein Verständnis dafür, wie Geld langfristig arbeitet.
+            </p>
+            <p>
+              Weil mein Weg dorthin am Anfang durch viel Ausprobieren unnötig teuer und nervenaufreibend war, möchte ich meine Erfahrung heute mit dir teilen. Damit du direkt von Beginn an entspannt und richtig an die Sache rangehst.
+            </p>
           </div>
         </div>
       </section>
 
       {/* MEINE MISSION */}
-      <section className="relative py-16 sm:py-24 px-5 sm:px-6 md:px-12 lg:px-24 bg-[#111] border-t border-white/5 overflow-hidden">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_bottom_left,rgba(224,147,122,0.1)_0%,transparent_60%)] pointer-events-none"></div>
-        <div className="relative z-10 max-w-7xl mx-auto flex flex-col lg:flex-row gap-12 sm:gap-16 items-center">
-          <div className="w-full lg:w-5/12">
-            <h2 className="text-[#e0937a] text-xs font-bold tracking-[0.2em] uppercase mb-4 drop-shadow-[0_0_8px_rgba(224,147,122,0.3)]">Meine Mission</h2>
-            <h3 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold font-serif-elegant mb-6 sm:mb-8 leading-[1.3] text-[#efe7dd]">Mein Ziel ist es, die Aktionärsquote in Deutschland von aktuell ca. 20 % deutlich zu steigern.</h3>
-            <div className="border-l-2 border-[#e0937a] pl-5 sm:pl-6 py-2">
-              <p className="text-gray-400 font-light leading-relaxed text-base sm:text-lg">Ich möchte dir zeigen, wie du deine Finanzen selbstbewusst in die eigene Hand nimmst. Komplett unabhängig, ehrlich und auf Augenhöhe. Ohne kompliziertes Fachwissen, dafür mit klaren, machbaren Schritten für deinen Alltag.</p>
+      <section
+        id="mission"
+        className="scroll-mt-[72px] relative py-16 sm:py-24 px-5 sm:px-6 md:px-12 lg:px-24 bg-[#111] overflow-hidden"
+      >
+        {/* Ambient Radial-Glow von links */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              "radial-gradient(ellipse 50% 75% at 0% 45%, rgba(224,147,122,0.12), rgba(224,147,122,0.03) 42%, transparent 72%)",
+          }}
+        />
+
+        <div className="relative z-10 max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-start">
+          <div className="lg:col-span-5">
+            <h2 className="text-[11px] font-bold tracking-[0.24em] uppercase text-[#e0937a] mb-4">
+              Meine Mission
+            </h2>
+            <h3 className="font-serif-elegant text-3xl sm:text-4xl lg:text-[42px] font-medium text-[#efe7dd] tracking-[-0.02em] leading-[1.15]">
+              Mein Ziel ist es, die Aktionärsquote in Deutschland von aktuell{" "}
+              <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-1 -mb-1 pr-1">
+                ca. 20 %
+              </span>{" "}
+              deutlich zu steigern.
+            </h3>
+            <div className="border-l border-[#e0937a]/45 pl-5 mt-7">
+              <p className="not-italic text-[15.5px] sm:text-[16px] leading-[1.78] text-[#cfc6ba] font-light">
+                Ich möchte dir zeigen, wie du deine Finanzen selbstbewusst in die eigene Hand nimmst. Komplett unabhängig, ehrlich und auf Augenhöhe. Ohne kompliziertes Fachwissen, dafür mit klaren, machbaren Schritten für deinen Alltag.
+              </p>
             </div>
           </div>
-          <div className="w-full lg:w-7/12 flex flex-col gap-6 sm:gap-10">
-            <div className="flex gap-4 sm:gap-6 items-start group">
-              <div className="mt-1 bg-[#1a1a1a] p-3 sm:p-4 rounded-xl border border-white/5 group-hover:border-[#e0937a]/50 transition-colors shadow-[0_5px_15px_rgba(0,0,0,0.5)]">
-                <UserCheck className="w-6 h-6 sm:w-8 sm:h-8 text-[#e0937a] group-hover:scale-110 transition-transform drop-shadow-[0_0_8px_rgba(224,147,122,0.4)]" />
-              </div>
-              <div>
-                <h4 className="text-lg sm:text-xl font-bold text-[#efe7dd] mb-1 sm:mb-2 group-hover:text-[#e0937a] transition-colors">Individuelle Strategie</h4>
-                <p className="text-gray-400 font-light text-sm sm:text-base leading-relaxed">Wünsche, Ziele und Sicherheitsbedürfnisse sind verschieden. Wir bauen keine Standard-Portfolios, sondern ein Setup, das exakt zu deinem Leben und Einkommen passt.</p>
-              </div>
-            </div>
-            <div className="flex gap-4 sm:gap-6 items-start group">
-              <div className="mt-1 bg-[#1a1a1a] p-3 sm:p-4 rounded-xl border border-white/5 group-hover:border-[#e0937a]/50 transition-colors shadow-[0_5px_15px_rgba(0,0,0,0.5)]">
-                <ShieldCheck className="w-6 h-6 sm:w-8 sm:h-8 text-[#e0937a] group-hover:scale-110 transition-transform drop-shadow-[0_0_8px_rgba(224,147,122,0.4)]" />
-              </div>
-              <div>
-                <h4 className="text-lg sm:text-xl font-bold text-[#efe7dd] mb-1 sm:mb-2 group-hover:text-[#e0937a] transition-colors">100% Unabhängigkeit</h4>
-                <p className="text-gray-400 font-light text-sm sm:text-base leading-relaxed">Keine Provisionen, keine versteckten Gebühren, keine Banken im Hintergrund. Meine Loyalität gilt ausschließlich dir und deinem langfristigen Erfolg.</p>
-              </div>
-            </div>
-            <div className="flex gap-4 sm:gap-6 items-start group">
-              <div className="mt-1 bg-[#1a1a1a] p-3 sm:p-4 rounded-xl border border-white/5 group-hover:border-[#e0937a]/50 transition-colors shadow-[0_5px_15px_rgba(0,0,0,0.5)]">
-                <Settings className="w-6 h-6 sm:w-8 sm:h-8 text-[#e0937a] group-hover:scale-110 transition-transform drop-shadow-[0_0_8px_rgba(224,147,122,0.4)]" />
-              </div>
-              <div>
-                <h4 className="text-lg sm:text-xl font-bold text-[#efe7dd] mb-1 sm:mb-2 group-hover:text-[#e0937a] transition-colors">Der Komplett-Umbau</h4>
-                <p className="text-gray-400 font-light text-sm sm:text-base leading-relaxed">Wir reden nicht nur, wir setzen um. Von der Budget-Optimierung bis zur finalen, fehlerfreien Depot-Einrichtung begleite ich dich durch jeden operativen Schritt.</p>
-              </div>
-            </div>
-            <div className="flex gap-4 sm:gap-6 items-start group">
-              <div className="mt-1 bg-[#1a1a1a] p-3 sm:p-4 rounded-xl border border-white/5 group-hover:border-[#e0937a]/50 transition-colors shadow-[0_5px_15px_rgba(0,0,0,0.5)]">
-                <MessageCircle className="w-6 h-6 sm:w-8 sm:h-8 text-[#e0937a] group-hover:scale-110 transition-transform drop-shadow-[0_0_8px_rgba(224,147,122,0.4)]" />
-              </div>
-              <div>
-                <h4 className="text-lg sm:text-xl font-bold text-[#efe7dd] mb-1 sm:mb-2 group-hover:text-[#e0937a] transition-colors">Direkter Draht</h4>
-                <p className="text-gray-400 font-light text-sm sm:text-base leading-relaxed">Bei Fragen oder Unsicherheiten im Markt stehe ich dir zur Seite. Schnelle, ehrliche Antworten – kein anonymes Callcenter, keine Warteschleifen.</p>
-              </div>
-            </div>
+
+          <div className="lg:col-span-7 divide-y divide-white/[0.06]">
+            {[
+              {
+                icon: UserCheck,
+                title: "Individuelle Strategie",
+                text: "Wünsche, Ziele und Sicherheitsbedürfnisse sind verschieden. Wir bauen keine Standard-Portfolios, sondern ein Setup, das exakt zu deinem Leben und Einkommen passt.",
+              },
+              {
+                icon: ShieldCheck,
+                title: "100 % Unabhängigkeit",
+                text: "Keine Provisionen, keine versteckten Gebühren, keine Banken im Hintergrund. Meine Loyalität gilt ausschließlich dir und deinem langfristigen Erfolg.",
+              },
+              {
+                icon: Settings,
+                title: "Struktur & Umsetzung",
+                text: "Wir reden nicht nur, wir setzen um. Von der Budget-Optimierung bis zur finalen, fehlerfreien Depot-Einrichtung begleite ich dich durch jeden operativen Schritt.",
+              },
+              {
+                icon: MessageCircle,
+                title: "Direkter Draht",
+                text: "Bei Fragen oder Unsicherheiten im Markt stehe ich dir zur Seite. Schnelle, ehrliche Antworten – kein anonymes Callcenter, keine Warteschleifen.",
+              },
+            ].map((item) => {
+              const Icon = item.icon;
+              return (
+                <div
+                  key={item.title}
+                  className="group relative flex gap-4 sm:gap-5 items-start py-5 first:pt-0 last:pb-0 pl-4 -ml-4 rounded-r-xl transition-all duration-300 ease-out hover:bg-[#e0937a]/[0.04] before:content-[''] before:absolute before:left-0 before:top-4 before:bottom-4 before:w-[2px] before:bg-[#e0937a] before:opacity-0 before:transition-opacity before:duration-300 hover:before:opacity-100"
+                >
+                  <div className="mt-0.5 shrink-0 p-3 sm:p-3.5 rounded-xl border border-[#e0937a]/25 bg-[#e0937a]/[0.05] text-[#e0937a] transition-all duration-300 group-hover:border-[#e0937a]/60 group-hover:bg-[#e0937a]/[0.12] group-hover:shadow-[0_0_18px_rgba(224,147,122,0.22)]">
+                    <Icon className="w-5 h-5 sm:w-6 sm:h-6" />
+                  </div>
+                  <div>
+                    <h4 className="text-lg sm:text-[19px] font-semibold text-[#efe7dd] mb-1.5 transition-colors duration-300 group-hover:text-[#f3c1ae]">
+                      {item.title}
+                    </h4>
+                    <p className="not-italic text-[14.5px] leading-[1.68] text-[#cfc6ba]/90 font-light">
+                      {item.text}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       </section>
 
-      {/* ZAHLEN & FAKTEN */}
-      <section className="relative py-10 sm:py-12 px-5 sm:px-6 md:px-12 lg:px-24 border-y border-[#e0937a]/20 bg-[#1a1a1a] overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-r from-[#e0937a]/15 via-transparent to-[#e0937a]/15 pointer-events-none"></div>
-        <div className="relative z-10 max-w-7xl mx-auto grid grid-cols-2 md:grid-cols-4 items-center md:divide-x md:divide-[#e0937a]/20 gap-8 md:gap-0">
-          <div className="px-2 md:px-4 flex flex-col justify-center items-center h-full md:pr-8 lg:pr-10">
-            <h4 className="text-xl sm:text-2xl md:text-2xl lg:text-3xl xl:text-4xl font-bold font-serif-elegant text-[#e0937a] mb-2 whitespace-nowrap drop-shadow-[0_0_15px_rgba(224,147,122,0.4)] text-center">Einer von euch</h4>
-            <p className="text-[9px] sm:text-[10px] md:text-sm text-gray-400 uppercase tracking-widest text-center">Von Arbeitnehmer für Arbeitnehmer</p>
+      {/* WERTE-LEISTE (4 SPALTEN) */}
+      <section
+        id="werte-leiste"
+        className="scroll-mt-[72px] relative py-10 lg:py-12 bg-[#121110]/80 overflow-hidden"
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#e0937a]/35 to-transparent"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-[#e0937a]/35 to-transparent"
+        />
+        <div className="relative z-10 max-w-6xl mx-auto px-5 sm:px-6 grid grid-cols-2 lg:grid-cols-4 gap-y-8 gap-x-4 lg:gap-0 lg:divide-x lg:divide-white/[0.08]">
+          {[
+            { title: "16 Module", subtitle: "Strukturiert von Grund auf" },
+            { title: "Unabhängig", subtitle: "Keine Banken, keine Provisionen" },
+            { title: "Persönlich", subtitle: "Direkt & in deinem Tempo" },
+            { title: "Klartext", subtitle: "Über Geld spricht man" },
+          ].map((stat) => (
+            <div
+              key={stat.title}
+              className="px-2 sm:px-4 lg:px-5 flex flex-col justify-center items-center text-center"
+            >
+              <h4 className="font-serif-elegant font-medium text-2xl sm:text-[28px] lg:text-[30px] leading-[1.2] pb-1 bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_12px_rgba(224,147,122,0.16)] whitespace-nowrap">
+                {stat.title}
+              </h4>
+              <p className="text-[10.5px] sm:text-[11px] tracking-[0.18em] uppercase text-[#b8b0a6] mt-2 leading-relaxed">
+                {stat.subtitle}
+              </p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* VERGLEICH: BANK VS. YAGIBASAN CAPITAL */}
+      <section
+        id="vergleich"
+        className="scroll-mt-[72px] relative py-16 sm:py-24 lg:pt-8 lg:pb-6 px-5 sm:px-6 md:px-12 lg:px-16 bg-[#1a1a1a] overflow-hidden"
+      >
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_right,rgba(224,147,122,0.08)_0%,transparent_60%)] pointer-events-none"></div>
+        <div className="relative z-10 max-w-6xl mx-auto">
+          <div className="text-center mb-6 sm:mb-10 lg:mb-4">
+            <h2 className="text-[#e0937a] text-xs sm:text-sm font-bold tracking-[0.2em] uppercase mb-1.5">
+              Der Unterschied
+            </h2>
+            <h3 className="font-serif-elegant text-3xl sm:text-4xl lg:text-[40px] font-semibold text-[#efe7dd] mb-2 sm:mb-2.5 leading-tight">
+              Bank vs.{" "}
+              <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-1 -mb-1 pr-1 leading-[1.25]">
+                Yagibasan Capital
+              </span>
+            </h3>
+            <p className="text-gray-300 font-light text-sm sm:text-base max-w-2xl mx-auto leading-relaxed">
+              Was anders läuft, wenn niemand an einem Vertragsabschluss mitverdient.
+            </p>
           </div>
-          <div className="px-2 md:px-4 flex flex-col justify-center items-center h-full">
-            <h4 className="text-2xl sm:text-3xl md:text-4xl xl:text-5xl font-bold font-serif-elegant text-[#e0937a] mb-2 drop-shadow-[0_0_15px_rgba(224,147,122,0.4)] text-center">Top 1%</h4>
-            <p className="text-[9px] sm:text-[10px] md:text-sm text-gray-400 uppercase tracking-widest text-center">Altersklasse in DE</p>
-            <p className="text-[9px] sm:text-[10px] text-gray-500 font-light mt-1 text-center">(ohne Erbe)</p>
+
+          {(() => {
+            const comparisonRows = [
+              {
+                topic: "Wer es bezahlt",
+                bank: "Läuft meist über Provisionen, die in den Produkten versteckt sind.",
+                yc: "Offen und vorher klar besprochen. Ich bekomme von keinem Anbieter einen Cent Provision.",
+              },
+              {
+                topic: "Ziel des Gesprächs",
+                bank: "Am Ende steht oft ein Abschluss für hauseigene Fonds oder Verträge.",
+                yc: "Dir das Wissen mitgeben, dass du beim Sparen und Investieren selbst genau weißt, was du tust.",
+              },
+              {
+                topic: "Laufende Folgekosten",
+                bank: "Häufig jährliche Produktgebühren und Ausgabeaufschläge, die Rendite kosten.",
+                yc: "Keine laufenden Gebühren und keine Vertragsbindung danach. Einmal gemeinsam aufgebaut, läuft alles eigenständig weiter.",
+              },
+              {
+                topic: "Was du danach hast",
+                bank: "Ein dicker Ordner voller Papier, den man selten wieder aufschlägt.",
+                yc: "Dein eigenes Finanz-Dashboard, deinen Budgetplaner und ein tiefes Verständnis für Geld und Kapitalmärkte.",
+              },
+              {
+                topic: "Wie das Gespräch läuft",
+                bank: "Oft distanziert, mit vielen Fachwörtern und wenig Zeit.",
+                yc: "Locker, ehrlich und verständlich. Immer im direkten Gespräch mit mir.",
+              },
+              {
+                topic: "Wer entscheidet",
+                bank: "Meist unterschreibt man das, was einem vorgelegt wird.",
+                yc: "Du verstehst jeden Schritt selbst, bleibst von niemandem abhängig und verlässt dich auf dein eigenes Wissen.",
+              },
+            ];
+
+            return (
+              <>
+                {/* Desktop: 3-Spalten-Tabelle */}
+                <div className="hidden md:block max-w-6xl mx-auto border border-white/10 rounded-2xl overflow-hidden bg-[#111111] shadow-[0_20px_50px_-20px_rgba(0,0,0,0.7)]">
+                  <table className="w-full text-left border-collapse table-fixed">
+                    <thead>
+                      <tr className="border-b border-white/10 bg-[#0d0d0d]/80">
+                        <th className="w-[21%] px-5 py-3 lg:py-2.5 text-[11px] font-bold tracking-[0.18em] uppercase text-[#b8b0a6]">
+                          Thema
+                        </th>
+                        <th className="w-[36%] px-5 py-3 lg:py-2.5 text-[11px] font-bold tracking-[0.16em] uppercase text-[#b8b0a6]">
+                          Bank &amp; Provisionsberatung
+                        </th>
+                        <th className="relative w-[43%] px-5 py-3 lg:py-2.5 text-[11px] font-semibold tracking-[0.18em] uppercase text-[#e9a892] bg-gradient-to-b from-[#e0937a]/[0.10] to-[#e0937a]/[0.05] border-l border-[#e0937a]/30 shadow-[inset_0_1px_0_rgba(224,147,122,0.35)]">
+                          <span
+                            aria-hidden="true"
+                            className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#e0937a]/60 to-transparent"
+                          />
+                          <span className="drop-shadow-[0_0_10px_rgba(224,147,122,0.28)]">
+                            Yagibasan Capital
+                          </span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/[0.07]">
+                      {comparisonRows.map((row) => (
+                        <tr
+                          key={row.topic}
+                          className="transition-colors duration-200 hover:bg-white/[0.015]"
+                        >
+                          <td className="px-5 py-4 lg:py-2 align-top text-sm lg:text-[13.5px] font-medium text-[#efe7dd]/90 lg:leading-[1.42]">
+                            {row.topic}
+                          </td>
+                          <td className="px-5 py-4 lg:py-2 align-top text-sm lg:text-[13.5px] font-light text-[#b8b0a6] leading-relaxed lg:leading-[1.42]">
+                            {row.bank}
+                          </td>
+                          <td className="px-5 py-4 lg:py-2 align-top text-sm lg:text-[13.5px] font-normal text-[#efe7dd] leading-relaxed lg:leading-[1.42] bg-gradient-to-b from-[#e0937a]/[0.07] via-[#e0937a]/[0.03] to-[#e0937a]/[0.05] border-l border-[#e0937a]/30 hover:bg-none hover:bg-[#e0937a]/[0.11] hover:shadow-[inset_0_0_28px_rgba(224,147,122,0.14),inset_2px_0_0_rgba(224,147,122,0.75)] transition-all duration-300 ease-out">
+                            {row.yc}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Mobile: Gestapelte Vergleichs-Karten */}
+                <div className="md:hidden space-y-3.5">
+                  {comparisonRows.map((row) => (
+                    <div
+                      key={row.topic}
+                      className="rounded-2xl border border-white/10 bg-[#111111] p-5"
+                    >
+                      <p className="text-[11px] font-bold tracking-[0.16em] uppercase text-[#e0937a] mb-3.5">
+                        {row.topic}
+                      </p>
+                      <div className="mb-3.5 pb-3.5 border-b border-white/[0.07]">
+                        <p className="text-[10px] font-semibold tracking-[0.14em] uppercase text-[#b8b0a6]/80 mb-1">
+                          Bank &amp; Provisionsberatung
+                        </p>
+                        <p className="text-sm font-light text-[#b8b0a6] leading-relaxed">
+                          {row.bank}
+                        </p>
+                      </div>
+                      <div className="border-l-2 border-[#e0937a]/70 bg-[#e0937a]/[0.04] pl-3 pr-2.5 py-2 rounded-r-lg shadow-[inset_0_1px_0_rgba(224,147,122,0.18)] transition-all duration-300 ease-out hover:bg-[#e0937a]/[0.10] active:bg-[#e0937a]/[0.12] hover:border-l-[#e9a892] active:border-l-[#e9a892] hover:shadow-[inset_0_0_26px_rgba(224,147,122,0.16)] active:shadow-[inset_0_0_26px_rgba(224,147,122,0.18)]">
+                        <p className="text-[10px] font-bold tracking-[0.14em] uppercase text-[#e9a892] mb-1">
+                          Yagibasan Capital
+                        </p>
+                        <p className="text-sm font-normal text-[#efe7dd] leading-relaxed">
+                          {row.yc}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            );
+          })()}
+
+          {/* Schlanker 2-Zahlen-Faktenstreifen */}
+          <div className="mt-5 lg:mt-3 max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-white/10 rounded-xl border border-white/10 bg-[#111111]/80">
+            <div className="px-5 py-5 sm:px-7 sm:py-6 lg:py-2.5 lg:px-6 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-5">
+              <span className="font-serif-elegant text-3xl sm:text-4xl lg:text-[32px] font-semibold text-[#e0937a] tabular-nums whitespace-nowrap shrink-0">
+                ~1 : 233
+              </span>
+              <p className="text-xs sm:text-[13px] font-light text-[#cfc6ba] leading-relaxed lg:leading-[1.45]">
+                Verhältnis von Honorar-Finanzanlagenberatern zu provisionsbasierten Vermittlern in Deutschland (Quelle: DIHK-Register).
+              </p>
+            </div>
+            <div className="px-5 py-5 sm:px-7 sm:py-6 lg:py-2.5 lg:px-6 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-5">
+              <span className="font-serif-elegant text-3xl sm:text-4xl lg:text-[32px] font-semibold text-[#e0937a] tabular-nums whitespace-nowrap shrink-0">
+                ~36.000 €
+              </span>
+              <p className="text-xs sm:text-[13px] font-light text-[#cfc6ba] leading-relaxed lg:leading-[1.45]">
+                Möglicher Kostenunterschied über 30 Jahre bei 200 €/Monat und 1,5 % statt 0,2 % Produktkosten p. a. (Modellrechnung).
+              </p>
+            </div>
           </div>
-          <div className="px-2 md:px-4 flex flex-col justify-center items-center h-full">
-            <h4 className="text-2xl sm:text-3xl md:text-4xl xl:text-5xl font-bold font-serif-elegant text-[#e0937a] mb-2 drop-shadow-[0_0_15px_rgba(224,147,122,0.4)] text-center">100%</h4>
-            <p className="text-[9px] sm:text-[10px] md:text-sm text-gray-400 uppercase tracking-widest text-center">Unabhängig</p>
-            <p className="text-[9px] sm:text-[10px] text-gray-500 font-light mt-1 text-center">(Keine Provisionen)</p>
+
+          <p className="text-[11px] text-gray-400 text-center mt-2.5 lg:mt-2 leading-relaxed">
+            Reine Finanzbildung – keine Anlage- oder Honorarberatung im Sinne des § 34h GewO.
+          </p>
+
+          {/* Abschluss & CTA */}
+          <p className="text-sm lg:text-[13.5px] text-[#cfc6ba] text-center mt-4 lg:mt-3 max-w-4xl mx-auto leading-relaxed lg:leading-[1.45]">
+            „Am Ende ist es dein Geld. Mir ist wichtig, dass du selbst weißt, was du damit tust – und ein gutes Gefühl dabei hast.“
+          </p>
+          <div className="mt-4 lg:mt-3 flex justify-center">
+            <button
+              type="button"
+              onClick={handleOpenModal}
+              className="group min-h-[48px] lg:min-h-0 inline-flex items-center justify-center gap-2 bg-[#e0937a] text-[#1a1a1a] font-bold px-7 py-3 lg:py-2.5 rounded-sm hover:bg-[#efe7dd] hover:-translate-y-0.5 hover:shadow-[0_10px_30px_rgba(224,147,122,0.5)] transition-all duration-300 text-sm sm:text-base lg:text-[14.5px] cursor-pointer whitespace-nowrap"
+            >
+              <span>Kostenloses Erstgespräch</span>
+              <ArrowRight className="w-4 h-4 sm:w-5 sm:h-5 group-hover:translate-x-1 transition-transform" />
+            </button>
           </div>
-          <div className="px-2 md:px-4 flex flex-col justify-center items-center h-full">
-            <h4 className="text-2xl sm:text-3xl md:text-4xl xl:text-5xl font-bold font-serif-elegant text-[#e0937a] mb-2 drop-shadow-[0_0_15px_rgba(224,147,122,0.4)] text-center">Fokus</h4>
-            <p className="text-[9px] sm:text-[10px] md:text-sm text-gray-400 uppercase tracking-widest text-center">Erfolg braucht Geduld, nicht Glück</p>
-          </div>
+          <p className="text-xs text-gray-400 text-center mt-2 lg:mt-1.5">
+            Unverbindlich · online · kein Verkaufsdruck.
+          </p>
         </div>
       </section>
 
@@ -1507,15 +2527,36 @@ export default function App() {
       </div>
 
       {/* DEPOT */}
-      <section id="depot" className="scroll-mt-14 sm:scroll-mt-16 md:scroll-mt-[88px] relative py-16 sm:py-24 px-5 sm:px-6 md:px-12 lg:px-24 overflow-hidden bg-[#111]">
+      <section
+        id="depot"
+        className="scroll-mt-[72px] relative py-14 lg:py-12 px-5 sm:px-6 md:px-12 lg:px-24 overflow-hidden bg-[#111]"
+      >
+        {/* Top- & Bottom-Kupfer-Hairlines */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#e0937a]/25 to-transparent"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-[#e0937a]/25 to-transparent"
+        />
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(224,147,122,0.1)_0%,transparent_60%)] pointer-events-none"></div>
         <div className="relative z-10 max-w-7xl mx-auto">
-          <div className="text-center mb-12 sm:mb-16">
-            <h2 className="text-[#e0937a] text-xs sm:text-sm font-bold tracking-[0.2em] uppercase mb-2">Transparenz</h2>
-            <h3 className="text-2xl sm:text-3xl md:text-5xl font-bold uppercase">Mein Depot-Einblick</h3>
-            <p className="text-gray-400 mt-3 sm:mt-4 text-sm sm:text-base max-w-2xl mx-auto font-light">Keine Geheimnisse. Hier siehst du die Verteilung meines eigenen Portfolios. Genau dieses Fundament nutze ich, um planbar Vermögen aufzubauen.</p>
+          <div className="text-center mb-8 lg:mb-8">
+            <h2 className="text-[11px] font-bold tracking-[0.24em] uppercase text-[#e0937a] mb-2.5">
+              Transparenz
+            </h2>
+            <h3 className="font-serif-elegant font-normal text-[#efe7dd] tracking-[-0.02em] leading-[1.12] text-3xl sm:text-4xl lg:text-[44px]">
+              Mein{" "}
+              <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-1 -mb-1 pr-1">
+                Depot-Einblick
+              </span>
+            </h3>
+            <p className="not-italic text-[14.5px] sm:text-[15px] leading-[1.6] text-[#cfc6ba] max-w-2xl mx-auto mt-3 font-light">
+              Keine Geheimnisse. Hier siehst du die Verteilung meines eigenen Portfolios. Genau dieses Fundament nutze ich, um planbar Vermögen aufzubauen.
+            </p>
           </div>
-          <div className="flex flex-col lg:flex-row items-center justify-center gap-12 sm:gap-16 lg:gap-32">
+          <div className="flex flex-col lg:flex-row items-center justify-center gap-10 sm:gap-14 lg:gap-28">
             <div className="relative w-64 h-64 sm:w-80 sm:h-80 flex items-center justify-center group">
               <svg viewBox="0 0 100 100" className="-rotate-90 w-full h-full overflow-visible drop-shadow-[0_0_35px_rgba(224,147,122,0.25)]">
                 <circle cx="50" cy="50" r="40" stroke="#222" strokeWidth="8" fill="none" />
@@ -1524,93 +2565,103 @@ export default function App() {
                 <circle cx="50" cy="50" r="40" stroke={colors.etfs} strokeWidth="8" fill="none" strokeDasharray={`${(depotWerte.etfs / 100) * circumference} ${circumference}`} strokeDashoffset={etfOffset} className={`transition-all duration-500 cursor-pointer ${hoveredAsset && hoveredAsset !== "etfs" ? "opacity-10" : "opacity-100"} ${hoveredAsset === "etfs" ? "stroke-[12px] drop-shadow-[0_0_15px_rgba(239,231,221,0.6)]" : ""}`} onMouseEnter={() => setHoveredAsset("etfs")} onMouseLeave={() => setHoveredAsset(null)} />
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
-                <span className="text-3xl sm:text-4xl md:text-5xl font-bold font-serif-elegant transition-colors duration-500 drop-shadow-[0_0_10px_rgba(255,255,255,0.2)]" style={{ color: centerData.color }}>{centerData.pct}%</span>
-                <span className="text-[10px] sm:text-[11px] md:text-xs text-gray-400 tracking-widest uppercase mt-1 sm:mt-2 transition-all duration-500">{centerData.label}</span>
+                <span className="text-3xl sm:text-4xl md:text-5xl font-bold font-serif-elegant tabular-nums transition-colors duration-500 drop-shadow-[0_0_10px_rgba(255,255,255,0.2)]" style={{ color: centerData.color }}>{centerData.pct} %</span>
+                <span className="text-[10.5px] tracking-[0.22em] uppercase text-[#b8b0a6] mt-1.5 transition-all duration-500">{centerData.label}</span>
               </div>
             </div>
             <div className="w-full max-w-md flex flex-col">
-              <div className="space-y-2 mb-8 sm:mb-10">
-                <div className={`flex items-center justify-between py-2 sm:py-3 px-3 sm:px-4 rounded-xl cursor-pointer transition-all duration-500 border ${hoveredAsset === "etfs" ? "bg-[#efe7dd]/10 scale-[1.02] border-[#efe7dd]/40 shadow-[0_0_20px_rgba(239,231,221,0.15)]" : hoveredAsset ? "opacity-30 border-transparent" : "hover:bg-white/5 border-transparent"}`} onMouseEnter={() => setHoveredAsset("etfs")} onMouseLeave={() => setHoveredAsset(null)}>
+              <div className="space-y-1.5">
+                <div className={`flex items-center justify-between py-2.5 lg:py-2 px-3 sm:px-4 rounded-xl cursor-pointer transition-all duration-500 border ${hoveredAsset === "etfs" ? "bg-[#efe7dd]/10 scale-[1.02] border-[#efe7dd]/40 shadow-[0_0_20px_rgba(239,231,221,0.15)]" : hoveredAsset ? "opacity-30 border-transparent" : "hover:bg-white/5 border-transparent"}`} onMouseEnter={() => setHoveredAsset("etfs")} onMouseLeave={() => setHoveredAsset(null)}>
                   <div className="flex items-center gap-3 sm:gap-4">
                     <div className="w-3 h-3 sm:w-4 sm:h-4 rounded-sm shadow-[0_0_8px_rgba(239,231,221,0.6)]" style={{ backgroundColor: colors.etfs }}></div>
                     <span className={`font-medium text-base sm:text-lg transition-colors duration-300 ${hoveredAsset === "etfs" ? "text-white" : ""}`}>Welt-ETFs</span>
                   </div>
-                  <span className="text-gray-400 font-bold text-sm sm:text-base">{depotWerte.etfs} %</span>
+                  <span className="text-gray-400 font-bold tabular-nums text-sm sm:text-base">{depotWerte.etfs} %</span>
                 </div>
-                <div className={`flex items-center justify-between py-2 sm:py-3 px-3 sm:px-4 rounded-xl cursor-pointer transition-all duration-500 border ${hoveredAsset === "aktien" ? "bg-[#e0937a]/15 scale-[1.02] border-[#e0937a]/40 shadow-[0_0_20px_rgba(224,147,122,0.2)]" : hoveredAsset ? "opacity-30 border-transparent" : "hover:bg-white/5 border-transparent"}`} onMouseEnter={() => setHoveredAsset("aktien")} onMouseLeave={() => setHoveredAsset(null)}>
+                <div className={`flex items-center justify-between py-2.5 lg:py-2 px-3 sm:px-4 rounded-xl cursor-pointer transition-all duration-500 border ${hoveredAsset === "aktien" ? "bg-[#e0937a]/15 scale-[1.02] border-[#e0937a]/40 shadow-[0_0_20px_rgba(224,147,122,0.2)]" : hoveredAsset ? "opacity-30 border-transparent" : "hover:bg-white/5 border-transparent"}`} onMouseEnter={() => setHoveredAsset("aktien")} onMouseLeave={() => setHoveredAsset(null)}>
                   <div className="flex items-center gap-3 sm:gap-4">
                     <div className="w-3 h-3 sm:w-4 sm:h-4 rounded-sm shadow-[0_0_10px_rgba(224,147,122,0.7)]" style={{ backgroundColor: colors.aktien }}></div>
                     <span className={`font-medium text-base sm:text-lg transition-colors duration-300 ${hoveredAsset === "aktien" ? "text-[#e0937a]" : ""}`}>Einzelaktien</span>
                   </div>
-                  <span className="text-gray-400 font-bold text-sm sm:text-base">{depotWerte.aktien} %</span>
+                  <span className="text-gray-400 font-bold tabular-nums text-sm sm:text-base">{depotWerte.aktien} %</span>
                 </div>
-                <div className={`flex items-center justify-between py-2 sm:py-3 px-3 sm:px-4 rounded-xl cursor-pointer transition-all duration-500 border ${hoveredAsset === "krypto" ? "bg-[#c5a059]/15 scale-[1.02] border-[#c5a059]/40 shadow-[0_0_20px_rgba(197,160,89,0.2)]" : hoveredAsset ? "opacity-30 border-transparent" : "hover:bg-white/5 border-transparent"}`} onMouseEnter={() => setHoveredAsset("krypto")} onMouseLeave={() => setHoveredAsset(null)}>
+                <div className={`flex items-center justify-between py-2.5 lg:py-2 px-3 sm:px-4 rounded-xl cursor-pointer transition-all duration-500 border ${hoveredAsset === "krypto" ? "bg-[#c5a059]/15 scale-[1.02] border-[#c5a059]/40 shadow-[0_0_20px_rgba(197,160,89,0.2)]" : hoveredAsset ? "opacity-30 border-transparent" : "hover:bg-white/5 border-transparent"}`} onMouseEnter={() => setHoveredAsset("krypto")} onMouseLeave={() => setHoveredAsset(null)}>
                   <div className="flex items-center gap-3 sm:gap-4">
                     <div className="w-3 h-3 sm:w-4 sm:h-4 rounded-sm shadow-[0_0_10px_rgba(197,160,89,0.7)]" style={{ backgroundColor: colors.krypto }}></div>
                     <span className={`font-medium text-base sm:text-lg transition-colors duration-300 ${hoveredAsset === "krypto" ? "text-[#c5a059]" : ""}`}>Krypto</span>
                   </div>
-                  <span className="text-gray-400 font-bold text-sm sm:text-base">{depotWerte.krypto} %</span>
+                  <span className="text-gray-400 font-bold tabular-nums text-sm sm:text-base">{depotWerte.krypto} %</span>
                 </div>
               </div>
-              <div className="bg-gradient-to-r from-[#e0937a]/15 to-transparent p-5 sm:p-6 rounded-xl border border-[#e0937a]/30 shadow-[inset_10px_0_20px_-10px_rgba(224,147,122,0.4)] relative overflow-hidden group hover:border-[#e0937a]/60 transition-colors">
+              <div className="mt-5 lg:mt-4 bg-gradient-to-r from-[#e0937a]/15 to-transparent p-5 lg:p-4 rounded-xl border border-[#e0937a]/30 shadow-[inset_10px_0_20px_-10px_rgba(224,147,122,0.4)] relative overflow-hidden group hover:border-[#e0937a]/60 transition-colors">
                 <Clock className="absolute -right-4 -top-4 w-20 h-20 sm:w-24 sm:h-24 text-[#e0937a] opacity-10 group-hover:scale-110 transition-transform duration-700" />
                 <div className="relative z-10">
                   <h4 className="font-bold text-[#e0937a] tracking-wider uppercase text-xs sm:text-sm mb-1 drop-shadow-[0_0_5px_rgba(224,147,122,0.3)]">Mein Ziel: Coast FIRE</h4>
-                  <p className="text-xl sm:text-2xl font-serif-elegant text-[#efe7dd] mb-4 sm:mb-5">12. Juni 2030</p>
+                  <p className="text-xl sm:text-2xl font-serif-elegant text-[#efe7dd] mb-3.5 lg:mb-3">12. Juni 2030</p>
                   <div className="flex gap-3 sm:gap-4">
                     <div className="text-center">
-                      <div className="text-xl sm:text-2xl md:text-3xl font-bold bg-[#111] px-2 sm:px-3 py-1 rounded border border-white/10 shadow-[0_0_10px_rgba(0,0,0,0.5)]">{timeLeft.Tage}</div>
+                      <div className="text-xl sm:text-2xl md:text-3xl font-bold tabular-nums bg-[#111] px-2 sm:px-3 py-1 rounded border border-white/10 shadow-[0_0_10px_rgba(0,0,0,0.5)]">{timeLeft.Tage}</div>
                       <div className="text-[9px] sm:text-[10px] text-gray-400 uppercase mt-1 tracking-widest">Tage</div>
                     </div>
                     <div className="text-center">
-                      <div className="text-xl sm:text-2xl md:text-3xl font-bold bg-[#111] px-2 sm:px-3 py-1 rounded border border-white/10 shadow-[0_0_10px_rgba(0,0,0,0.5)]">{timeLeft.Std}</div>
+                      <div className="text-xl sm:text-2xl md:text-3xl font-bold tabular-nums bg-[#111] px-2 sm:px-3 py-1 rounded border border-white/10 shadow-[0_0_10px_rgba(0,0,0,0.5)]">{timeLeft.Std}</div>
                       <div className="text-[9px] sm:text-[10px] text-gray-400 uppercase mt-1 tracking-widest">Std</div>
                     </div>
                     <div className="text-center">
-                      <div className="text-xl sm:text-2xl md:text-3xl font-bold bg-[#111] px-2 sm:px-3 py-1 rounded border border-white/10 shadow-[0_0_10px_rgba(0,0,0,0.5)]">{timeLeft.Min}</div>
+                      <div className="text-xl sm:text-2xl md:text-3xl font-bold tabular-nums bg-[#111] px-2 sm:px-3 py-1 rounded border border-white/10 shadow-[0_0_10px_rgba(0,0,0,0.5)]">{timeLeft.Min}</div>
                       <div className="text-[9px] sm:text-[10px] text-gray-400 uppercase mt-1 tracking-widest">Min</div>
                     </div>
                     <div className="text-center">
-                      <div className="text-xl sm:text-2xl md:text-3xl font-bold bg-[#e0937a]/20 text-[#e0937a] px-2 sm:px-3 py-1 rounded border border-[#e0937a]/30 animate-pulse shadow-[0_0_20px_rgba(224,147,122,0.4)]">{timeLeft.Sek}</div>
+                      <div className="text-xl sm:text-2xl md:text-3xl font-bold tabular-nums bg-[#e0937a]/20 text-[#e0937a] px-2 sm:px-3 py-1 rounded border border-[#e0937a]/30 animate-pulse shadow-[0_0_20px_rgba(224,147,122,0.4)]">{timeLeft.Sek}</div>
                       <div className="text-[9px] sm:text-[10px] text-[#e0937a] uppercase mt-1 tracking-widest">Sek</div>
                     </div>
                   </div>
                 </div>
               </div>
-              <div className="mt-6 sm:mt-8 p-5 sm:p-6 border border-[#e0937a]/30 rounded-xl bg-gradient-to-r from-[#e0937a]/15 via-[#1a1a1a] to-[#111] flex justify-between items-center shadow-[0_10px_30px_rgba(224,147,122,0.2)] hover:shadow-[0_15px_40px_rgba(224,147,122,0.35)] hover:border-[#e0937a]/60 transition-all duration-500 relative overflow-hidden group">
+              <div className="mt-3.5 lg:mt-3 px-5 py-4 lg:px-5 lg:py-3.5 border border-[#e0937a]/30 rounded-xl bg-gradient-to-r from-[#e0937a]/15 via-[#1a1a1a] to-[#111] flex justify-between items-center shadow-[0_10px_30px_rgba(224,147,122,0.2)] hover:shadow-[0_15px_40px_rgba(224,147,122,0.35)] hover:border-[#e0937a]/60 transition-all duration-500 relative overflow-hidden group">
                 <div className="absolute inset-0 bg-[#e0937a] opacity-0 group-hover:opacity-5 transition-opacity duration-500"></div>
                 <div className="relative z-10">
-                  <span className="block text-[10px] text-[#e0937a] font-bold uppercase tracking-widest mb-1 drop-shadow-[0_0_5px_rgba(224,147,122,0.4)]">Das Endgame</span>
+                  <span className="block text-[10px] text-[#e0937a] font-bold uppercase tracking-widest mb-1 drop-shadow-[0_0_5px_rgba(224,147,122,0.4)]">Langfristiges Ziel</span>
                   <span className="text-base sm:text-lg font-bold text-[#efe7dd]">Full FIRE Status</span>
                 </div>
-                <span className="font-serif-elegant text-[#efe7dd] font-bold text-3xl sm:text-4xl drop-shadow-[0_0_15px_rgba(224,147,122,0.6)] relative z-10">2036</span>
+                <span className="font-serif-elegant text-[#efe7dd] font-bold tabular-nums text-3xl sm:text-4xl drop-shadow-[0_0_15px_rgba(224,147,122,0.6)] relative z-10">2036</span>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {}
-      <section id="rechner" className="scroll-mt-14 sm:scroll-mt-16 md:scroll-mt-[88px] relative py-16 sm:py-24 px-5 sm:px-6 md:px-12 lg:px-24 bg-[#1a1a1a] border-t border-white/5 overflow-hidden">
+      {/* INFLATION VS. INVESTIEREN */}
+      <section
+        id="rechner"
+        className="scroll-mt-[72px] relative py-14 lg:py-8 lg:pb-6 px-5 sm:px-6 md:px-12 lg:px-24 bg-[#1a1a1a] border-t border-white/5 overflow-hidden"
+      >
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(224,147,122,0.06)_0%,transparent_60%)] pointer-events-none"></div>
         <div className="relative z-10 max-w-5xl mx-auto">
-          <div className="text-center mb-10 sm:mb-12">
-            <h2 className="text-[#e0937a] text-xs sm:text-sm font-bold tracking-[0.2em] uppercase mb-2">Die nackte Mathematik</h2>
-            <h3 className="text-2xl sm:text-3xl md:text-5xl font-bold uppercase mb-4 sm:mb-6">Das kostet dich das Warten</h3>
-            <p className="text-gray-400 font-light text-sm sm:text-base max-w-2xl mx-auto">
-              Jeden Tag, den dein Geld unverzinst auf dem Girokonto liegt, frisst die Inflation still und heimlich deine Kaufkraft auf. Lass uns ansehen, was aus <span className="text-[#efe7dd] font-semibold">{startkapital.toLocaleString("de-DE")} €</span> wird:
+          <div className="text-center mb-8 lg:mb-6">
+            <h2 className="text-[11px] font-bold tracking-[0.24em] uppercase text-[#e0937a] mb-2">
+              Die nackte Mathematik
+            </h2>
+            <h3 className="font-serif-elegant font-normal text-[#efe7dd] tracking-[-0.02em] leading-[1.12] text-3xl sm:text-4xl lg:text-[42px]">
+              Das kostet dich{" "}
+              <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-1 -mb-1 pr-1">
+                das Warten
+              </span>
+            </h3>
+            <p className="text-[14.5px] leading-[1.55] text-[#cfc6ba] font-light max-w-2xl mx-auto mt-2.5">
+              Jeden Tag, den dein Geld unverzinst auf dem Girokonto liegt, frisst die Inflation still und heimlich deine Kaufkraft auf. Lass uns ansehen, was aus <span className="text-[#efe7dd] font-semibold tabular-nums">{startkapital.toLocaleString("de-DE")} €</span> wird:
             </p>
           </div>
-          <div className="bg-[#111] rounded-2xl border border-white/5 p-6 sm:p-8 md:p-12 shadow-[0_10px_40px_rgba(0,0,0,0.5)] relative overflow-hidden">
+          <div className="bg-[#111] rounded-2xl border border-white/5 p-6 sm:p-8 lg:px-8 lg:py-6 shadow-[0_10px_40px_rgba(0,0,0,0.5)] relative overflow-hidden">
             <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-red-500/50 via-transparent to-[#e0937a]"></div>
-            <div className="flex flex-col lg:flex-row flex-wrap items-center justify-center gap-4 lg:gap-5 mb-10 sm:mb-12">
-              <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3" role="group" aria-label="Startbetrag wählen">
+            <div className="flex flex-col items-center justify-center">
+              <div className="flex flex-wrap items-center justify-center gap-2.5 lg:gap-2" role="group" aria-label="Startbetrag wählen">
                 {[5000, 10000, 25000].map((betrag) => (
                   <button
                     key={betrag}
                     type="button"
                     onClick={() => setStartkapital(betrag)}
-                    className={`px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-full font-bold text-xs sm:text-sm transition-all duration-300 cursor-pointer ${
+                    className={`min-h-[44px] sm:min-h-0 px-3.5 sm:px-5 py-2 sm:py-2 rounded-full font-bold text-xs sm:text-sm tabular-nums transition-all duration-300 cursor-pointer ${
                       startkapital === betrag
                         ? "bg-[#e0937a] text-[#1a1a1a] shadow-[0_0_20px_rgba(224,147,122,0.5)] scale-105"
                         : "bg-[#222] text-gray-400 hover:text-[#efe7dd] hover:bg-[#333]"
@@ -1620,35 +2671,35 @@ export default function App() {
                   </button>
                 ))}
               </div>
-              <div className="flex flex-wrap justify-center gap-2 sm:gap-3" role="group" aria-label="Anlagehorizont wählen">
-                <button type="button" onClick={() => setCalcYears(5)} className={`px-4 sm:px-5 py-2 sm:py-2.5 rounded-full font-bold text-xs sm:text-sm transition-all duration-300 cursor-pointer ${calcYears === 5 ? "bg-[#e0937a] text-[#1a1a1a] shadow-[0_0_20px_rgba(224,147,122,0.5)] scale-105" : "bg-[#222] text-gray-400 hover:text-[#efe7dd] hover:bg-[#333]"}`}>Nach 5 Jahren</button>
-                <button type="button" onClick={() => setCalcYears(10)} className={`px-4 sm:px-5 py-2 sm:py-2.5 rounded-full font-bold text-xs sm:text-sm transition-all duration-300 cursor-pointer ${calcYears === 10 ? "bg-[#e0937a] text-[#1a1a1a] shadow-[0_0_20px_rgba(224,147,122,0.5)] scale-105" : "bg-[#222] text-gray-400 hover:text-[#efe7dd] hover:bg-[#333]"}`}>Nach 10 Jahren</button>
-                <button type="button" onClick={() => setCalcYears(20)} className={`px-4 sm:px-5 py-2 sm:py-2.5 rounded-full font-bold text-xs sm:text-sm transition-all duration-300 cursor-pointer ${calcYears === 20 ? "bg-[#e0937a] text-[#1a1a1a] shadow-[0_0_20px_rgba(224,147,122,0.5)] scale-105" : "bg-[#222] text-gray-400 hover:text-[#efe7dd] hover:bg-[#333]"}`}>Nach 20 Jahren</button>
-                <button type="button" onClick={() => setCalcYears(30)} className={`px-4 sm:px-5 py-2 sm:py-2.5 rounded-full font-bold text-xs sm:text-sm transition-all duration-300 cursor-pointer ${calcYears === 30 ? "bg-[#e0937a] text-[#1a1a1a] shadow-[0_0_20px_rgba(224,147,122,0.5)] scale-105" : "bg-[#222] text-gray-400 hover:text-[#efe7dd] hover:bg-[#333]"}`}>Nach 30 Jahren</button>
+              <div className="mt-3 lg:mt-2.5 flex flex-wrap justify-center gap-2.5 lg:gap-2" role="group" aria-label="Anlagehorizont wählen">
+                <button type="button" onClick={() => setCalcYears(5)} className={`min-h-[44px] sm:min-h-0 px-4 sm:px-5 py-2 sm:py-2 rounded-full font-bold text-xs sm:text-sm transition-all duration-300 cursor-pointer ${calcYears === 5 ? "bg-[#e0937a] text-[#1a1a1a] shadow-[0_0_20px_rgba(224,147,122,0.5)] scale-105" : "bg-[#222] text-gray-400 hover:text-[#efe7dd] hover:bg-[#333]"}`}>Nach 5 Jahren</button>
+                <button type="button" onClick={() => setCalcYears(10)} className={`min-h-[44px] sm:min-h-0 px-4 sm:px-5 py-2 sm:py-2 rounded-full font-bold text-xs sm:text-sm transition-all duration-300 cursor-pointer ${calcYears === 10 ? "bg-[#e0937a] text-[#1a1a1a] shadow-[0_0_20px_rgba(224,147,122,0.5)] scale-105" : "bg-[#222] text-gray-400 hover:text-[#efe7dd] hover:bg-[#333]"}`}>Nach 10 Jahren</button>
+                <button type="button" onClick={() => setCalcYears(20)} className={`min-h-[44px] sm:min-h-0 px-4 sm:px-5 py-2 sm:py-2 rounded-full font-bold text-xs sm:text-sm transition-all duration-300 cursor-pointer ${calcYears === 20 ? "bg-[#e0937a] text-[#1a1a1a] shadow-[0_0_20px_rgba(224,147,122,0.5)] scale-105" : "bg-[#222] text-gray-400 hover:text-[#efe7dd] hover:bg-[#333]"}`}>Nach 20 Jahren</button>
+                <button type="button" onClick={() => setCalcYears(30)} className={`min-h-[44px] sm:min-h-0 px-4 sm:px-5 py-2 sm:py-2 rounded-full font-bold text-xs sm:text-sm transition-all duration-300 cursor-pointer ${calcYears === 30 ? "bg-[#e0937a] text-[#1a1a1a] shadow-[0_0_20px_rgba(224,147,122,0.5)] scale-105" : "bg-[#222] text-gray-400 hover:text-[#efe7dd] hover:bg-[#333]"}`}>Nach 30 Jahren</button>
               </div>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8 md:gap-16 items-center">
-              <div className="text-center p-6 sm:p-8 rounded-xl border border-red-900/30 bg-red-900/10 relative overflow-hidden group hover:border-red-900/50 transition-colors">
-                <h4 className="text-lg sm:text-xl text-gray-300 font-medium mb-2">Girokonto / Sparbuch</h4>
-                <p className="text-xs sm:text-sm text-gray-500 mb-4 sm:mb-6 font-light">Kaufkraft (bei ~3% Inflation)</p>
-                <div className="text-3xl sm:text-4xl md:text-5xl font-bold text-red-400/90 mb-4 font-serif-elegant">{kaufkraft.toLocaleString("de-DE")} €</div>
-                <div className="inline-flex items-center gap-1.5 sm:gap-2 text-red-400/90 bg-red-400/10 px-3 py-1.5 sm:px-4 sm:py-2 rounded-full text-xs sm:text-sm font-medium">
+            <div className="mt-6 lg:mt-5 grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8 lg:gap-10 items-center">
+              <div className="text-center p-6 lg:px-6 lg:py-5 rounded-xl border border-red-900/30 bg-red-900/10 relative overflow-hidden group hover:border-red-900/50 transition-colors">
+                <h4 className="text-lg sm:text-xl text-gray-300 font-medium mb-1.5">Girokonto / Sparbuch</h4>
+                <p className="text-xs sm:text-sm text-gray-500 mb-3.5 lg:mb-3 font-light">Kaufkraft (bei ~3% Inflation)</p>
+                <div className="text-4xl lg:text-[40px] leading-[1.1] font-bold tabular-nums text-red-400/90 mb-3.5 lg:mb-3 font-serif-elegant">{kaufkraft.toLocaleString("de-DE")} €</div>
+                <div className="inline-flex items-center gap-1.5 sm:gap-2 text-red-400/90 bg-red-400/10 px-3 py-1.5 sm:px-4 sm:py-2 rounded-full text-xs sm:text-sm font-medium tabular-nums">
                   <TrendingDown className="w-3 h-3 sm:w-4 sm:h-4" /> Verlust von {(startkapital - kaufkraft).toLocaleString("de-DE")} €
                 </div>
               </div>
-              <div className="text-center p-6 sm:p-8 rounded-xl border border-[#e0937a]/30 bg-[#e0937a]/5 relative overflow-hidden group hover:border-[#e0937a]/60 hover:shadow-[0_0_30px_rgba(224,147,122,0.15)] transition-all duration-500">
-                <h4 className="text-lg sm:text-xl text-[#efe7dd] font-medium mb-2">Investiert / Depot</h4>
-                <p className="text-xs sm:text-sm text-gray-400 mb-4 sm:mb-6 font-light">Endwert (bei ~8% Rendite p.a.)</p>
-                <div className="text-3xl sm:text-4xl md:text-5xl font-bold text-[#e0937a] mb-4 font-serif-elegant drop-shadow-[0_0_10px_rgba(224,147,122,0.4)]">{etfWert.toLocaleString("de-DE")} €</div>
-                <div className="inline-flex items-center gap-1.5 sm:gap-2 text-green-400 bg-green-400/10 px-3 py-1.5 sm:px-4 sm:py-2 rounded-full text-xs sm:text-sm font-medium">
+              <div className="text-center p-6 lg:px-6 lg:py-5 rounded-xl border border-[#e0937a]/30 bg-[#e0937a]/5 relative overflow-hidden group hover:border-[#e0937a]/60 hover:shadow-[0_0_30px_rgba(224,147,122,0.15)] transition-all duration-500">
+                <h4 className="text-lg sm:text-xl text-[#efe7dd] font-medium mb-1.5">Investiert / Depot</h4>
+                <p className="text-xs sm:text-sm text-gray-400 mb-3.5 lg:mb-3 font-light">Endwert (bei ~8% Rendite p.a.)</p>
+                <div className="text-4xl lg:text-[40px] leading-[1.1] font-bold tabular-nums text-[#e0937a] mb-3.5 lg:mb-3 font-serif-elegant drop-shadow-[0_0_10px_rgba(224,147,122,0.4)]">{etfWert.toLocaleString("de-DE")} €</div>
+                <div className="inline-flex items-center gap-1.5 sm:gap-2 text-green-400 bg-green-400/10 px-3 py-1.5 sm:px-4 sm:py-2 rounded-full text-xs sm:text-sm font-medium tabular-nums">
                   <TrendingUp className="w-3 h-3 sm:w-4 sm:h-4" /> Wachstum von {(etfWert - startkapital).toLocaleString("de-DE")} €
                 </div>
               </div>
             </div>
-            <p className="text-center text-lg sm:text-xl md:text-2xl font-serif-elegant text-gray-400 mt-10 sm:mt-12 mb-4 sm:mb-6">
+            <p className="text-center text-[15.5px] lg:text-[16px] leading-[1.55] font-serif-elegant text-gray-400 mt-6 lg:mt-5 max-w-3xl mx-auto">
               Das ist kein Glückspiel, sondern reine Mathematik. Wer wartet, verliert jeden Tag bares Geld an ein fehlerhaftes System. Wer handelt, lässt die Zeit für sich arbeiten. Deine Zeit ist <span className="text-[#efe7dd] font-bold drop-shadow-[0_0_10px_rgba(224,147,122,0.4)]">JETZT!</span>
             </p>
-            <p className="text-center text-[10px] sm:text-[11px] text-gray-500 mt-4 font-light max-w-xl mx-auto">
+            <p className="text-center text-[10px] sm:text-[11px] text-gray-500 mt-2.5 lg:mt-2 font-light max-w-xl mx-auto">
               *Beispielhafte historische Durchschnittswerte. Inflation entwertet dein Geld. Ein weltweit gestreuter Aktien-ETF brachte historisch durchschnittlich ca. 8 % Rendite pro Jahr.
             </p>
           </div>
@@ -1656,11 +2707,11 @@ export default function App() {
       </section>
 
       {/* QUOTE 3 */}
-      <div className="w-full bg-[#0a0a0a] py-10 sm:py-12 px-5 sm:px-6 text-center border-y border-[#e0937a]/10 relative overflow-hidden">
+      <div className="w-full bg-[#0a0a0a] py-8 lg:py-5 px-5 sm:px-6 text-center border-y border-[#e0937a]/10 relative overflow-hidden">
         <div className="absolute inset-0 bg-gradient-to-r from-transparent via-[#e0937a]/5 to-transparent"></div>
         <p className="relative z-10 text-lg sm:text-xl md:text-2xl font-serif-elegant italic text-[#efe7dd] max-w-4xl mx-auto leading-relaxed px-4">
           „Das größte Risiko ist, gar kein Risiko einzugehen.“
-          <span className="block mt-4 text-xs sm:text-sm font-sans font-bold text-[#e0937a] tracking-widest uppercase not-italic">— Mark Zuckerberg</span>
+          <span className="block mt-3 text-xs sm:text-sm font-sans font-bold text-[#e0937a] tracking-widest uppercase not-italic">— Mark Zuckerberg</span>
         </p>
       </div>
 
@@ -1668,21 +2719,24 @@ export default function App() {
       <section
         id="rechner-hub"
         aria-labelledby="finanz-rechner-heading"
-        className="scroll-mt-14 sm:scroll-mt-16 md:scroll-mt-[88px] relative bg-[#1a1a1a] border-y border-[#e0937a]/15 py-16 sm:py-20 px-5 sm:px-6 md:px-12 lg:px-24 overflow-hidden"
+        className="scroll-mt-[72px] relative bg-[#1a1a1a] border-y border-[#e0937a]/15 py-14 lg:py-16 px-5 sm:px-6 md:px-12 lg:px-24 overflow-hidden"
       >
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(224,147,122,0.08)_0%,transparent_70%)] pointer-events-none"></div>
         <div className="relative z-10 max-w-7xl mx-auto">
-          <div className="text-center mb-10 sm:mb-14">
-            <p className="text-[#e0937a] text-xs sm:text-sm font-bold tracking-[0.2em] uppercase mb-2">
+          <div className="text-center mb-10 sm:mb-12">
+            <p className="text-[11px] font-bold tracking-[0.24em] uppercase text-[#e0937a] mb-2">
               SELBST-CHECK
             </p>
             <h3
               id="finanz-rechner-heading"
-              className="text-2xl sm:text-3xl md:text-5xl font-bold uppercase mb-4 text-[#efe7dd]"
+              className="font-serif-elegant font-normal text-[#efe7dd] tracking-[-0.02em] leading-[1.12] text-3xl sm:text-4xl lg:text-[42px]"
             >
-              6 FINANZ-RECHNER
+              6{" "}
+              <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-1 -mb-1 pr-1">
+                Finanz-Rechner
+              </span>
             </h3>
-            <p className="text-gray-400 font-light text-sm sm:text-base max-w-2xl mx-auto leading-relaxed">
+            <p className="not-italic text-[14.5px] leading-[1.55] text-[#cfc6ba] font-light max-w-2xl mx-auto mt-2.5">
               Rechne deine eigenen Zahlen durch, bevor wir ins Mentoring gehen.
             </p>
           </div>
@@ -1766,95 +2820,135 @@ export default function App() {
         </div>
       </section>
 
-      {}
-      <section id="mentoring" className="scroll-mt-14 sm:scroll-mt-16 md:scroll-mt-[88px] relative bg-[#111] pt-16 sm:pt-24 pb-12 px-5 sm:px-6 md:px-12 lg:px-24 overflow-hidden">
+      {/* DAS 16-MODUL MENTORING */}
+      <section
+        id="mentoring"
+        className="scroll-mt-[72px] relative bg-[#111] py-16 lg:py-14 px-5 sm:px-6 md:px-12 lg:px-24 overflow-hidden"
+      >
+        {/* Top- & Bottom-Kupfer-Hairlines */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#e0937a]/25 to-transparent"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-[#e0937a]/25 to-transparent"
+        />
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(224,147,122,0.08)_0%,transparent_70%)] pointer-events-none"></div>
+
         <div className="relative z-10 max-w-7xl mx-auto">
-          <div className="text-center mb-12 sm:mb-16">
-            <h3 className="text-2xl sm:text-3xl md:text-5xl font-bold uppercase mb-6 sm:mb-8 drop-shadow-[0_0_15px_rgba(255,255,255,0.1)]">Das 16-Modul Mentoring</h3>
-            <div className="border-t-4 border-[#e0937a] pt-6 sm:pt-8 pb-8 sm:pb-10 px-6 sm:px-8 mb-12 sm:mb-16 bg-gradient-to-b from-[#e0937a]/15 to-transparent rounded-b-xl shadow-[inset_0_10px_30px_-10px_rgba(224,147,122,0.3)] text-left md:text-center mx-auto max-w-3xl">
-              <p className="text-base sm:text-lg md:text-xl text-[#efe7dd] leading-relaxed font-light">
+          <div className="text-center">
+            <p className="text-[11px] font-bold tracking-[0.24em] uppercase text-[#e0937a] mb-2">
+              Intensiv-Begleitung
+            </p>
+            <h3 className="font-serif-elegant font-normal text-[#efe7dd] tracking-[-0.02em] leading-[1.12] text-3xl sm:text-4xl lg:text-[42px]">
+              Das 16-Modul{" "}
+              <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-1 -mb-1 pr-2">
+                Mentoring
+              </span>
+            </h3>
+            <div className="max-w-3xl mx-auto mt-4 mb-8 border-t-2 border-[#e0937a]/70 px-6 py-4 bg-gradient-to-b from-[#e0937a]/[0.10] to-transparent rounded-b-xl text-left md:text-center">
+              <p className="not-italic text-[14.5px] leading-[1.6] text-[#cfc6ba] font-light">
                 Du möchtest eine intensive 1:1 Betreuung? Im Mentoring gehen wir deinen Vermögensaufbau ganz individuell an. Wir schaffen eine solide Struktur für deinen Alltag, besprechen die Basics und richten dein Portfolio gemeinsam und fehlerfrei ein.
               </p>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 lg:gap-8 text-left mb-12 sm:mb-16 max-w-5xl mx-auto">
-            <div className="bg-[#1a1a1a] p-6 sm:p-8 md:p-10 rounded-xl border border-white/5 relative overflow-hidden group flex flex-col h-full hover:-translate-y-2 hover:border-[#e0937a]/40 hover:bg-gradient-to-br hover:from-[#1a1a1a] hover:to-[#e0937a]/10 hover:shadow-[0_15px_40px_-10px_rgba(224,147,122,0.35)] transition-all duration-500">
-              <span className="absolute top-4 right-5 sm:right-6 text-[80px] sm:text-[100px] font-bold text-white/[0.03] group-hover:text-[#e0937a]/[0.08] group-hover:scale-110 origin-top-right transition-all duration-500 leading-none pointer-events-none font-serif-elegant">01</span>
-              <div className="relative z-10 flex flex-col flex-1 h-full">
-                <div className="flex-1 flex flex-col">
-                  <h4 className="text-lg sm:text-xl font-serif-elegant font-bold text-[#efe7dd] border-b border-[#e0937a]/20 pb-2 sm:pb-3 mb-4 pr-12 group-hover:border-[#e0937a]/50 transition-colors">Das Fundament & Der Neustart</h4>
-                  <p className="text-xs sm:text-[13px] md:text-[15px] text-gray-400 font-light leading-relaxed mb-6">Wir räumen deine Finanzen ein für alle Mal gründlich auf. Wir starten ganz am Anfang und klären einfach und logisch, was Geld überhaupt ist, wie unser modernes Geldsystem funktioniert und warum einfaches Sparen auf dem Sparbuch dich durch die Inflation garantiert ärmer macht. Danach decken wir versteckte Kostenfresser auf, stoppen unüberlegte Spontankäufe und kündigen überflüssige Abos direkt im Live-Call.</p>
+          <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-5 items-stretch text-left">
+            {[
+              {
+                num: "01",
+                title: "Das Fundament & Der Neustart",
+                text: "Wir räumen deine Finanzen ein für alle Mal gründlich auf. Wir starten ganz am Anfang und klären einfach und logisch, was Geld überhaupt ist, wie unser modernes Geldsystem funktioniert und warum einfaches Sparen auf dem Sparbuch dich durch die Inflation garantiert ärmer macht. Danach decken wir versteckte Kostenfresser auf, stoppen unüberlegte Spontankäufe und kündigen überflüssige Abos direkt im Live-Call.",
+                result:
+                  "Ein eiserner Notgroschen für ruhigen Schlaf und ein fehlerfrei eingerichtetes Depot. Du verstehst ab jetzt die Spielregeln des Geldes, hast jeden Monat mehr Cash zum Investieren freigeschaufelt und bist zu 100 % startbereit.",
+              },
+              {
+                num: "02",
+                title: "Die Basics & Dein ETF-Sparplan",
+                text: "Wir stellen deine Finanzen auf ein logisches Kontensystem um und automatisieren deine Sparrate komplett. Ohne, dass du jeden Monat manuell eingreifen musst. Du lernst die wichtigsten Grundlagen der Finanzwelt, wie Zinseszins, Diversifikation und Indexfonds funktionieren – ganz ohne kompliziertes Fachchinesisch.",
+                result:
+                  "Dein erstes großes Sicherheitsnetz steht. Ein solider Kern aus weltweiten ETFs läuft ab jetzt zu 100 % auf Autopilot im Hintergrund. Dein Geld arbeitet für dich, während du schläfst.",
+              },
+              {
+                num: "03",
+                title: "Der Turbo (Deine ersten Einzelaktien)",
+                text: "Jetzt schalten wir den Zusatz-Motor für dein Depot ein. Wir gehen gemeinsam in die Praxis und machen Schritt für Schritt deine ersten Käufe von ausgewählten Qualitätsaktien (Satelliten). Du lernst, zu welchen Uhrzeiten man einkauft und wie du dich komplett von nervösen Börsen-News abschottest.",
+                result:
+                  "Du beherrschst einen glasklaren, logischen Filter für starke Unternehmen. Du investierst ab jetzt nur noch in krisensichere Firmen mit echten Gewinnen, die du in 3 einfachen Sätzen selbst erklären kannst.",
+              },
+              {
+                num: "04",
+                title: "Absicherung & Deine Freiheit",
+                text: "Wir bereiten dich perfekt auf schlechte Zeiten an der Börse vor, damit du bei einem Crash keine Panik bekommst, sondern die Ruhe bewahrst und die Schnäppchenkurse für dich nutzt. Gleichzeitig planen wir ganz konkret, ab wann du finanziell komplett auf eigenen Beinen stehen kannst und berechnen dein Exit-Szenario.",
+                result:
+                  "Du hast das richtige Mindset und kennst deine exakten Zahlen für die finanzielle Unabhängigkeit. Du bist ab jetzt dein eigener, absolut sicherer und unabhängiger Finanzchef.",
+              },
+            ].map((phase) => (
+              <div
+                key={phase.num}
+                className="relative overflow-hidden group flex flex-col justify-between h-full rounded-2xl border border-white/[0.07] bg-[#141312]/90 p-5 transition-all duration-300 ease-out hover:border-[#e0937a]/40 hover:bg-[#171514] hover:shadow-[0_14px_40px_-20px_rgba(224,147,122,0.28)]"
+              >
+                <span
+                  aria-hidden="true"
+                  className="absolute top-2.5 right-3.5 text-[58px] font-bold text-white/[0.025] group-hover:text-[#e0937a]/[0.07] transition-all duration-500 leading-none pointer-events-none select-none font-serif-elegant"
+                >
+                  {phase.num}
+                </span>
+                <div className="relative z-10 flex flex-col">
+                  <span className="text-[10px] font-semibold tracking-[0.2em] uppercase text-[#e0937a] tabular-nums">
+                    Phase {phase.num}
+                  </span>
+                  <h4 className="font-serif-elegant font-normal text-[19px] leading-[1.25] text-[#efe7dd] mt-2 mb-3 pr-6">
+                    {phase.title}
+                  </h4>
+                  <p className="not-italic text-[13px] leading-[1.6] text-[#b8b0a6] font-light">
+                    {phase.text}
+                  </p>
                 </div>
-                <div className="pt-5 sm:pt-6 border-t border-white/10 mt-auto min-h-0 sm:min-h-[180px] md:min-h-[180px] flex flex-col justify-start">
-                  <span className="text-[#e0937a] font-bold uppercase tracking-widest text-[10px] mb-2 block">Dein Ergebnis:</span>
-                  <p className="text-[#efe7dd] font-medium leading-relaxed text-xs sm:text-[13px] md:text-sm">Ein eiserner Notgroschen für ruhigen Schlaf und ein fehlerfrei eingerichtetes Depot. Du verstehst ab jetzt die Spielregeln des Geldes, hast jeden Monat mehr Cash zum Investieren freigeschaufelt und bist zu 100 % startbereit.</p>
+                <div className="relative z-10 mt-4 pt-3.5 border-t border-white/[0.07]">
+                  <span className="text-[10px] font-semibold tracking-[0.2em] uppercase text-[#e0937a] mb-1.5 block">
+                    Dein Ergebnis
+                  </span>
+                  <p className="not-italic text-[12.5px] leading-[1.55] text-[#efe7dd]/90 font-normal">
+                    {phase.result}
+                  </p>
                 </div>
               </div>
-            </div>
-            <div className="bg-[#1a1a1a] p-6 sm:p-8 md:p-10 rounded-xl border border-white/5 relative overflow-hidden group flex flex-col h-full hover:-translate-y-2 hover:border-[#e0937a]/40 hover:bg-gradient-to-br hover:from-[#1a1a1a] hover:to-[#e0937a]/10 hover:shadow-[0_15px_40px_-10px_rgba(224,147,122,0.35)] transition-all duration-500">
-              <span className="absolute top-4 right-5 sm:right-6 text-[80px] sm:text-[100px] font-bold text-white/[0.03] group-hover:text-[#e0937a]/[0.08] group-hover:scale-110 origin-top-right transition-all duration-500 leading-none pointer-events-none font-serif-elegant">02</span>
-              <div className="relative z-10 flex flex-col flex-1 h-full">
-                <div className="flex-1 flex flex-col">
-                  <h4 className="text-lg sm:text-xl font-serif-elegant font-bold text-[#efe7dd] border-b border-[#e0937a]/20 pb-2 sm:pb-3 mb-4 pr-12 group-hover:border-[#e0937a]/50 transition-colors">Die Basics & Dein ETF-Sparplan</h4>
-                  <p className="text-xs sm:text-[13px] md:text-[15px] text-gray-400 font-light leading-relaxed mb-6">Wir stellen deine Finanzen auf ein logisches Kontensystem um und automatisieren deine Sparrate komplett. Ohne, dass du jeden Monat manuell eingreifen musst. Du lernst die wichtigsten Grundlagen der Finanzwelt, wie Zinseszins, Diversifikation und Indexfonds funktionieren – ganz ohne kompliziertes Fachchinesisch.</p>
-                </div>
-                <div className="pt-5 sm:pt-6 border-t border-white/10 mt-auto min-h-0 sm:min-h-[180px] md:min-h-[180px] flex flex-col justify-start">
-                  <span className="text-[#e0937a] font-bold uppercase tracking-widest text-[10px] mb-2 block">Dein Ergebnis:</span>
-                  <p className="text-[#efe7dd] font-medium leading-relaxed text-xs sm:text-[13px] md:text-sm">Dein erstes großes Sicherheitsnetz steht. Ein solider Kern aus weltweiten ETFs läuft ab jetzt zu 100 % auf Autopilot im Hintergrund. Dein Geld arbeitet für dich, während du schläfst.</p>
-                </div>
-              </div>
-            </div>
-            <div className="bg-[#1a1a1a] p-6 sm:p-8 md:p-10 rounded-xl border border-white/5 relative overflow-hidden group flex flex-col h-full hover:-translate-y-2 hover:border-[#e0937a]/40 hover:bg-gradient-to-br hover:from-[#1a1a1a] hover:to-[#e0937a]/10 hover:shadow-[0_15px_40px_-10px_rgba(224,147,122,0.35)] transition-all duration-500">
-              <span className="absolute top-4 right-5 sm:right-6 text-[80px] sm:text-[100px] font-bold text-white/[0.03] group-hover:text-[#e0937a]/[0.08] group-hover:scale-110 origin-top-right transition-all duration-500 leading-none pointer-events-none font-serif-elegant">03</span>
-              <div className="relative z-10 flex flex-col flex-1 h-full">
-                <div className="flex-1 flex flex-col">
-                  <h4 className="text-lg sm:text-xl font-serif-elegant font-bold text-[#efe7dd] border-b border-[#e0937a]/20 pb-2 sm:pb-3 mb-4 pr-12 group-hover:border-[#e0937a]/50 transition-colors">Der Turbo (Deine ersten Einzelaktien)</h4>
-                  <p className="text-xs sm:text-[13px] md:text-[15px] text-gray-400 font-light leading-relaxed mb-6">Jetzt schalten wir den Zusatz-Motor für dein Depot ein. Wir gehen gemeinsam in die Praxis und machen Schritt für Schritt deine ersten Käufe von ausgewählten Qualitätsaktien (Satelliten). Du lernst, zu welchen Uhrzeiten man einkauft und wie du dich komplett von nervösen Börsen-News abschottest.</p>
-                </div>
-                <div className="pt-5 sm:pt-6 border-t border-white/10 mt-auto min-h-0 sm:min-h-[180px] md:min-h-[180px] flex flex-col justify-start">
-                  <span className="text-[#e0937a] font-bold uppercase tracking-widest text-[10px] mb-2 block">Dein Ergebnis:</span>
-                  <p className="text-[#efe7dd] font-medium leading-relaxed text-xs sm:text-[13px] md:text-sm">Du beherrschst einen glasklaren, logischen Filter für starke Unternehmen. Du investierst ab jetzt nur noch in krisensichere Firmen mit echten Gewinnen, die du in 3 einfachen Sätzen selbst erklären kannst.</p>
-                </div>
-              </div>
-            </div>
-            <div className="bg-[#1a1a1a] p-6 sm:p-8 md:p-10 rounded-xl border border-white/5 relative overflow-hidden group flex flex-col h-full hover:-translate-y-2 hover:border-[#e0937a]/40 hover:bg-gradient-to-br hover:from-[#1a1a1a] hover:to-[#e0937a]/10 hover:shadow-[0_15px_40px_-10px_rgba(224,147,122,0.35)] transition-all duration-500">
-              <span className="absolute top-4 right-5 sm:right-6 text-[80px] sm:text-[100px] font-bold text-white/[0.03] group-hover:text-[#e0937a]/[0.08] group-hover:scale-110 origin-top-right transition-all duration-500 leading-none pointer-events-none font-serif-elegant">04</span>
-              <div className="relative z-10 flex flex-col flex-1 h-full">
-                <div className="flex-1 flex flex-col">
-                  <h4 className="text-lg sm:text-xl font-serif-elegant font-bold text-[#efe7dd] border-b border-[#e0937a]/20 pb-2 sm:pb-3 mb-4 pr-12 group-hover:border-[#e0937a]/50 transition-colors">Absicherung & Deine Freiheit</h4>
-                  <p className="text-xs sm:text-[13px] md:text-[15px] text-gray-400 font-light leading-relaxed mb-6">Wir bereiten dich perfekt auf schlechte Zeiten an der Börse vor, damit du bei einem Crash keine Panik bekommst, sondern die Ruhe bewahrst und die Schnäppchenkurse für dich nutzt. Gleichzeitig planen wir ganz konkret, ab wann du finanziell komplett auf eigenen Beinen stehen kannst und berechnen dein Exit-Szenario.</p>
-                </div>
-                <div className="pt-5 sm:pt-6 border-t border-white/10 mt-auto min-h-0 sm:min-h-[180px] md:min-h-[180px] flex flex-col justify-start">
-                  <span className="text-[#e0937a] font-bold uppercase tracking-widest text-[10px] mb-2 block">Dein Ergebnis:</span>
-                  <p className="text-[#efe7dd] font-medium leading-relaxed text-xs sm:text-[13px] md:text-sm">Du hast das richtige Mindset und kennst deine exakten Zahlen für die finanzielle Unabhängigkeit. Du bist ab jetzt dein eigener, absolut sicherer und unabhängiger Finanzchef.</p>
-                </div>
-              </div>
-            </div>
+            ))}
           </div>
 
-          <div className="max-w-4xl mx-auto bg-[#1a1a1a] border border-[#e0937a]/50 p-6 sm:p-8 md:p-10 rounded-2xl shadow-[0_10px_40px_-10px_rgba(224,147,122,0.2)] mb-12 sm:mb-16 relative overflow-hidden text-left group">
-            <div className="absolute inset-0 bg-gradient-to-r from-[#e0937a]/10 via-transparent to-[#e0937a]/5 opacity-50 group-hover:opacity-100 transition-opacity duration-500"></div>
+          {/* 100-Euro-Challenge als schlankes Quer-Banner */}
+          <div className="max-w-7xl mx-auto mt-5 rounded-2xl border border-[#e0937a]/25 border-l-[3px] border-l-[#e0937a] bg-gradient-to-r from-[#e0937a]/[0.08] via-[#151210]/90 to-[#11100f]/80 p-5 lg:px-7 lg:py-5 relative overflow-hidden text-left">
             <div className="relative z-10">
-              <div className="flex items-center gap-3 sm:gap-4 mb-5 sm:mb-6 border-b border-[#e0937a]/20 pb-3 sm:pb-4">
-                <Target className="w-8 h-8 sm:w-10 sm:h-10 text-[#e0937a] drop-shadow-[0_0_8px_rgba(224,147,122,0.5)]" />
-                <h4 className="text-xl sm:text-2xl md:text-3xl font-serif-elegant font-bold text-[#efe7dd]">Das Yagibasan Extra: Die 100-Euro-Challenge</h4>
+              <div className="flex items-center gap-3 mb-3.5">
+                <Target className="w-6 h-6 text-[#e0937a] shrink-0 drop-shadow-[0_0_8px_rgba(224,147,122,0.45)]" />
+                <h4 className="font-serif-elegant font-normal text-xl text-[#efe7dd]">
+                  Das Yagibasan Extra: Die 100-Euro-Challenge
+                </h4>
               </div>
-              <div className="space-y-5 sm:space-y-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5 lg:gap-8">
                 <div>
-                  <span className="text-[#e0937a] font-bold tracking-widest uppercase text-xs sm:text-sm block mb-1">Was wir machen:</span>
-                  <p className="text-gray-300 font-light text-sm sm:text-base leading-relaxed">Wir fangen sofort in der ersten Woche an, echtes Geld für dich freizuschaufeln. Statt nur über die Börse zu reden, machen wir die 100-Euro-Challenge: Wir durchleuchten gemeinsam deine laufenden Fixkosten und alten Verträge im Live-Call.</p>
+                  <span className="text-[10px] font-semibold tracking-[0.2em] uppercase text-[#e0937a] block mb-1">
+                    Was wir machen:
+                  </span>
+                  <p className="not-italic text-[13px] leading-[1.6] text-[#cfc6ba] font-light">
+                    Wir fangen sofort in der ersten Woche an, echtes Geld für dich freizuschaufeln. Statt nur über die Börse zu reden, machen wir die 100-Euro-Challenge: Wir durchleuchten gemeinsam deine laufenden Fixkosten und alten Verträge im Live-Call.
+                  </p>
                 </div>
-                <div>
-                  <span className="text-[#e0937a] font-bold tracking-widest uppercase text-xs sm:text-sm block mb-1">Dein direkter Mehrwert:</span>
-                  <p className="text-gray-300 font-light text-sm sm:text-base leading-relaxed">Aus Erfahrung zeigt sich: Bei den allermeisten Teilnehmern finden wir versteckte Potenziale von 50 bis über 100 Euro im Monat, die sich ohne jeglichen Verzicht auf Lebensqualität sofort einsparen lassen. Damit hat sich ein großer Teil deines Mentorings schon in der ersten Woche im echten Leben von ganz alleine refinanziert.</p>
+                <div className="md:border-l md:border-white/[0.07] md:pl-8">
+                  <span className="text-[10px] font-semibold tracking-[0.2em] uppercase text-[#e0937a] block mb-1">
+                    Dein direkter Mehrwert:
+                  </span>
+                  <p className="not-italic text-[13px] leading-[1.6] text-[#cfc6ba] font-light">
+                    Aus Erfahrung zeigt sich: Bei den allermeisten Teilnehmern finden wir versteckte Potenziale von 50 bis über 100 Euro im Monat, die sich ohne jeglichen Verzicht auf Lebensqualität sofort einsparen lassen. Damit hat sich ein großer Teil deines Mentorings schon in der ersten Woche im echten Leben von ganz alleine refinanziert.
+                  </p>
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="flex justify-center">
+          <div className="mt-7 flex justify-center">
             <a href="#" onClick={handleOpenModal} className="group flex items-center gap-3 sm:gap-4 bg-[#1a1a1a] border-2 border-[#e0937a] text-[#e0937a] font-bold px-8 sm:px-10 py-4 sm:py-5 rounded-sm hover:bg-[#e0937a] hover:text-[#1a1a1a] hover:-translate-y-1 hover:shadow-[0_10px_40px_rgba(224,147,122,0.5)] transition-all duration-300 relative z-10 text-sm sm:text-base">
               Zum Erstgespräch bewerben
               <ArrowRight className="w-4 h-4 sm:w-5 sm:h-5 group-hover:translate-x-1 transition-transform" />
@@ -1863,223 +2957,446 @@ export default function App() {
         </div>
       </section>
 
-      {/* QUOTE 4 */}
-      <div className="w-full bg-[#0a0a0a] py-10 sm:py-12 px-5 sm:px-6 text-center border-y border-[#e0937a]/10 relative overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-r from-transparent via-[#e0937a]/5 to-transparent"></div>
-        <p className="relative z-10 text-lg sm:text-xl md:text-2xl font-serif-elegant italic text-[#efe7dd] max-w-4xl mx-auto leading-relaxed px-4">
-          „Der erste Schritt, um irgendwohin zu gelangen, besteht darin, zu entscheiden, dass man nicht dort bleiben wird, wo man gerade ist.“
-          <span className="block mt-4 text-xs sm:text-sm font-sans font-bold text-[#e0937a] tracking-widest uppercase not-italic">— J.P. Morgan</span>
-        </p>
-      </div>
-
-      {}
-      <section id="premium" className="scroll-mt-14 sm:scroll-mt-16 md:scroll-mt-[88px] relative py-16 sm:py-24 px-5 sm:px-6 md:px-12 lg:px-24 overflow-hidden bg-[#1a1a1a]">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_left,rgba(224,147,122,0.08)_0%,transparent_60%)] pointer-events-none"></div>
-        <div className="relative z-10 max-w-7xl mx-auto">
-          <div className="text-center mb-12 sm:mb-16">
-            <h2 className="text-[#e0937a] text-xs sm:text-sm font-bold tracking-[0.2em] uppercase mb-2">Die Community</h2>
-            <h3 className="text-2xl sm:text-3xl md:text-5xl font-bold uppercase mb-4 sm:mb-6">Was erwartet dich im Premium?</h3>
-            <p className="text-gray-400 font-light text-sm sm:text-base max-w-2xl mx-auto">Für alle, die genau wissen wollen, wie ich im Alltag investiere. Ein strukturierter Einblick direkt in den Maschinenraum meines Vermögensaufbaus.</p>
+      {/* PASST DAS ZU DIR? */}
+      <section
+        id="eignung"
+        aria-labelledby="eignung-heading"
+        className="scroll-mt-[72px] relative bg-[#0a0a0a] border-t border-white/[0.06] py-16 sm:py-24 px-4 sm:px-6 md:px-12 lg:px-24 overflow-hidden"
+      >
+        <div className="relative z-10 max-w-6xl mx-auto">
+          {/* Asymmetrischer Editorial-Header */}
+          <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 md:gap-10">
+            <div>
+              <p className="inline-flex items-center gap-3 text-[11px] font-bold tracking-[0.24em] uppercase text-[#e0937a] mb-3">
+                <span aria-hidden="true" className="h-px w-6 bg-[#e0937a]/70" />
+                <span>Vorab ganz offen</span>
+              </p>
+              <h2
+                id="eignung-heading"
+                className="font-serif-elegant font-normal text-[#efe7dd] tracking-[-0.02em] leading-[1.12] text-3xl sm:text-4xl lg:text-[42px]"
+              >
+                Passt das{" "}
+                <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-1 -mb-1 pr-1">
+                  zu dir?
+                </span>
+              </h2>
+            </div>
+            <p className="text-sm md:text-[15px] leading-relaxed text-[#cfc6ba] font-light max-w-lg md:text-right md:pb-1">
+              Du musst weder reich sein noch Ahnung von der Börse haben.
+              <br className="hidden lg:block" /> Damit wir beide direkt merken, ob es passt, hier ganz offen:
+            </p>
           </div>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 sm:gap-16 items-center">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 sm:gap-6">
-              <div className="bg-[#111] border border-[#e0937a]/20 p-6 sm:p-8 rounded-xl hover:border-[#e0937a]/50 hover:bg-gradient-to-br hover:from-[#111] hover:to-[#e0937a]/15 hover:-translate-y-1 transition-all duration-300 shadow-[0_5px_15px_rgba(0,0,0,0.5)] hover:shadow-[0_15px_35px_rgba(224,147,122,0.3)] group">
-                <LineChart className="w-6 h-6 sm:w-8 sm:h-8 text-[#e0937a] mb-4 group-hover:scale-110 transition-transform drop-shadow-[0_0_8px_rgba(224,147,122,0.4)]" />
-                <h4 className="text-lg sm:text-xl font-serif-elegant mb-2 sm:mb-3 font-semibold text-[#efe7dd]">Aktien & Setups</h4>
-                <p className="text-xs sm:text-sm text-gray-400 font-light leading-relaxed">Konkrete Einblicke, wann ich welche Einzelaktie kaufe oder verkaufe – nachvollziehbar und völlig transparent.</p>
+
+          {/* Zweigeteiltes architektonisches Hauptpanel */}
+          <div className="relative mt-10 md:mt-14 rounded-3xl overflow-hidden border border-white/[0.08] bg-[#111111]/90 shadow-[0_24px_80px_-24px_rgba(0,0,0,0.85)]">
+            {/* Signature Top-Edge Hairline */}
+            <div
+              aria-hidden="true"
+              className="h-px w-full bg-gradient-to-r from-transparent via-[#e0937a]/55 to-transparent"
+            />
+
+            <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-white/[0.08]">
+              {/* Linke Spalte: Richtig */}
+              <div className="relative bg-[#e0937a]/[0.038] shadow-[inset_0_1px_0_rgba(224,147,122,0.35)] p-6 sm:p-8 md:p-10 lg:p-12">
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_15%_0%,rgba(224,147,122,0.14),transparent_60%)]"
+                />
+                <div className="relative z-10">
+                  <div className="flex items-center gap-3 border-b border-[#e0937a]/25 pb-5 mb-2">
+                    <span
+                      aria-hidden="true"
+                      className="h-2 w-2 rounded-full bg-[#e0937a] shrink-0"
+                    />
+                    <h3 className="font-serif-elegant text-xl sm:text-2xl font-medium text-[#efe7dd] leading-snug">
+                      Hier bist du richtig, wenn …
+                    </h3>
+                  </div>
+
+                  <ul className="divide-y divide-white/[0.06]">
+                    {[
+                      "Du willst endlich verstehen, was mit deinem Geld passiert – statt dich blind auf jemand anderen zu verlassen.",
+                      "Du verdienst dein eigenes Geld und merkst, dass Sparen auf dem Konto allein nicht reicht.",
+                      "Du bist bereit, langfristig zu denken und dranzubleiben, auch wenn es an der Börse mal runtergeht.",
+                      "Du willst ehrliche Antworten ohne Bank-Slang, ohne Verkaufsdruck und ohne leere Versprechen.",
+                    ].map((item) => (
+                      <li
+                        key={item}
+                        className="group flex items-start gap-3.5 sm:gap-4 py-4 sm:py-5 hover:bg-[#e0937a]/[0.08] hover:shadow-[inset_0_0_24px_rgba(224,147,122,0.10)] transition-all duration-300 ease-out md:-mx-3 md:px-3 md:rounded-xl"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="w-7 h-7 rounded-full border border-[#e0937a]/35 bg-[#e0937a]/[0.08] flex items-center justify-center shrink-0 mt-0.5 transition-all duration-300 ease-out group-hover:border-[#e0937a]/70 group-hover:shadow-[0_0_12px_rgba(224,147,122,0.28)]"
+                        >
+                          <Check className="w-3.5 h-3.5 text-[#e0937a]" strokeWidth={2.25} />
+                        </span>
+                        <span className="text-[15px] leading-[1.65] font-light text-[#efe7dd]/95">
+                          {item}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               </div>
-              <div className="bg-[#111] border border-[#e0937a]/20 p-6 sm:p-8 rounded-xl hover:border-[#e0937a]/50 hover:bg-gradient-to-br hover:from-[#111] hover:to-[#e0937a]/15 hover:-translate-y-1 transition-all duration-300 shadow-[0_5px_15px_rgba(0,0,0,0.5)] hover:shadow-[0_15px_35px_rgba(224,147,122,0.3)] group">
-                <CalendarDays className="w-6 h-6 sm:w-8 sm:h-8 text-[#e0937a] mb-4 group-hover:scale-110 transition-transform drop-shadow-[0_0_8px_rgba(224,147,122,0.4)]" />
-                <h4 className="text-base sm:text-lg md:text-xl font-serif-elegant mb-2 sm:mb-3 font-semibold text-[#efe7dd] break-words hyphens-auto">Dividenden-Kalender</h4>
-                <p className="text-xs sm:text-sm text-gray-400 font-light leading-relaxed">Mein monatlicher Cashflow. Sieh genau, welche Unternehmen wann ausschütten und wie passives Einkommen wächst.</p>
-              </div>
-              <div className="bg-[#111] border border-[#e0937a]/20 p-6 sm:p-8 rounded-xl hover:border-[#e0937a]/50 hover:bg-gradient-to-br hover:from-[#111] hover:to-[#e0937a]/15 hover:-translate-y-1 transition-all duration-300 shadow-[0_5px_15px_rgba(0,0,0,0.5)] hover:shadow-[0_15px_35px_rgba(224,147,122,0.3)] group">
-                <TrendingUp className="w-6 h-6 sm:w-8 sm:h-8 text-[#e0937a] mb-4 group-hover:scale-110 transition-transform drop-shadow-[0_0_8px_rgba(224,147,122,0.4)]" />
-                <h4 className="text-lg sm:text-xl font-serif-elegant mb-2 sm:mb-3 font-semibold text-[#efe7dd]">Strategie-Updates</h4>
-                <p className="text-xs sm:text-sm text-gray-400 font-light leading-relaxed">Regelmäßige Einordnung der aktuellen Marktphase. Damit du verstehst, warum ich welche Entscheidungen treffe.</p>
-              </div>
-              <div className="bg-[#111] border border-[#e0937a]/20 p-6 sm:p-8 rounded-xl hover:border-[#e0937a]/50 hover:bg-gradient-to-br hover:from-[#111] hover:to-[#e0937a]/15 hover:-translate-y-1 transition-all duration-300 shadow-[0_5px_15px_rgba(0,0,0,0.5)] hover:shadow-[0_15px_35px_rgba(224,147,122,0.3)] group">
-                <MessageCircle className="w-6 h-6 sm:w-8 sm:h-8 text-[#e0937a] mb-4 group-hover:scale-110 transition-transform drop-shadow-[0_0_8px_rgba(224,147,122,0.4)]" />
-                <h4 className="text-lg sm:text-xl font-serif-elegant mb-2 sm:mb-3 font-semibold text-[#efe7dd]">Exklusive Q&As</h4>
-                <p className="text-xs sm:text-sm text-gray-400 font-light leading-relaxed">Dein direkter Draht. Stell mir in einem geschlossenen Rahmen deine Fragen und lass uns Meinungen abgleichen.</p>
+
+              {/* Rechte Spalte: Falsch */}
+              <div className="relative bg-[#0d0c0c]/70 p-6 sm:p-8 md:p-10 lg:p-12">
+                <div className="flex items-center gap-3 border-b border-white/[0.08] pb-5 mb-2">
+                  <span
+                    aria-hidden="true"
+                    className="h-2 w-2 rounded-full bg-white/25 shrink-0"
+                  />
+                  <h3 className="font-serif-elegant text-xl sm:text-2xl font-medium text-[#cfc6ba] leading-snug">
+                    Hier bist du falsch, wenn …
+                  </h3>
+                </div>
+
+                <ul className="divide-y divide-white/[0.05]">
+                  {[
+                    "Du suchst den schnellen Gewinn oder den nächsten Geheimtipp, der dein Geld über Nacht verdoppelt.",
+                    "Du willst, dass jemand anderes dein Geld für dich anlegt – ich zeige dir, wie du es selbst machst.",
+                    "Du erwartest ein fertiges Produkt oder einen Vertrag, den du nur unterschreiben musst.",
+                    "Du willst eigentlich gar nichts ändern und suchst nur eine schnelle Abkürzung ohne eigenen Einsatz.",
+                  ].map((item) => (
+                    <li
+                      key={item}
+                      className="flex items-start gap-3.5 sm:gap-4 py-4 sm:py-5"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="w-7 h-7 rounded-full border border-white/10 bg-white/[0.03] flex items-center justify-center shrink-0 mt-0.5"
+                      >
+                        <Minus className="w-3.5 h-3.5 text-[#8f877d]" strokeWidth={2.25} />
+                      </span>
+                      <span className="text-[15px] leading-[1.65] font-light text-[#b8b0a6]">
+                        {item}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               </div>
             </div>
-            <div className="w-full flex justify-center">
-              <div className="relative w-full max-w-lg aspect-[4/3] bg-[#222] border border-[#e0937a]/30 rounded-xl shadow-[0_0_50px_rgba(224,147,122,0.15)] hover:shadow-[0_0_80px_rgba(224,147,122,0.4)] transition-shadow duration-500 flex flex-col items-center justify-center p-6 sm:p-8 text-center overflow-hidden">
-                <div className="absolute top-0 left-0 w-full h-6 sm:h-8 bg-[#333] flex items-center px-3 sm:px-4 gap-1.5 sm:gap-2 border-b border-black/50">
-                  <div className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-red-500"></div>
-                  <div className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-yellow-500"></div>
-                  <div className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-green-500"></div>
-                </div>
-                <Lock className="w-12 h-12 sm:w-16 sm:h-16 text-[#e0937a] mb-3 sm:mb-4 mt-4 sm:mt-6 drop-shadow-[0_0_10px_rgba(224,147,122,0.5)]" />
-                <h4 className="font-bold text-xl sm:text-2xl mb-1 sm:mb-2 font-serif-elegant text-[#efe7dd]">Premium Zugang</h4>
-                <p className="text-[10px] sm:text-xs text-gray-500 uppercase tracking-widest mb-6 sm:mb-8">Bald verfügbar</p>
-                <a href="#pakete" className="bg-[#e0937a] text-[#1a1a1a] font-bold px-6 sm:px-8 py-3 sm:py-4 rounded-sm hover:bg-[#efe7dd] hover:-translate-y-1 hover:shadow-[0_10px_30px_rgba(224,147,122,0.6)] transition-all duration-300 text-sm sm:text-base">Zu den Preisen</a>
-              </div>
+
+            {/* Integrierte Abschluss-Leiste */}
+            <div className="border-t border-white/[0.08] bg-[#0e0d0c]/90 px-6 sm:px-8 md:px-10 py-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+              <p className="text-sm sm:text-[15px] text-[#cfc6ba] font-light text-center sm:text-left leading-relaxed">
+                Wenn du dich{" "}
+                <span className="md:hidden">oben</span>
+                <span className="hidden md:inline">links</span>{" "}
+                wiederfindest, lass uns kurz sprechen.
+              </p>
+              <button
+                type="button"
+                onClick={handleOpenModal}
+                className="group min-h-[48px] w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-[#e0937a] text-[#1a1a1a] font-bold px-7 py-3.5 rounded-sm hover:bg-[#efe7dd] hover:-translate-y-0.5 hover:shadow-[0_10px_30px_rgba(224,147,122,0.5)] transition-all duration-300 text-sm sm:text-base cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <span>Kostenloses Erstgespräch</span>
+                <ArrowRight className="w-4 h-4 sm:w-5 sm:h-5 group-hover:translate-x-1 transition-transform" />
+              </button>
             </div>
           </div>
         </div>
       </section>
 
-      {}
-      <section id="pakete" className="scroll-mt-14 sm:scroll-mt-16 md:scroll-mt-[88px] relative py-16 sm:py-20 px-5 sm:px-6 md:px-12 lg:px-24 border-y border-white/5 bg-[#111] overflow-hidden">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(224,147,122,0.06)_0%,transparent_70%)] pointer-events-none"></div>
-        <div className="relative z-10 max-w-7xl mx-auto">
-          <div className="text-center mb-10 sm:mb-12">
-            <h3 className="text-2xl sm:text-3xl md:text-5xl font-bold uppercase mb-3 sm:mb-4">Wähle deinen Weg</h3>
-            <p className="text-gray-400 font-light text-sm sm:text-base">Ehrlich und transparent. Such dir das Paket aus, das am besten zu deiner aktuellen Phase passt.</p>
+      {/* SO LÄUFT DAS MENTORING AB */}
+      <section
+        id="ablauf"
+        aria-labelledby="ablauf-heading"
+        className="scroll-mt-[72px] relative bg-[#0a0a0a] border-t border-white/[0.06] py-14 lg:py-10 px-4 sm:px-6 md:px-10 lg:px-12 overflow-hidden"
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_65%_45%_at_50%_15%,rgba(224,147,122,0.07),transparent_70%)]"
+        />
+        <div className="relative z-10">
+          {/* Kopfzeile */}
+          <div className="max-w-4xl mx-auto text-center">
+            <p className="text-[11px] font-bold tracking-[0.24em] uppercase text-[#e0937a] mb-2">
+              Der Ablauf
+            </p>
+            <h2
+              id="ablauf-heading"
+              className="font-serif-elegant font-normal text-[#efe7dd] tracking-[-0.02em] leading-[1.12] text-3xl sm:text-4xl lg:text-[42px]"
+            >
+              So läuft das{" "}
+              <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-1 -mb-1 pr-1">
+                Mentoring
+              </span>{" "}
+              ab
+            </h2>
+            <p className="not-italic text-sm md:text-[15px] leading-relaxed text-[#cfc6ba] font-light mt-2.5 max-w-4xl mx-auto">
+              Vom ersten Fragebogen bis zu deinem fertigen Setup – klar strukturiert, persönlich und in deinem Tempo.
+            </p>
           </div>
 
-          <div className="flex justify-center items-center gap-3 sm:gap-4 mb-12 sm:mb-16">
-            <span className={`text-xs sm:text-sm font-bold uppercase tracking-widest transition-colors ${!isYearly ? 'text-[#efe7dd]' : 'text-gray-500'}`}>Monatlich</span>
-            <button onClick={() => setIsYearly(!isYearly)} className="w-14 h-7 sm:w-16 sm:h-8 bg-[#1a1a1a] rounded-full p-1 border border-[#e0937a]/30 relative transition-colors duration-300 focus:outline-none shadow-[inset_0_0_10px_rgba(0,0,0,0.5)] flex-shrink-0">
-              <div className={`w-5 h-5 sm:w-6 sm:h-6 bg-[#e0937a] rounded-full shadow-[0_0_10px_rgba(224,147,122,0.5)] transform transition-transform duration-300 ${isYearly ? 'translate-x-7 sm:translate-x-8' : 'translate-x-0'}`}></div>
-            </button>
-            <div className="flex flex-col items-start">
-              <span className={`text-xs sm:text-sm font-bold uppercase tracking-widest transition-colors ${isYearly ? 'text-[#e0937a] drop-shadow-[0_0_8px_rgba(224,147,122,0.3)]' : 'text-gray-500'}`}>Jährlich</span>
+          <div className="mt-7 lg:mt-6">
+            {/* Desktop Fortschritts-Leiste – exakt über den 4 Spalten zentriert */}
+            <div
+              aria-hidden="true"
+              className="hidden xl:grid xl:grid-cols-4 gap-4 max-w-7xl mx-auto mb-5 relative"
+            >
+              <div className="h-px bg-gradient-to-r from-[#e0937a]/15 via-[#e0937a]/55 to-[#e0937a]/15 absolute left-[12.5%] right-[12.5%] top-1/2 -translate-y-1/2" />
+              {["01", "02", "03", "04"].map((stepNum) => (
+                <div key={stepNum} className="flex justify-center">
+                  <span className="relative z-10 tabular-nums text-[11px] font-semibold tracking-[0.12em] text-[#e9a892] bg-[#0e0c0b] border border-[#e0937a]/45 rounded-full px-3 py-1 shadow-[0_0_16px_rgba(224,147,122,0.22)]">
+                    {stepNum}
+                  </span>
+                </div>
+              ))}
             </div>
-          </div>
 
-          <div 
-            ref={pricingScrollRef}
-            onScroll={handlePricingScroll}
-            className="flex md:grid md:grid-cols-3 gap-6 sm:gap-8 overflow-x-auto md:overflow-visible snap-x snap-mandatory md:snap-none pb-8 md:pb-0 pt-4 md:pt-0 scrollbar-hide scroll-smooth"
-          >
-            <div className="w-[85vw] md:w-auto shrink-0 snap-center bg-[#1a1a1a] border border-white/10 rounded-xl p-6 sm:p-8 flex flex-col opacity-90 hover:opacity-100 transition-opacity">
-              <h4 className="text-xl sm:text-2xl font-serif-elegant mb-2 text-gray-300">Starter</h4>
-              <div className="text-3xl sm:text-4xl font-bold mb-5 sm:mb-6 text-[#efe7dd]">0 € <span className="text-xs sm:text-sm text-gray-500 font-light">/ dauerhaft</span></div>
-              <ul className="space-y-3 sm:space-y-4 mb-8 sm:mb-10 flex-1 text-xs sm:text-sm text-gray-400">
-                <li className="flex items-center gap-2 sm:gap-3"><Check className="w-4 h-4 sm:w-5 sm:h-5 text-[#e0937a] flex-shrink-0" /> Basis-Finanzwissen</li>
-                <li className="flex items-center gap-2 sm:gap-3"><Check className="w-4 h-4 sm:w-5 sm:h-5 text-[#e0937a] flex-shrink-0" /> Der Excel-Budgetplaner</li>
-                <li className="flex items-center gap-2 sm:gap-3"><Check className="w-4 h-4 sm:w-5 sm:h-5 text-[#e0937a] flex-shrink-0" /> Regelmäßiger E-Mail-Newsletter</li>
-                <li className="flex items-center gap-2 sm:gap-3 text-gray-600"><X className="w-4 h-4 sm:w-5 sm:h-5 flex-shrink-0" /> Einblick in Aktien-Käufe</li>
-                <li className="flex items-center gap-2 sm:gap-3 text-gray-600"><X className="w-4 h-4 sm:w-5 sm:h-5 flex-shrink-0" /> Dividendenkalender & Analysen</li>
-                <li className="flex items-center gap-2 sm:gap-3 text-gray-600"><X className="w-4 h-4 sm:w-5 sm:h-5 flex-shrink-0" /> 1:1 Betreuung</li>
-              </ul>
-              <a href="#newsletter" className="w-full text-center border border-gray-600 text-gray-300 font-bold px-4 sm:px-6 py-3 sm:py-4 rounded-sm hover:bg-gray-800 hover:shadow-[0_0_20px_rgba(255,255,255,0.1)] transition-all duration-300 text-sm sm:text-base">Kostenlos mitlesen</a>
-            </div>
-            
-            <div className="w-[85vw] md:w-auto shrink-0 snap-center bg-gradient-to-b from-[#1a1a1a] to-[#e0937a]/15 border-2 border-[#e0937a] rounded-xl p-6 sm:p-8 flex flex-col transform md:-translate-y-4 shadow-[0_0_40px_rgba(224,147,122,0.3)] hover:shadow-[0_0_70px_rgba(224,147,122,0.5)] transition-all duration-500 relative z-10">
-              <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-[#e0937a] text-[#1a1a1a] text-[10px] sm:text-xs font-bold uppercase tracking-widest px-3 sm:px-4 py-1 rounded-sm shadow-[0_5px_15px_rgba(224,147,122,0.5)] whitespace-nowrap">Am Beliebtesten</div>
-              <h4 className="text-xl sm:text-2xl font-serif-elegant mb-2 text-[#e0937a] drop-shadow-[0_0_8px_rgba(224,147,122,0.4)] mt-2">Premium</h4>
-              <div className="mb-5 sm:mb-6 min-h-[90px] sm:min-h-[110px] flex flex-col justify-end">
-                {!isYearly ? (
-                  <div className="text-3xl sm:text-4xl font-bold text-[#efe7dd] transition-all duration-300">
-                    20 € <span className="text-xs sm:text-sm text-gray-400 font-light">/ Monat</span>
+            {/* 4-Spalten-Grid (2×2 auf Tablet 1024px, 4 nebeneinander ab xl 1280px) */}
+            <div className="max-w-7xl mx-auto px-1 sm:px-0 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 lg:gap-4 items-stretch">
+              {[
+                {
+                  num: "01",
+                  meta: "VORAB · 27 FRAGEN",
+                  title: "Onboarding-Fragebogen",
+                  text: "Nach deiner Eintragung schicke ich dir meinen Fragebogen per Mail. Darin geht es in Ruhe um dein Einkommen, deine Ausgaben, Rücklagen, bisherige Erfahrungen, offene Fragen und deine Ziele. So starten wir vorbereitet – und du merkst selbst direkt, wo du gerade stehst.",
+                },
+                {
+                  num: "02",
+                  meta: "ONLINE · PERSÖNLICH",
+                  title: "Kostenloses Erstgespräch",
+                  text: "Im Gespräch lernen wir uns kennen und gehen deinen ausgefüllten Fragebogen gemeinsam durch. Ich gebe dir eine ehrliche Einschätzung zu deiner aktuellen Situation und wir klären in Ruhe, ob die Zusammenarbeit für beide Seiten Sinn ergibt – ohne Verkaufsdruck und ohne etwas direkt entscheiden zu müssen.",
+                },
+                {
+                  num: "03",
+                  meta: "4 WOCHEN · 16 MODULE",
+                  title: "Gemeinsamer Aufbau im 1:1",
+                  text: "Wenn es passt, gehen wir alle 16 Module Schritt für Schritt an deinen echten Zahlen durch: wie unser Geldsystem und Inflation wirken, welche eigenen Denkmuster dich bremsen, wie du deine Ausgaben sauber ordnest und eine klare Vermögensbilanz aufstellst. Dazu kommen Kontenstruktur, ETFs und echte Kosten, Orderzeiten, Spread und Steuern, die wichtigsten Denkfehler an der Börse, die Auswahl von Einzelaktien anhand von Geschäftsmodell und Cashflow – bis hin zu Rebalancing, ruhigem Handeln in Krisen und der realistischen Planung deiner Entnahmephase.",
+                },
+                {
+                  num: "04",
+                  meta: "ÜBERGABE & ABSCHLUSS",
+                  title: "Dashboard & Manifest",
+                  text: "Am Ende bekommst du den Zugangscode für alle Bereiche deines Finanz-Dashboards sowie dein vollständiges Investment-Manifest als PDF – mit den fünf Grundsätzen und unserer gemeinsamen Unterschrift. Ab dann triffst du deine Entscheidungen selbstständig und aus eigenem Verständnis heraus, ohne auf mich oder einen Berater angewiesen zu sein.",
+                },
+              ].map((step) => (
+                <article
+                  key={step.num}
+                  className="group relative overflow-hidden flex flex-col h-full rounded-2xl border border-white/[0.07] bg-[#141312]/90 p-5 lg:p-5 before:content-[''] before:absolute before:inset-x-0 before:top-0 before:h-[2px] before:bg-gradient-to-r before:from-transparent before:via-[#e0937a]/80 before:to-transparent before:opacity-0 before:transition-opacity before:duration-300 hover:before:opacity-100 hover:border-[#e0937a]/45 hover:bg-[#171514] hover:shadow-[0_18px_45px_-20px_rgba(224,147,122,0.32)] hover:-translate-y-0.5 transition-all duration-300 ease-out"
+                >
+                  <div className="flex items-center justify-between gap-2.5">
+                    <span className="tabular-nums text-[11px] font-semibold tracking-[0.12em] text-[#e9a892] border border-[#e0937a]/40 bg-[#e0937a]/[0.08] rounded-full w-8 h-8 flex items-center justify-center shrink-0 transition-all duration-300 group-hover:border-[#e0937a]/70 group-hover:bg-[#e0937a]/15 group-hover:text-[#f3c1ae] group-hover:shadow-[0_0_16px_rgba(224,147,122,0.28)]">
+                      {step.num}
+                    </span>
+                    <span className="text-[9.5px] font-medium tracking-[0.16em] uppercase text-[#b8b0a6] text-right">
+                      {step.meta}
+                    </span>
                   </div>
-                ) : (
-                  <div className="flex flex-col gap-1.5 sm:gap-2 transition-all duration-300 animate-in fade-in">
-                    <div className="inline-flex w-fit bg-[#e0937a]/10 border border-[#e0937a]/30 text-[#e0937a] px-2 sm:px-3 py-0.5 sm:py-1 rounded text-[9px] sm:text-[10px] font-bold tracking-widest uppercase items-center shadow-[0_0_10px_rgba(224,147,122,0.1)]">
-                       🔥 Launch-Angebot: Limitiert auf 25 Plätze
-                    </div>
-                    <div className="flex items-baseline gap-2 sm:gap-3">
-                      <span className="text-xl sm:text-2xl font-bold text-gray-500 line-through decoration-red-500/50">240 €</span>
-                      <span className="text-3xl sm:text-4xl md:text-5xl font-bold text-[#efe7dd] drop-shadow-[0_0_15px_rgba(224,147,122,0.5)] leading-none">200 €</span>
-                    </div>
-                    <span className="text-xs sm:text-sm text-[#e0937a] font-medium tracking-wide">/ im ersten Jahr</span>
-                  </div>
-                )}
-              </div>
-              <ul className="space-y-3 sm:space-y-4 mb-8 sm:mb-10 flex-1 text-xs sm:text-sm text-gray-300">
-                <li className="flex items-center gap-2 sm:gap-3"><Check className="w-4 h-4 sm:w-5 sm:h-5 text-[#e0937a] flex-shrink-0" /> Alles aus dem Starter-Paket</li>
-                <li className="flex items-center gap-2 sm:gap-3"><Check className="w-4 h-4 sm:w-5 sm:h-5 text-[#e0937a] flex-shrink-0" /> Live-Einblicke in Einzelaktien-Käufe</li>
-                <li className="flex items-center gap-2 sm:gap-3"><Check className="w-4 h-4 sm:w-5 sm:h-5 text-[#e0937a] flex-shrink-0" /> Voller Dividendenkalender</li>
-                <li className="flex items-center gap-2 sm:gap-3"><Check className="w-4 h-4 sm:w-5 sm:h-5 text-[#e0937a] flex-shrink-0" /> Regelmäßige Strategie-Updates</li>
-                <li className="flex items-center gap-2 sm:gap-3"><Check className="w-4 h-4 sm:w-5 sm:h-5 text-[#e0937a] flex-shrink-0" /> Premium Q&A und Austausch</li>
-                <li className="flex items-center gap-2 sm:gap-3 text-gray-600"><X className="w-4 h-4 sm:w-5 sm:h-5 flex-shrink-0" /> 1:1 Individuelles Coaching</li>
-              </ul>
-              <div className="mt-auto flex flex-col gap-2 sm:gap-3">
-                {!isYearly ? (
-                  <a href="#" onClick={handleOpenPremiumModal} className="w-full text-center bg-[#e0937a] text-[#1a1a1a] font-bold px-4 sm:px-6 py-3 sm:py-4 rounded-sm hover:bg-[#efe7dd] hover:-translate-y-1 hover:shadow-[0_10px_30px_rgba(224,147,122,0.6)] transition-all duration-300 text-sm sm:text-base">Premium sichern</a>
-                ) : (
-                  <a href="#" onClick={handleOpenPremiumModal} className="w-full text-center bg-gradient-to-r from-[#c07a63] to-[#e0937a] text-[#1a1a1a] font-extrabold px-4 sm:px-6 py-3 sm:py-4 rounded-sm hover:from-[#efe7dd] hover:to-[#efe7dd] hover:-translate-y-1 shadow-[0_0_25px_rgba(224,147,122,0.6)] hover:shadow-[0_15px_40px_rgba(224,147,122,0.8)] transition-all duration-300 transform scale-[1.02] text-sm sm:text-base">Launch-Angebot sichern</a>
-                )}
-                <p className="text-[10px] sm:text-[11px] text-center font-light mt-1 transition-colors">
-                  {!isYearly ? <span className="text-gray-400">Jederzeit kündbar.</span> : <span className="text-[#e0937a] font-bold tracking-wider opacity-80">(Entspricht 16,66 € / Monat)</span>}
-                </p>
-              </div>
+                  <h3 className="font-serif-elegant font-normal text-[19px] leading-[1.25] text-[#efe7dd] mt-3 mb-2.5 transition-colors duration-300 group-hover:text-[#f3c1ae]">
+                    {step.title}
+                  </h3>
+                  <div
+                    aria-hidden="true"
+                    className="h-px w-full bg-gradient-to-r from-[#e0937a]/55 via-[#e0937a]/20 to-transparent mb-3.5 transition-all duration-300 group-hover:from-[#f3c1ae]/85 group-hover:via-[#e0937a]/40"
+                  />
+                  <p className="not-italic text-[12.5px] xl:text-[13px] leading-[1.52] font-light text-[#b8b0a6]">
+                    {step.text}
+                  </p>
+                </article>
+              ))}
             </div>
-            
-            <div className="w-[85vw] md:w-auto shrink-0 snap-center bg-[#1a1a1a] border border-white/10 rounded-xl p-6 sm:p-8 flex flex-col hover:border-[#e0937a]/40 hover:bg-gradient-to-b hover:from-[#1a1a1a] hover:to-[#e0937a]/10 hover:shadow-[0_0_35px_rgba(224,147,122,0.25)] transition-all duration-500 group">
-              <h4 className="text-xl sm:text-2xl font-serif-elegant mb-2 text-gray-300 group-hover:text-[#e0937a] transition-colors">1:1 Mentoring</h4>
-              <div className="text-3xl sm:text-4xl font-bold mb-5 sm:mb-6 text-[#efe7dd]">Auf Anfrage</div>
-              <ul className="space-y-3 sm:space-y-4 mb-8 sm:mb-10 flex-1 text-xs sm:text-sm text-gray-400">
-                <li className="flex items-center gap-2 sm:gap-3"><Check className="w-4 h-4 sm:w-5 sm:h-5 text-[#e0937a] flex-shrink-0" /> Inklusive Premium Zugang</li>
-                <li className="flex items-center gap-2 sm:gap-3"><Check className="w-4 h-4 sm:w-5 sm:h-5 text-[#e0937a] flex-shrink-0" /> Das komplette 16-Modul System</li>
-                <li className="flex items-center gap-2 sm:gap-3"><Check className="w-4 h-4 sm:w-5 sm:h-5 text-[#e0937a] flex-shrink-0" /> Individuelle Depotstrukturierung</li>
-                <li className="flex items-center gap-2 sm:gap-3"><Check className="w-4 h-4 sm:w-5 sm:h-5 text-[#e0937a] flex-shrink-0" /> Direkter 1:1 Support & Calls</li>
-                <li className="flex items-center gap-2 sm:gap-3"><Check className="w-4 h-4 sm:w-5 sm:h-5 text-[#e0937a] flex-shrink-0" /> Dauerhafter Check deines Setups</li>
-                <li className="flex items-center gap-2 sm:gap-3"><Check className="w-4 h-4 sm:w-5 sm:h-5 text-[#e0937a] flex-shrink-0" /> Mentalitäts- & Budget-Training</li>
+
+            {/* Untere Abschluss-Leiste */}
+            <div className="max-w-7xl mx-auto mt-4 flex flex-col sm:flex-row items-center justify-between gap-4 px-6 py-3.5 rounded-2xl border border-white/[0.07] bg-[#141312]/70">
+              <p className="not-italic text-sm text-[#cfc6ba] font-light text-center sm:text-left leading-relaxed">
+                Du entscheidest nach dem Erstgespräch in Ruhe, ob wir zusammenarbeiten – kein Abo, keine Bindung danach.
+              </p>
+              <button
+                type="button"
+                onClick={handleOpenModal}
+                className="group min-h-[44px] w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-[#e0937a] text-[#1a1a1a] font-bold px-6 py-2.5 rounded-sm hover:bg-[#efe7dd] hover:-translate-y-0.5 hover:shadow-[0_10px_30px_rgba(224,147,122,0.5)] transition-all duration-300 text-sm cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <span>Kostenloses Erstgespräch</span>
+                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* FINANZ-DASHBOARD SHOWCASE */}
+      <FinanzDashboardShowcase
+        onOpenDashboard={handleOpenDashboard}
+        onOpenAudit={handleOpenModal}
+      />
+
+      {/* QUOTE 4 */}
+      <div className="w-full bg-[#0a0a0a] relative overflow-hidden">
+        <div
+          aria-hidden="true"
+          className="h-px w-full bg-gradient-to-r from-transparent via-[#e0937a]/25 to-transparent"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-transparent via-[#e0937a]/5 to-transparent pointer-events-none" />
+        <div className="relative z-10 py-8 lg:py-7 px-6">
+          <p className="font-serif-elegant italic text-lg sm:text-[21px] leading-[1.45] text-[#efe7dd]/95 max-w-3xl mx-auto text-center">
+            „Der erste Schritt, um irgendwohin zu gelangen, besteht darin, zu entscheiden, dass man nicht dort bleiben wird, wo man gerade ist.“
+          </p>
+          <p className="mt-2.5 text-[10.5px] tracking-[0.22em] uppercase text-[#e0937a] text-center not-italic">
+            — J.P. Morgan
+          </p>
+        </div>
+        <div
+          aria-hidden="true"
+          className="h-px w-full bg-gradient-to-r from-transparent via-[#e0937a]/25 to-transparent"
+        />
+      </div>
+
+      {/* WÄHLE DEINEN WEG (2 klare Wege) */}
+      <section id="pakete" className="scroll-mt-[72px] relative py-16 sm:py-24 px-5 sm:px-6 md:px-12 lg:px-24 bg-[#111] overflow-hidden">
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(224,147,122,0.07)_0%,transparent_68%)] pointer-events-none"></div>
+        <div className="relative z-10 max-w-5xl mx-auto">
+          <div className="text-center mb-12 sm:mb-14">
+            <p className="text-[11px] font-bold tracking-[0.24em] uppercase text-[#e0937a] mb-2">
+              Ehrlich &amp; transparent
+            </p>
+            <h3 className="font-serif-elegant font-normal text-[#efe7dd] tracking-[-0.02em] leading-[1.12] text-3xl sm:text-4xl lg:text-[42px] mb-3 sm:mb-4">
+              Wähle deinen{" "}
+              <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-1 -mb-1 pr-1">
+                Weg
+              </span>
+            </h3>
+            <p className="not-italic text-[#cfc6ba] font-light text-sm sm:text-base max-w-xl mx-auto">
+              Starte kostenfrei in deinem Tempo oder geh den Aufbau persönlich im 1:1 Mentoring an.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl mx-auto items-stretch">
+            {/* Links – Kostenloser Start */}
+            <div className="bg-[#1a1a1a] border border-white/10 rounded-2xl p-6 sm:p-8 flex flex-col hover:border-white/20 transition-all duration-300">
+              <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-gray-400 mb-2">
+                Einstieg
+              </p>
+              <h4 className="text-2xl sm:text-3xl font-serif-elegant font-bold text-[#efe7dd] mb-3">
+                Kostenloser Start
+              </h4>
+              <div className="mb-6 pb-5 border-b border-white/10">
+                <span className="text-3xl sm:text-4xl font-bold text-[#efe7dd] tabular-nums">0 €</span>
+                <span className="ml-2 text-xs sm:text-sm text-gray-400 font-light">/ dauerhaft frei</span>
+              </div>
+              <ul className="space-y-3.5 mb-8 flex-1 text-sm text-gray-300 font-light">
+                <li className="flex items-start gap-3">
+                  <Check className="w-4 h-4 sm:w-5 sm:h-5 text-[#e0937a] shrink-0 mt-0.5" />
+                  <span>Excel-Budgetplaner für deinen Haushaltsüberblick</span>
+                </li>
+                <li className="flex items-start gap-3">
+                  <Check className="w-4 h-4 sm:w-5 sm:h-5 text-[#e0937a] shrink-0 mt-0.5" />
+                  <span>Alle 6 Finanz-Rechner direkt im Browser</span>
+                </li>
+                <li className="flex items-start gap-3">
+                  <Check className="w-4 h-4 sm:w-5 sm:h-5 text-[#e0937a] shrink-0 mt-0.5" />
+                  <span>Vorschau aufs Finanz-Dashboard ohne Login</span>
+                </li>
+                <li className="flex items-start gap-3">
+                  <Check className="w-4 h-4 sm:w-5 sm:h-5 text-[#e0937a] shrink-0 mt-0.5" />
+                  <span>Regelmäßige Impulse per Newsletter</span>
+                </li>
               </ul>
-              <a href="#mentoring" onClick={handleOpenModal} className="w-full text-center border-2 border-[#e0937a] text-[#e0937a] font-bold px-4 sm:px-6 py-3 sm:py-4 rounded-sm hover:bg-[#e0937a] hover:text-[#1a1a1a] hover:-translate-y-1 hover:shadow-[0_10px_25px_rgba(224,147,122,0.4)] transition-all duration-300 text-sm sm:text-base">Jetzt bewerben</a>
+              <a
+                href="#budgetplaner"
+                onClick={(e) => handleMenuAnchorClick(e, "#budgetplaner")}
+                className="w-full min-h-[48px] inline-flex items-center justify-center border border-[#e0937a]/45 text-[#efe7dd] font-semibold px-6 py-3.5 rounded-sm hover:border-[#e0937a] hover:bg-[#e0937a]/10 hover:text-[#e0937a] transition-all duration-300 text-sm sm:text-base whitespace-nowrap"
+              >
+                Budgetplaner &amp; Rechner nutzen
+              </a>
+            </div>
+
+            {/* Rechts – 1:1 Mentoring (Hauptfokus) */}
+            <div className="relative overflow-hidden bg-gradient-to-b from-[#1d1815] via-[#1a1a1a] to-[#151210] border border-[#e0937a]/45 rounded-2xl p-6 sm:p-8 flex flex-col shadow-[0_18px_50px_-15px_rgba(224,147,122,0.28)] hover:border-[#e0937a]/70 hover:shadow-[0_22px_60px_-15px_rgba(224,147,122,0.4)] transition-all duration-500">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-20 -right-20 w-56 h-56 rounded-full bg-[#e0937a]/12 blur-3xl"
+              />
+              <div className="relative z-10 flex flex-col flex-1">
+                <span className="inline-flex w-fit items-center rounded-full border border-[#e0937a]/40 bg-[#e0937a]/12 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-[#e0937a] mb-3 whitespace-nowrap">
+                  Persönliche Begleitung
+                </span>
+                <h4 className="text-2xl sm:text-3xl font-serif-elegant font-bold text-[#efe7dd] mb-3">
+                  1:1 Mentoring
+                </h4>
+                <div className="mb-6 pb-5 border-b border-[#e0937a]/20">
+                  <span className="text-2xl sm:text-3xl font-bold text-[#e0937a]">Auf Anfrage</span>
+                  <span className="block sm:inline sm:ml-2 text-xs sm:text-sm text-gray-300 font-light mt-0.5 sm:mt-0">
+                    · nach Erstgespräch
+                  </span>
+                </div>
+                <ul className="space-y-3.5 mb-8 flex-1 text-sm text-[#efe7dd]/90 font-light">
+                  <li className="flex items-start gap-3">
+                    <Check className="w-4 h-4 sm:w-5 sm:h-5 text-[#e0937a] shrink-0 mt-0.5" />
+                    <span>Alle 16 Mentoring-Module in deinem Tempo</span>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <Check className="w-4 h-4 sm:w-5 sm:h-5 text-[#e0937a] shrink-0 mt-0.5" />
+                    <span>
+                      Voller Zugang zum <strong className="font-semibold text-[#efe7dd]">Finanz-Dashboard</strong> (mit persönlichem Zugangscode &amp; PDF-Export)
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <Check className="w-4 h-4 sm:w-5 sm:h-5 text-[#e0937a] shrink-0 mt-0.5" />
+                    <span>
+                      Das vollständige <strong className="font-semibold text-[#efe7dd]">Investment-Manifest als PDF</strong> nach Abschluss
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <Check className="w-4 h-4 sm:w-5 sm:h-5 text-[#e0937a] shrink-0 mt-0.5" />
+                    <span>Klare Strukturen ohne Produktverkauf oder Provisionen</span>
+                  </li>
+                </ul>
+                <button
+                  type="button"
+                  onClick={handleOpenModal}
+                  className="group w-full min-h-[48px] inline-flex items-center justify-center gap-2 bg-[#e0937a] text-[#1a1a1a] font-bold px-6 py-3.5 rounded-sm hover:bg-[#efe7dd] hover:-translate-y-0.5 hover:shadow-[0_10px_30px_rgba(224,147,122,0.55)] transition-all duration-300 text-sm sm:text-base cursor-pointer whitespace-nowrap"
+                >
+                  <span>Kostenloses Erstgespräch</span>
+                  <ArrowRight className="w-4 h-4 sm:w-5 sm:h-5 group-hover:translate-x-1 transition-transform" />
+                </button>
+              </div>
             </div>
           </div>
 
-          <div className="flex md:hidden justify-center mt-6 text-[#e0937a] items-center h-8 transition-all duration-300">
-            {activeCardIndex === 0 && (
-              <div className="flex items-center gap-2 animate-pulse transition-opacity duration-300">
-                <span className="text-xs font-bold uppercase tracking-widest">Wischen ➔</span>
-              </div>
-            )}
-            {activeCardIndex === 1 && (
-              <div className="flex items-center gap-2 animate-pulse transition-opacity duration-300">
-                <span className="text-xs font-bold uppercase tracking-widest">⟵ Wischen ⟶</span>
-              </div>
-            )}
-            {activeCardIndex === 2 && (
-              <div className="flex items-center gap-2 animate-pulse transition-opacity duration-300">
-                <span className="text-xs font-bold uppercase tracking-widest">⟵ Wischen</span>
-              </div>
-            )}
-          </div>
+          <p className="text-xs text-gray-400 text-center mt-6 font-light leading-relaxed max-w-2xl mx-auto">
+            Eine bezahlte Community ist perspektivisch geplant – aktuell liegt der volle Fokus auf dem kostenlosen Einstieg und dem persönlichen 1:1 Mentoring.
+          </p>
         </div>
       </section>
 
       {/* QUOTE 5 */}
-      <div className="w-full bg-[#0a0a0a] py-10 sm:py-12 px-5 sm:px-6 text-center border-y border-[#e0937a]/10 relative overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-r from-transparent via-[#e0937a]/5 to-transparent"></div>
-        <p className="relative z-10 text-lg sm:text-xl md:text-2xl font-serif-elegant italic text-[#efe7dd] max-w-4xl mx-auto leading-relaxed px-4">
-          „Beherrsche deine Emotionen, oder sie werden dich beherrschen.“
-          <span className="block mt-4 text-xs sm:text-sm font-sans font-bold text-[#e0937a] tracking-widest uppercase not-italic">— Stoisches Prinzip</span>
-        </p>
+      <div className="w-full bg-[#0a0a0a] relative overflow-hidden">
+        <div
+          aria-hidden="true"
+          className="h-px w-full bg-gradient-to-r from-transparent via-[#e0937a]/25 to-transparent"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-transparent via-[#e0937a]/5 to-transparent pointer-events-none" />
+        <div className="relative z-10 py-8 lg:py-7 px-6">
+          <p className="font-serif-elegant italic text-lg sm:text-[21px] leading-[1.45] text-[#efe7dd]/95 max-w-3xl mx-auto text-center">
+            „Beherrsche deine Emotionen, oder sie werden dich beherrschen.“
+          </p>
+          <p className="mt-2.5 text-[10.5px] tracking-[0.22em] uppercase text-[#e0937a] text-center not-italic">
+            — Stoisches Prinzip
+          </p>
+        </div>
+        <div
+          aria-hidden="true"
+          className="h-px w-full bg-gradient-to-r from-transparent via-[#e0937a]/25 to-transparent"
+        />
       </div>
 
-      {/* EMPFEHLUNGEN */}
-      <section className="relative py-16 sm:py-20 px-5 sm:px-6 md:px-12 lg:px-24 overflow-hidden bg-[#1a1a1a]">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(224,147,122,0.06)_0%,transparent_60%)] pointer-events-none"></div>
-        <div className="relative z-10 max-w-7xl mx-auto text-center">
-          <div>
-            <h2 className="text-[#e0937a] text-xs sm:text-sm font-bold tracking-[0.2em] uppercase mb-2">Die Basics</h2>
-            <h3 className="text-2xl sm:text-3xl md:text-5xl font-bold uppercase mb-10 sm:mb-12">Meine Empfehlungen</h3>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5 sm:gap-6 text-left">
-            <a href="#" className="group block bg-[#111] border border-[#e0937a]/20 p-6 sm:p-8 rounded-lg hover:border-[#e0937a]/60 hover:bg-gradient-to-br hover:from-[#111] hover:to-[#e0937a]/15 hover:-translate-y-2 hover:shadow-[0_15px_40px_-10px_rgba(224,147,122,0.35)] transition-all duration-500 relative overflow-hidden">
-              <div className="absolute top-0 right-0 p-4 opacity-0 group-hover:opacity-100 transition-opacity"><ExternalLink className="w-4 h-4 text-[#e0937a]" /></div>
-              <h4 className="text-xl sm:text-2xl font-serif-elegant mb-2 sm:mb-3 text-[#efe7dd]">Trade Republic</h4>
-              <p className="text-xs sm:text-sm text-gray-400 font-light leading-relaxed">Sehr anfängerfreundlich und günstig. Perfekt, um deine ersten ETF-Sparpläne ganz automatisch laufen zu lassen.</p>
-            </a>
-            <a href="#" className="group block bg-[#111] border border-[#e0937a]/20 p-6 sm:p-8 rounded-lg hover:border-[#e0937a]/60 hover:bg-gradient-to-br hover:from-[#111] hover:to-[#e0937a]/15 hover:-translate-y-2 hover:shadow-[0_15px_40px_-10px_rgba(224,147,122,0.35)] transition-all duration-500 relative overflow-hidden">
-              <div className="absolute top-0 right-0 p-4 opacity-0 group-hover:opacity-100 transition-opacity"><ExternalLink className="w-4 h-4 text-[#e0937a]" /></div>
-              <h4 className="text-xl sm:text-2xl font-serif-elegant mb-2 sm:mb-3 text-[#efe7dd]">Scalable Capital</h4>
-              <p className="text-xs sm:text-sm text-gray-400 font-light leading-relaxed">Eine tolle Alternative mit einer riesigen Auswahl an ETFs und einer sehr aufgeräumten App.</p>
-            </a>
-            <a href="#" className="group block bg-[#111] border border-[#e0937a]/20 p-6 sm:p-8 rounded-lg hover:border-[#e0937a]/60 hover:bg-gradient-to-br hover:from-[#111] hover:to-[#e0937a]/15 hover:-translate-y-2 hover:shadow-[0_15px_40px_-10px_rgba(224,147,122,0.35)] transition-all duration-500 relative overflow-hidden">
-              <div className="absolute top-0 right-0 p-4 opacity-0 group-hover:opacity-100 transition-opacity"><ExternalLink className="w-4 h-4 text-[#e0937a]" /></div>
-              <h4 className="text-xl sm:text-2xl font-serif-elegant mb-2 sm:mb-3 text-[#efe7dd]">ING</h4>
-              <p className="text-xs sm:text-sm text-gray-400 font-light leading-relaxed">Für mich die beste Bank für das ganz normale Girokonto und um den wichtigen Notgroschen sicher aufzubewahren.</p>
-            </a>
-          </div>
-        </div>
-      </section>
-
       {/* NEWSLETTER */}
-      <section id="newsletter" className="scroll-mt-14 sm:scroll-mt-16 md:scroll-mt-[88px] relative py-10 sm:py-12 px-5 sm:px-6 md:px-12 lg:px-24 bg-[#111] overflow-hidden border-y border-[#e0937a]/20">
+      <section id="newsletter" className="scroll-mt-[72px] relative py-10 sm:py-12 px-5 sm:px-6 md:px-12 lg:px-24 bg-[#111] overflow-hidden border-y border-[#e0937a]/20">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_left,rgba(224,147,122,0.06)_0%,transparent_50%)] pointer-events-none"></div>
         <div className="relative z-10 max-w-5xl mx-auto bg-gradient-to-r from-[#e0937a] to-[#c07a63] p-[2px] rounded-xl shadow-[0_0_35px_rgba(224,147,122,0.3)] hover:shadow-[0_0_50px_rgba(224,147,122,0.4)] transition-shadow duration-500">
           <div className="bg-[#1a1a1a] p-6 sm:p-8 md:p-12 flex flex-col md:flex-row items-center justify-between gap-6 sm:gap-8 rounded-[10px]">
             <div>
-              <h3 className="text-xl sm:text-2xl md:text-3xl font-serif-elegant font-bold text-[#efe7dd] mb-2 sm:mb-3 flex items-center gap-2 sm:gap-3">
-                <Mail className="w-5 h-5 sm:w-6 sm:h-6 text-[#e0937a]" /> Mein Newsletter
+              <h3 className="text-2xl sm:text-3xl md:text-[32px] font-serif-elegant font-normal tracking-[-0.02em] leading-[1.15] text-[#efe7dd] mb-2 sm:mb-3 flex items-center gap-2.5 sm:gap-3">
+                <Mail className="w-5 h-5 sm:w-6 sm:h-6 text-[#e0937a] shrink-0" />
+                <span>
+                  Mein{" "}
+                  <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_16px_rgba(224,147,122,0.2)] pb-1 -mb-1 pr-1">
+                    Newsletter
+                  </span>
+                </span>
               </h3>
               <p className="text-gray-300 font-light text-sm sm:text-base max-w-xl leading-relaxed">
                 In meinem Newsletter teile ich regelmäßig und kostenlos, was mich gerade an der Börse beschäftigt, spannende Markt-Updates und klare Strategien für den Vermögensaufbau.
@@ -2095,16 +3412,12 @@ export default function App() {
                     onChange={(e) => setNewsletterEmail(e.target.value)}
                     placeholder="Deine E-Mail-Adresse"
                     required
-                    className="w-full bg-[#111] border border-white/10 px-4 sm:px-6 py-3 sm:py-4 rounded-sm text-[#efe7dd] placeholder-gray-500 focus:outline-none focus:border-[#e0937a] transition-colors text-sm sm:text-base"
+                    className="w-full min-h-[48px] bg-[#0f0e0d] border border-white/[0.1] px-4 sm:px-5 py-3 rounded-sm text-[#efe7dd] placeholder:text-[#7a736a] focus:outline-none focus:border-[#e0937a]/60 focus:ring-1 focus:ring-[#e0937a]/30 transition-colors text-sm sm:text-base"
                   />
                   <button
                     type="submit"
                     disabled={!newsletterConsent || isNewsletterSubmitting}
-                    className={`w-full text-center font-bold px-6 sm:px-8 py-3 sm:py-4 rounded-sm transition-all duration-300 whitespace-nowrap flex items-center justify-center gap-2 text-sm sm:text-base ${
-                      !newsletterConsent || isNewsletterSubmitting
-                        ? "bg-gray-700 text-gray-400 cursor-not-allowed opacity-70"
-                        : "bg-[#e0937a] text-[#1a1a1a] hover:bg-[#efe7dd] hover:-translate-y-1 hover:shadow-[0_10px_30px_rgba(224,147,122,0.6)]"
-                    }`}
+                    className="w-full min-h-[48px] text-center font-bold px-6 sm:px-8 py-3 rounded-sm whitespace-nowrap flex items-center justify-center gap-2 text-sm sm:text-base bg-gradient-to-r from-[#e0937a]/20 via-[#e0937a]/15 to-[#c97a63]/20 border border-[#e0937a]/50 text-[#f3c1ae] hover:from-[#e0937a] hover:to-[#c97a63] hover:text-[#11100f] hover:border-transparent hover:shadow-[0_0_24px_rgba(224,147,122,0.3)] transition-all duration-300 cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:from-[#e0937a]/20 disabled:hover:via-[#e0937a]/15 disabled:hover:to-[#c97a63]/20 disabled:hover:text-[#f3c1ae] disabled:hover:border-[#e0937a]/50 disabled:hover:shadow-none"
                   >
                     {isNewsletterSubmitting ? (
                       <>
@@ -2115,8 +3428,20 @@ export default function App() {
                     )}
                   </button>
                   <label className="flex items-start gap-2.5 sm:gap-3 cursor-pointer group">
-                    <input type="checkbox" required checked={newsletterConsent} onChange={(e) => setNewsletterConsent(e.target.checked)} className="mt-1 w-3.5 h-3.5 sm:w-4 sm:h-4 accent-[#e0937a] cursor-pointer flex-shrink-0" />
-                    <span className="text-[10px] sm:text-[11px] text-gray-400 font-light leading-relaxed text-left">
+                    <span className="relative inline-flex items-center justify-center shrink-0 mt-0.5">
+                      <input
+                        type="checkbox"
+                        required
+                        checked={newsletterConsent}
+                        onChange={(e) => setNewsletterConsent(e.target.checked)}
+                        className="peer appearance-none w-4 h-4 shrink-0 rounded-[4px] border border-[#e0937a]/45 bg-[#141312] checked:bg-[#e0937a] checked:border-[#e0937a] focus:outline-none focus:ring-1 focus:ring-[#e0937a]/40 cursor-pointer transition-colors"
+                      />
+                      <Check
+                        className="pointer-events-none absolute w-3 h-3 text-[#11100f] opacity-0 peer-checked:opacity-100 transition-opacity"
+                        strokeWidth={3}
+                      />
+                    </span>
+                    <span className="not-italic text-[10.5px] sm:text-[11px] text-[#b8b0a6] font-light leading-relaxed text-left">
                       Ich habe die <a href="#datenschutz" className="text-[#e0937a] hover:underline transition-all">Datenschutzerklärung</a> zur Kenntnis genommen und stimme zu, dass meine Angaben zur Kontaktaufnahme und für Rückfragen dauerhaft gespeichert werden.
                     </span>
                   </label>
@@ -2135,14 +3460,19 @@ export default function App() {
       </section>
 
       {}
-      <section id="budgetplaner" className="scroll-mt-14 sm:scroll-mt-16 md:scroll-mt-[88px] relative bg-[#1a1a1a] py-16 sm:py-20 px-5 sm:px-6 md:px-12 lg:px-24 overflow-hidden">
+      <section id="budgetplaner" className="scroll-mt-[72px] relative bg-[#1a1a1a] py-16 sm:py-20 px-5 sm:px-6 md:px-12 lg:px-24 overflow-hidden">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_right,rgba(224,147,122,0.08)_0%,transparent_50%)] pointer-events-none"></div>
         <div className="relative z-10 max-w-6xl mx-auto flex flex-col-reverse lg:flex-row items-center gap-10 sm:gap-12 lg:gap-24">
           <div className="w-full lg:w-1/2">
-            <h2 className="text-[#e0937a] text-xs sm:text-sm font-bold tracking-[0.2em] uppercase mb-2">Für deinen Start</h2>
-            <h3 className="text-2xl sm:text-3xl md:text-5xl font-bold uppercase mb-4 sm:mb-6">Der einfache Budgetplaner</h3>
+            <h2 className="text-[11px] font-bold tracking-[0.24em] uppercase text-[#e0937a] mb-2">Für deinen Start</h2>
+            <h3 className="font-serif-elegant font-normal text-[#efe7dd] tracking-[-0.02em] leading-[1.12] text-3xl sm:text-4xl lg:text-[42px] mb-4 sm:mb-6">
+              Der einfache{" "}
+              <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-1 -mb-1 pr-1">
+                Budgetplaner
+              </span>
+            </h3>
             <div className="border-l-4 border-[#e0937a] pl-5 sm:pl-6 py-3 sm:py-4 mb-6 sm:mb-8 bg-gradient-to-r from-[#e0937a]/15 to-transparent rounded-r-lg shadow-[inset_10px_0_20px_-10px_rgba(224,147,122,0.3)]">
-              <p className="text-[#efe7dd] font-light text-sm sm:text-base leading-relaxed">
+              <p className="not-italic text-[#efe7dd] font-light text-sm sm:text-base leading-relaxed">
                 Ein guter Überblick ist die halbe Miete. Wenn du anfangen möchtest, deine Finanzen in den Griff zu bekommen, lade dir kostenlos meine Excel-Vorlage herunter. Simpel, alltagstauglich und ohne unnötigen Schnickschnack.
               </p>
             </div>
@@ -2153,17 +3483,13 @@ export default function App() {
                     type="email"
                     name="email"
                     placeholder="Deine E-Mail Adresse"
-                    className="flex-1 bg-[#111] border border-white/10 px-4 sm:px-6 py-3 sm:py-4 rounded-sm text-[#efe7dd] focus:outline-none focus:border-[#e0937a] transition-colors text-sm sm:text-base"
+                    className="flex-1 min-h-[48px] bg-[#0f0e0d] border border-white/[0.1] px-4 sm:px-5 py-3 rounded-sm text-[#efe7dd] placeholder:text-[#7a736a] focus:outline-none focus:border-[#e0937a]/60 focus:ring-1 focus:ring-[#e0937a]/30 transition-colors text-sm sm:text-base"
                     required
                   />
                   <button
                     type="submit"
                     disabled={!budgetConsent || isBudgetSubmitting}
-                    className={`w-full sm:w-fit font-bold px-6 sm:px-10 py-3 sm:py-4 rounded-sm transition-all duration-300 whitespace-nowrap flex items-center justify-center gap-2 text-sm sm:text-base ${
-                      !budgetConsent || isBudgetSubmitting
-                        ? "bg-gray-700 text-gray-400 cursor-not-allowed opacity-70"
-                        : "bg-[#e0937a] text-[#1a1a1a] hover:bg-[#efe7dd] hover:-translate-y-1 hover:shadow-[0_10px_30px_rgba(224,147,122,0.6)]"
-                    }`}
+                    className="w-full sm:w-fit min-h-[48px] font-bold px-6 sm:px-8 py-3 rounded-sm whitespace-nowrap flex items-center justify-center gap-2 text-sm sm:text-base bg-gradient-to-r from-[#e0937a]/20 via-[#e0937a]/15 to-[#c97a63]/20 border border-[#e0937a]/50 text-[#f3c1ae] hover:from-[#e0937a] hover:to-[#c97a63] hover:text-[#11100f] hover:border-transparent hover:shadow-[0_0_24px_rgba(224,147,122,0.3)] transition-all duration-300 cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:from-[#e0937a]/20 disabled:hover:via-[#e0937a]/15 disabled:hover:to-[#c97a63]/20 disabled:hover:text-[#f3c1ae] disabled:hover:border-[#e0937a]/50 disabled:hover:shadow-none"
                   >
                     {isBudgetSubmitting ? (
                       <><Loader2 className="w-4 h-4 sm:w-5 sm:h-5 animate-spin" /> Sendet...</>
@@ -2173,8 +3499,20 @@ export default function App() {
                   </button>
                 </div>
                 <label className="flex items-start gap-2.5 sm:gap-3 cursor-pointer group mt-1 sm:mt-2">
-                  <input type="checkbox" required checked={budgetConsent} onChange={(e) => setBudgetConsent(e.target.checked)} className="mt-1 w-3.5 h-3.5 sm:w-4 sm:h-4 accent-[#e0937a] cursor-pointer flex-shrink-0" />
-                  <span className="text-[10px] sm:text-[11px] md:text-xs text-gray-400 font-light leading-relaxed text-left">
+                  <span className="relative inline-flex items-center justify-center shrink-0 mt-0.5">
+                    <input
+                      type="checkbox"
+                      required
+                      checked={budgetConsent}
+                      onChange={(e) => setBudgetConsent(e.target.checked)}
+                      className="peer appearance-none w-4 h-4 shrink-0 rounded-[4px] border border-[#e0937a]/45 bg-[#141312] checked:bg-[#e0937a] checked:border-[#e0937a] focus:outline-none focus:ring-1 focus:ring-[#e0937a]/40 cursor-pointer transition-colors"
+                    />
+                    <Check
+                      className="pointer-events-none absolute w-3 h-3 text-[#11100f] opacity-0 peer-checked:opacity-100 transition-opacity"
+                      strokeWidth={3}
+                    />
+                  </span>
+                  <span className="not-italic text-[10.5px] sm:text-[11px] md:text-xs text-[#b8b0a6] font-light leading-relaxed text-left">
                     Ich habe die <a href="#datenschutz" className="text-[#e0937a] hover:underline transition-all">Datenschutzerklärung</a> zur Kenntnis genommen und stimme zu, dass meine Angaben zur Kontaktaufnahme und für Rückfragen dauerhaft gespeichert werden.
                   </span>
                 </label>
@@ -2213,23 +3551,68 @@ export default function App() {
         </div>
       </section>
 
+      {/* EMPFEHLUNGEN */}
+      <section className="relative py-16 sm:py-20 px-5 sm:px-6 md:px-12 lg:px-24 border-t border-white/5 overflow-hidden bg-[#1a1a1a]">
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(224,147,122,0.06)_0%,transparent_60%)] pointer-events-none"></div>
+        <div className="relative z-10 max-w-7xl mx-auto text-center">
+          <div>
+            <h2 className="text-[11px] font-bold tracking-[0.24em] uppercase text-[#e0937a] mb-2">Die Basics</h2>
+            <h3 className="font-serif-elegant font-normal text-[#efe7dd] tracking-[-0.02em] leading-[1.12] text-3xl sm:text-4xl lg:text-[42px] mb-10 sm:mb-12">
+              Meine{" "}
+              <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-1 -mb-1 pr-1">
+                Empfehlungen
+              </span>
+            </h3>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 lg:gap-5 text-left">
+            <a href="#" className="group block bg-[#141312]/90 border border-white/[0.08] p-6 sm:p-8 rounded-2xl transition-all duration-300 ease-out hover:border-[#e0937a]/40 hover:bg-[#171514] hover:shadow-[0_14px_38px_-20px_rgba(224,147,122,0.28)] relative overflow-hidden">
+              <div className="absolute top-0 right-0 p-4 opacity-0 group-hover:opacity-100 transition-opacity"><ExternalLink className="w-4 h-4 text-[#e0937a]" /></div>
+              <h4 className="text-xl sm:text-2xl font-serif-elegant font-normal mb-2 sm:mb-3 text-[#efe7dd]">Trade Republic</h4>
+              <p className="not-italic text-xs sm:text-sm text-[#b8b0a6] font-light leading-relaxed">Sehr anfängerfreundlich und günstig. Perfekt, um deine ersten ETF-Sparpläne ganz automatisch laufen zu lassen.</p>
+            </a>
+            <a href="#" className="group block bg-[#141312]/90 border border-white/[0.08] p-6 sm:p-8 rounded-2xl transition-all duration-300 ease-out hover:border-[#e0937a]/40 hover:bg-[#171514] hover:shadow-[0_14px_38px_-20px_rgba(224,147,122,0.28)] relative overflow-hidden">
+              <div className="absolute top-0 right-0 p-4 opacity-0 group-hover:opacity-100 transition-opacity"><ExternalLink className="w-4 h-4 text-[#e0937a]" /></div>
+              <h4 className="text-xl sm:text-2xl font-serif-elegant font-normal mb-2 sm:mb-3 text-[#efe7dd]">Scalable Capital</h4>
+              <p className="not-italic text-xs sm:text-sm text-[#b8b0a6] font-light leading-relaxed">Eine tolle Alternative mit einer riesigen Auswahl an ETFs und einer sehr aufgeräumten App.</p>
+            </a>
+            <a href="#" className="group block bg-[#141312]/90 border border-white/[0.08] p-6 sm:p-8 rounded-2xl transition-all duration-300 ease-out hover:border-[#e0937a]/40 hover:bg-[#171514] hover:shadow-[0_14px_38px_-20px_rgba(224,147,122,0.28)] relative overflow-hidden">
+              <div className="absolute top-0 right-0 p-4 opacity-0 group-hover:opacity-100 transition-opacity"><ExternalLink className="w-4 h-4 text-[#e0937a]" /></div>
+              <h4 className="text-xl sm:text-2xl font-serif-elegant font-normal mb-2 sm:mb-3 text-[#efe7dd]">ING</h4>
+              <p className="not-italic text-xs sm:text-sm text-[#b8b0a6] font-light leading-relaxed">Für mich die beste Bank für das ganz normale Girokonto und um den wichtigen Notgroschen sicher aufzubewahren.</p>
+            </a>
+          </div>
+        </div>
+      </section>
+
       {/* FAQ */}
-      <section id="faq" className="scroll-mt-14 sm:scroll-mt-16 md:scroll-mt-[88px] relative py-16 sm:py-24 px-5 sm:px-6 md:px-12 lg:px-24 bg-[#111] overflow-hidden">
+      <section id="faq" className="scroll-mt-[72px] relative py-16 sm:py-24 px-5 sm:px-6 md:px-12 lg:px-24 bg-[#111] overflow-hidden">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(224,147,122,0.05)_0%,transparent_70%)] pointer-events-none"></div>
         <div className="relative z-10 max-w-6xl mx-auto">
-          <div className="text-center mb-10 sm:mb-16">
-            <h3 className="text-2xl sm:text-3xl md:text-5xl font-bold uppercase mb-3 sm:mb-4 text-[#e0937a] drop-shadow-[0_0_15px_rgba(224,147,122,0.2)]">Hast du noch Fragen?</h3>
-            <p className="text-gray-400 font-light text-sm sm:text-base">Bevor du dich entscheidest, findest du hier die wichtigsten Antworten rund um die Pakete und das Mentoring.</p>
+          <div className="text-center mb-10 sm:mb-14">
+            <h3 className="font-serif-elegant font-normal text-[#efe7dd] tracking-[-0.02em] leading-[1.12] text-3xl sm:text-4xl lg:text-[42px] mb-3 sm:mb-4">
+              Hast du noch{" "}
+              <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-1 -mb-1 pr-1">
+                Fragen?
+              </span>
+            </h3>
+            <p className="not-italic text-[#cfc6ba] font-light text-sm sm:text-base">Bevor du dich entscheidest, findest du hier die wichtigsten Antworten rund um die Pakete und das Mentoring.</p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 items-start">
             {faqs.map((faq, index) => (
-              <div key={index} className={`border rounded-lg transition-all duration-300 ${openFaq === index ? "bg-gradient-to-r from-[#e0937a]/15 to-transparent border-[#e0937a]/50 shadow-[0_5px_20px_rgba(224,147,122,0.2)]" : "bg-[#1a1a1a] border-white/10 hover:border-[#e0937a]/30 hover:bg-[#e0937a]/5 hover:shadow-[0_5px_15px_rgba(224,147,122,0.1)]"}`}>
-                <button onClick={() => toggleFaq(index)} className="w-full flex items-center justify-between p-4 sm:p-6 text-left focus:outline-none">
+              <div
+                key={index}
+                className={`border rounded-lg transition-all duration-300 ${
+                  index === faqs.length - 1 && faqs.length % 2 === 1
+                    ? "md:col-span-2 md:max-w-[calc(50%-0.75rem)] md:mx-auto w-full"
+                    : ""
+                } ${openFaq === index ? "bg-gradient-to-r from-[#e0937a]/15 to-transparent border-[#e0937a]/50 shadow-[0_5px_20px_rgba(224,147,122,0.2)]" : "bg-[#1a1a1a] border-white/10 hover:border-[#e0937a]/30 hover:bg-[#e0937a]/5 hover:shadow-[0_5px_15px_rgba(224,147,122,0.1)]"}`}
+              >
+                <button onClick={() => toggleFaq(index)} className="w-full min-h-[48px] flex items-center justify-between p-4 sm:p-6 text-left focus:outline-none">
                   <span className="font-semibold text-sm sm:text-[15px] text-[#efe7dd] pr-4">{faq.question}</span>
                   <ChevronDown className={`w-4 h-4 sm:w-5 sm:h-5 text-[#e0937a] flex-shrink-0 transition-transform duration-300 ${openFaq === index ? "rotate-180" : ""}`} />
                 </button>
                 <div className={`overflow-hidden transition-all duration-300 ${openFaq === index ? "max-h-96 opacity-100" : "max-h-0 opacity-0"}`}>
-                  <p className="p-4 sm:p-6 pt-0 text-gray-400 leading-relaxed font-light text-xs sm:text-sm">{faq.answer}</p>
+                  <p className="not-italic p-4 sm:p-6 pt-0 text-[#b8b0a6] leading-relaxed font-light text-xs sm:text-sm">{faq.answer}</p>
                 </div>
               </div>
             ))}
@@ -2238,76 +3621,51 @@ export default function App() {
       </section>
 
       {/* QUOTE 6 */}
-      <div className="w-full bg-[#0a0a0a] py-10 sm:py-12 px-5 sm:px-6 text-center border-y border-[#e0937a]/10 relative overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-r from-transparent via-[#e0937a]/5 to-transparent"></div>
-        <p className="relative z-10 text-lg sm:text-xl md:text-2xl font-serif-elegant italic text-[#efe7dd] max-w-4xl mx-auto leading-relaxed px-4">
-          „Das Schicksal mischt die Karten, aber du spielst das Spiel.“
-          <span className="block mt-4 text-xs sm:text-sm font-sans font-bold text-[#e0937a] tracking-widest uppercase not-italic">— Marc Aurel</span>
-        </p>
+      <div className="w-full bg-[#0a0a0a] relative overflow-hidden">
+        <div
+          aria-hidden="true"
+          className="h-px w-full bg-gradient-to-r from-transparent via-[#e0937a]/25 to-transparent"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-transparent via-[#e0937a]/5 to-transparent pointer-events-none" />
+        <div className="relative z-10 py-8 lg:py-7 px-6">
+          <p className="font-serif-elegant italic text-lg sm:text-[21px] leading-[1.45] text-[#efe7dd]/95 max-w-3xl mx-auto text-center">
+            „Das Schicksal mischt die Karten, aber du spielst das Spiel.“
+          </p>
+          <p className="mt-2.5 text-[10.5px] tracking-[0.22em] uppercase text-[#e0937a] text-center not-italic">
+            — Marc Aurel
+          </p>
+        </div>
+        <div
+          aria-hidden="true"
+          className="h-px w-full bg-gradient-to-r from-transparent via-[#e0937a]/25 to-transparent"
+        />
       </div>
 
       {}
-      <footer className="bg-[#0a0a0a] border-t border-white/5 py-12 px-5 sm:px-6 md:px-12 lg:px-24 text-center relative overflow-hidden">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(224,147,122,0.1)_0%,transparent_50%)] pointer-events-none"></div>
-        <div className="relative z-10 max-w-7xl mx-auto flex flex-col gap-10 sm:gap-12">
-          <div className="flex justify-center pb-6 sm:pb-8 border-b border-white/5">
-            <h2 className="text-[#e0937a] font-bold tracking-[0.6em] sm:tracking-[0.8em] uppercase text-xs sm:text-sm md:text-xl drop-shadow-[0_0_15px_rgba(224,147,122,0.5)]">
-              Werte für Generationen
-            </h2>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-[0.8fr_1.2fr_1fr_1.2fr] gap-10 sm:gap-12 text-left">
-            <div className="flex justify-center lg:justify-start">
-              <img src="/YAGIBASAN_CAPITAL_Gesamtes_Logo_Verlauf_HighRes.png" alt="Yagibasan Capital Logo" className="w-24 h-24 sm:w-32 sm:h-32 md:w-40 md:h-40 object-contain drop-shadow-[0_0_20px_rgba(224,147,122,0.15)] hover:scale-105 transition-transform cursor-pointer opacity-80 hover:opacity-100" />
-            </div>
-            <div className="flex flex-col gap-4 sm:gap-5 pl-8 sm:pl-12 lg:pl-8 mx-auto md:mx-0 w-fit md:w-auto">
-              <h4 className="text-[#efe7dd] font-semibold text-base sm:text-lg mb-1 sm:mb-2 border-b border-[#e0937a]/30 pb-2 inline-block w-full max-w-[200px]">Kontakt</h4>
-              <div className="flex items-start gap-3 sm:gap-4 group cursor-pointer relative -ml-10 sm:-ml-12">
-                <div className="w-8 h-8 sm:w-10 sm:h-10 shrink-0 rounded-full border border-[#e0937a]/30 bg-[#e0937a]/10 flex items-center justify-center text-[#e0937a] group-hover:bg-[#e0937a] group-hover:text-[#1a1a1a] group-hover:shadow-[0_0_15px_rgba(224,147,122,0.5)] transition-all duration-300">
-                  <MapPin className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                </div>
-                <div className="pt-1 text-sm sm:text-base">
-                  <p className="text-gray-400 font-light group-hover:text-[#efe7dd] transition-colors leading-relaxed whitespace-nowrap">Yagibasan Capital</p>
-                  <p className="text-gray-400 font-light group-hover:text-[#efe7dd] transition-colors leading-relaxed whitespace-nowrap">Untere Wiesenstraße 30</p>
-                  <p className="text-gray-400 font-light group-hover:text-[#efe7dd] transition-colors leading-relaxed whitespace-nowrap">57271 Hilchenbach</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-3 sm:gap-4 group cursor-pointer mt-1 relative -ml-10 sm:-ml-12">
-                <div className="w-8 h-8 sm:w-10 sm:h-10 shrink-0 rounded-full border border-[#e0937a]/30 bg-[#e0937a]/10 flex items-center justify-center text-[#e0937a] group-hover:bg-[#e0937a] group-hover:text-[#1a1a1a] group-hover:shadow-[0_0_15px_rgba(224,147,122,0.5)] transition-all duration-300">
-                  <Mail className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                </div>
-                <a href="mailto:office@yagibasan-capital.de" className="text-gray-400 font-light group-hover:text-[#e0937a] transition-colors whitespace-nowrap text-sm sm:text-base">office@yagibasan-capital.de</a>
-              </div>
-              <div className="flex items-center gap-3 sm:gap-4 group cursor-pointer mt-1 relative -ml-10 sm:-ml-12">
-                <div className="w-8 h-8 sm:w-10 sm:h-10 shrink-0 rounded-full border border-[#e0937a]/30 bg-[#e0937a]/10 flex items-center justify-center text-[#e0937a] group-hover:bg-[#e0937a] group-hover:text-[#1a1a1a] group-hover:shadow-[0_0_15px_rgba(224,147,122,0.5)] transition-all duration-300">
-                  <Phone className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                </div>
-                <a href="tel:015753698917" className="text-gray-400 font-light group-hover:text-[#e0937a] transition-colors whitespace-nowrap text-sm sm:text-base">0157 53 69 89 17</a>
-              </div>
-            </div>
-            <div className="flex flex-col gap-3 sm:gap-4 text-center md:text-left items-center md:items-start">
-              <h4 className="text-[#efe7dd] font-semibold text-base sm:text-lg mb-1 sm:mb-2 border-b border-[#e0937a]/30 pb-2 inline-block w-fit">Rechtliches</h4>
-              <a href="#impressum" className="text-gray-400 text-sm sm:text-base font-light hover:text-[#e0937a] md:hover:translate-x-1 transition-all">Impressum</a>
-              <a href="#datenschutz" className="text-gray-400 text-sm sm:text-base font-light hover:text-[#e0937a] md:hover:translate-x-1 transition-all">Datenschutzerklärung</a>
-              <button type="button" onClick={handleOpenCookieSettings} className="text-gray-400 text-sm sm:text-base font-light hover:text-[#e0937a] md:hover:translate-x-1 transition-all cursor-pointer bg-transparent border-0 p-0 text-center md:text-left">Cookie-Einstellungen</button>
-            </div>
-            <div className="flex flex-col gap-3 sm:gap-4 text-center md:text-left items-center md:items-start">
-              <h4 className="text-[#efe7dd] font-semibold text-base sm:text-lg mb-1 sm:mb-2 border-b border-[#e0937a]/30 pb-2 inline-block w-fit">Hinweis</h4>
-              <p className="text-gray-400 font-light text-xs sm:text-sm leading-relaxed max-w-sm">
-                Die Inhalte dieser Website dienen ausschließlich der allgemeinen Information und stellen ausdrücklich keine Anlageberatung dar. Ein verbindlicher Mentoring-Vertrag kommt erst nach einem persönlichen Erstgespräch zustande.
-              </p>
-            </div>
-          </div>
-        </div>
-        <div className="mt-12 sm:mt-16 text-[10px] sm:text-xs text-gray-600 relative z-10 border-t border-white/5 pt-6 sm:pt-8 font-light text-center max-w-4xl mx-auto leading-relaxed">
-          Keine Anlageberatung, Anlagevermittlung oder Finanzportfolioverwaltung im Sinne des KWG, WpIG und der GewO (§ 34f/h).
-          <br /><br />© {new Date().getFullYear()} Burak Yagibasan. Alle Rechte vorbehalten.
-        </div>
-      </footer>
+      <SiteFooter
+        onBeforeLegalNavigate={saveScrollBeforeLegal}
+        onOpenCookieSettings={handleOpenCookieSettings}
+      />
 
       {}
       {isModalOpen && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center p-0 sm:p-4 md:p-6 bg-black/90 sm:bg-black/80 backdrop-blur-md overflow-y-auto">
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) handleCloseModal();
+          }}
+          className="fixed inset-0 z-[200] flex items-center justify-center p-0 sm:p-4 md:p-6 bg-black/90 sm:bg-black/80 backdrop-blur-md overflow-y-auto"
+        >
           <div className="relative w-full h-full sm:h-auto sm:max-w-4xl bg-[#111] sm:border border-[#e0937a]/30 sm:rounded-2xl shadow-[0_0_50px_rgba(224,147,122,0.15)] my-auto flex flex-col sm:max-h-[90vh]">
+            {previousCalculator && (
+              <button
+                type="button"
+                onClick={handleReturnToPreviousCalculator}
+                className="absolute top-4 sm:top-6 left-4 sm:left-6 z-20 inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-[#e0937a]/35 bg-[#1a1a1a]/90 px-3 sm:px-3.5 text-xs sm:text-sm font-medium text-[#efe7dd] hover:border-[#e0937a] hover:text-[#e0937a] hover:bg-[#e0937a]/10 transition-all cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4 text-[#e0937a]" />
+                <span>Zurück</span>
+              </button>
+            )}
             <button onClick={handleCloseModal} className="absolute top-4 sm:top-6 right-4 sm:right-6 text-gray-400 hover:text-[#e0937a] hover:rotate-90 transition-all z-20 bg-black/50 sm:bg-transparent p-2 sm:p-0 rounded-full sm:rounded-none">
               <X className="w-6 h-6 sm:w-8 sm:h-8" />
             </button>
@@ -2426,7 +3784,7 @@ export default function App() {
                       />
                       <span className="text-xs sm:text-sm text-gray-300 font-light leading-relaxed">
                         Ich habe die{" "}
-                        <a href="#datenschutz" onClick={handleCloseModal} className="text-[#e0937a] hover:underline transition-all">Datenschutzerklärung</a>{" "}
+                        <a href="#datenschutz" onClick={() => { saveScrollBeforeLegal(); handleCloseModalCompletely(); }} className="text-[#e0937a] hover:underline transition-all">Datenschutzerklärung</a>{" "}
                         zur Kenntnis genommen und stimme zu, dass meine Angaben zur Kontaktaufnahme und für Rückfragen dauerhaft gespeichert werden.
                       </span>
                     </label>
@@ -2474,243 +3832,8 @@ export default function App() {
         </div>
       )}
 
-      {}
-      {isPremiumModalOpen && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center p-0 sm:p-4 md:p-6 bg-black/90 sm:bg-black/80 backdrop-blur-md overflow-y-auto">
-          <div className="relative w-full h-full sm:h-auto sm:max-w-3xl bg-[#111] sm:border border-[#e0937a]/30 sm:rounded-2xl shadow-[0_0_50px_rgba(224,147,122,0.15)] my-auto flex flex-col sm:max-h-[90vh]">
-            <button onClick={handleClosePremiumModal} className="absolute top-4 sm:top-6 right-4 sm:right-6 text-gray-400 hover:text-[#e0937a] hover:rotate-90 transition-all z-20 bg-black/50 sm:bg-transparent p-2 sm:p-0 rounded-full sm:rounded-none">
-              <X className="w-6 h-6 sm:w-8 sm:h-8" />
-            </button>
-            <div className="p-5 sm:p-8 md:p-12 overflow-y-auto custom-scrollbar h-full">
-              <div className="text-center border-b border-white/10 pb-8 sm:pb-10 pt-4 sm:pt-0">
-                <img src="/YAGIBASAN_CAPITAL_Gesamtes_Logo_Verlauf_HighRes.png" alt="Yagibasan Capital Logo" className="w-24 h-24 sm:w-32 sm:h-32 md:w-40 md:h-40 mx-auto object-contain mb-4 sm:mb-6 drop-shadow-[0_0_15px_rgba(224,147,122,0.3)]" />
-                <h2 className="text-[#e0937a] text-xs sm:text-sm font-bold tracking-[0.2em] uppercase mb-2">Yagibasan Capital Premium</h2>
-                <h3 className="text-2xl sm:text-3xl md:text-4xl font-bold font-serif-elegant text-[#efe7dd] mb-3 sm:mb-4">Werte für Generationen</h3>
-                <p className="text-gray-400 font-light text-sm sm:text-base max-w-xl mx-auto leading-relaxed">
-                  Der geschlossene Bereich für deinen strategischen Vermögensaufbau – fundiert, transparent und auf Augenhöhe.
-                </p>
-              </div>
-              
-              <div className="space-y-6 sm:space-y-8 bg-[#1a1a1a] p-5 sm:p-8 rounded-xl border border-white/5 mt-8 sm:mt-10">
-                <h4 className="text-lg sm:text-xl font-bold text-[#e0937a] border-b border-[#e0937a]/20 pb-2 sm:pb-3">Deine Vorteile</h4>
-                <ul className="space-y-4 sm:space-y-5">
-                  <li className="flex items-start gap-3 sm:gap-4">
-                    <Check className="w-5 h-5 sm:w-6 sm:h-6 text-[#e0937a] flex-shrink-0 mt-0.5" />
-                    <span className="text-[#efe7dd] text-sm sm:text-base font-light leading-relaxed">Exklusiver Zugang zu allen Premium-Artikeln</span>
-                  </li>
-                  <li className="flex items-start gap-3 sm:gap-4">
-                    <Check className="w-5 h-5 sm:w-6 sm:h-6 text-[#e0937a] flex-shrink-0 mt-0.5" />
-                    <span className="text-[#efe7dd] text-sm sm:text-base font-light leading-relaxed">Transparenter Dividendenkalender & Depot-Updates</span>
-                  </li>
-                  <li className="flex items-start gap-3 sm:gap-4">
-                    <Check className="w-5 h-5 sm:w-6 sm:h-6 text-[#e0937a] flex-shrink-0 mt-0.5" />
-                    <span className="text-[#efe7dd] text-sm sm:text-base font-light leading-relaxed">Fundierte Aktien-Analysen und klare Strategien</span>
-                  </li>
-                </ul>
-              </div>
-              
-              <div className="pt-8 sm:pt-10 flex flex-col items-center justify-center">
-                <div className="mb-6 sm:mb-8 text-center">
-                  {!isYearly ? (
-                    <div className="text-3xl sm:text-4xl font-bold text-[#efe7dd]">
-                      20,00 € <span className="text-base sm:text-lg text-gray-400 font-light">/ Monat</span>
-                    </div>
-                  ) : (
-                    <div className="flex flex-col items-center gap-2">
-                      <div className="text-3xl sm:text-4xl font-bold text-[#efe7dd]">
-                        200,00 € <span className="text-base sm:text-lg text-gray-400 font-light">/ Jahr</span>
-                      </div>
-                      <span className="bg-[#e0937a]/10 text-[#e0937a] border border-[#e0937a]/30 px-3 py-1 rounded text-[10px] sm:text-xs font-bold uppercase tracking-widest shadow-[0_0_10px_rgba(224,147,122,0.1)]">
-                        2 Monate geschenkt
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                <a
-                  href={isYearly ? "https://buy.stripe.com/eVqcN5eHG6ZS1J8a337ok02" : "https://buy.stripe.com/00w5kDeHG1FyfzYfnn7ok01"}
-                  className="group flex items-center justify-center gap-2 sm:gap-3 font-bold px-6 sm:px-12 py-4 sm:py-5 rounded-sm transition-all duration-300 w-full sm:w-auto text-sm sm:text-base bg-[#e0937a] text-[#1a1a1a] hover:bg-[#efe7dd] hover:-translate-y-1 hover:shadow-[0_10px_30px_rgba(224,147,122,0.6)]"
-                >
-                  <Lock className="w-5 h-5 sm:w-6 sm:h-6" /> Zahlungspflichtig bestellen
-                </a>
-                
-                <p className="text-gray-500 text-[10px] sm:text-xs mt-4 font-light text-center leading-relaxed">
-                  Du wirst zur sicheren Zahlung über Stripe weitergeleitet.<br/>
-                  {isYearly ? "Gewähltes Intervall: Jährlich" : "Gewähltes Intervall: Monatlich"}
-                  <span className="block mt-2 text-gray-600">Keine Mindestlaufzeit. Jederzeit mit einem Klick kündbar.</span>
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* YAGIBASAN COOKIE-BANNER */}
-      {showCookieBanner && (
-        <div
-          role="dialog"
-          aria-modal="false"
-          aria-label="Cookie-Einstellungen"
-          className="fixed bottom-3 left-3 right-3 sm:bottom-6 sm:right-6 sm:left-auto z-[190] w-auto sm:w-full sm:max-w-lg max-h-[85vh] overflow-y-auto bg-[#111111]/95 backdrop-blur-xl border border-[#e0937a]/40 rounded-xl shadow-[0_20px_60px_rgba(0,0,0,0.85),0_0_30px_rgba(224,147,122,0.15)] p-5 sm:p-6 text-[#efe7dd]"
-        >
-          <div className="flex items-start gap-3 mb-3">
-            <div className="w-9 h-9 rounded-lg bg-[#e0937a]/10 border border-[#e0937a]/30 flex items-center justify-center flex-shrink-0 mt-0.5">
-              <ShieldCheck className="w-5 h-5 text-[#e0937a]" />
-            </div>
-            <div>
-              <h3 className="font-serif-elegant text-lg sm:text-xl font-bold text-[#efe7dd] leading-snug">
-                Privatsphäre & Cookie-Einstellungen
-              </h3>
-              <p className="text-[11px] uppercase tracking-[0.2em] text-[#e0937a] font-semibold mt-0.5">
-                Yagibasan Capital
-              </p>
-            </div>
-          </div>
-
-          <p className="text-xs sm:text-sm text-gray-300 font-light leading-relaxed mb-4">
-            Wir nutzen technisch notwendige Speicherungen für den sicheren Betrieb dieser Website. Optionale Komfort- oder Marketing-Funktionen aktivieren wir nur mit deiner ausdrücklichen Einwilligung. Mehr dazu findest du in unserer{" "}
-            <a href="#datenschutz" className="text-[#e0937a] hover:underline transition-all">
-              Datenschutzerklärung
-            </a>
-            {" "}und im{" "}
-            <a href="#impressum" className="text-[#e0937a] hover:underline transition-all">
-              Impressum
-            </a>
-            .
-          </p>
-
-          {showCookieSettings && (
-            <div className="bg-[#1a1a1a] border border-white/10 rounded-lg p-4 mb-4 space-y-4">
-              {/* Technisch notwendig */}
-              <div className="flex items-start justify-between gap-4 pb-3 border-b border-white/5">
-                <div>
-                  <p className="text-xs sm:text-sm font-semibold text-[#efe7dd]">Technisch notwendig</p>
-                  <p className="text-[11px] sm:text-xs text-gray-400 font-light leading-relaxed mt-0.5">
-                    Erforderlich für Grundfunktionen und die lokale Speicherung deiner Cookie-Auswahl.
-                  </p>
-                </div>
-                <span className="text-[10px] uppercase tracking-widest font-bold text-[#e0937a] bg-[#e0937a]/10 border border-[#e0937a]/30 px-2.5 py-1 rounded-sm whitespace-nowrap flex-shrink-0">
-                  Immer aktiv
-                </span>
-              </div>
-
-              {/* Funktional */}
-              <div className="flex items-start justify-between gap-4 pb-3 border-b border-white/5">
-                <div>
-                  <p className="text-xs sm:text-sm font-semibold text-[#efe7dd]">Funktional & Komfort</p>
-                  <p className="text-[11px] sm:text-xs text-gray-400 font-light leading-relaxed mt-0.5">
-                    Ermöglicht optionale Komfort- und lokale Speicherfunktionen für eine angenehmere Nutzung.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={cookiePreferences.functional}
-                  aria-label="Funktionale Cookies umschalten"
-                  onClick={() =>
-                    setCookiePreferences((prev) => ({
-                      ...prev,
-                      functional: !prev.functional,
-                    }))
-                  }
-                  className={`w-11 h-6 rounded-full p-0.5 border transition-colors duration-300 flex-shrink-0 cursor-pointer ${
-                    cookiePreferences.functional
-                      ? "bg-[#e0937a]/25 border-[#e0937a]"
-                      : "bg-[#111111] border-white/20"
-                  }`}
-                >
-                  <span
-                    className={`block w-4 h-4 rounded-full transition-transform duration-300 ${
-                      cookiePreferences.functional
-                        ? "translate-x-5 bg-[#e0937a]"
-                        : "translate-x-0 bg-gray-500"
-                    }`}
-                  />
-                </button>
-              </div>
-
-              {/* Marketing & Externe Inhalte */}
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="text-xs sm:text-sm font-semibold text-[#efe7dd]">Marketing & Externe Inhalte</p>
-                  <p className="text-[11px] sm:text-xs text-gray-400 font-light leading-relaxed mt-0.5">
-                    Optionale Einbindung externer Inhalte und Reichweiten- bzw. Marketingfunktionen.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={cookiePreferences.marketing}
-                  aria-label="Marketing und externe Inhalte umschalten"
-                  onClick={() =>
-                    setCookiePreferences((prev) => ({
-                      ...prev,
-                      marketing: !prev.marketing,
-                    }))
-                  }
-                  className={`w-11 h-6 rounded-full p-0.5 border transition-colors duration-300 flex-shrink-0 cursor-pointer ${
-                    cookiePreferences.marketing
-                      ? "bg-[#e0937a]/25 border-[#e0937a]"
-                      : "bg-[#111111] border-white/20"
-                  }`}
-                >
-                  <span
-                    className={`block w-4 h-4 rounded-full transition-transform duration-300 ${
-                      cookiePreferences.marketing
-                        ? "translate-x-5 bg-[#e0937a]"
-                        : "translate-x-0 bg-gray-500"
-                    }`}
-                  />
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Gleichwertige Haupt-Buttons */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <button
-              type="button"
-              onClick={handleAcceptNecessaryCookies}
-              className="w-full px-4 py-3 rounded-sm bg-[#1a1a1a] border border-[#e0937a] text-[#efe7dd] font-semibold text-xs sm:text-sm hover:bg-[#e0937a] hover:text-[#1a1a1a] transition-all duration-300 cursor-pointer"
-            >
-              Nur notwendige
-            </button>
-            <button
-              type="button"
-              onClick={handleAcceptAllCookies}
-              className="w-full px-4 py-3 rounded-sm bg-[#1a1a1a] border border-[#e0937a] text-[#efe7dd] font-semibold text-xs sm:text-sm hover:bg-[#e0937a] hover:text-[#1a1a1a] transition-all duration-300 cursor-pointer"
-            >
-              Alle akzeptieren
-            </button>
-          </div>
-
-          <div className="mt-3 flex flex-col sm:flex-row items-center justify-between gap-2.5 pt-3 border-t border-white/10">
-            <button
-              type="button"
-              onClick={() => setShowCookieSettings((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 text-xs text-gray-300 hover:text-[#e0937a] transition-colors cursor-pointer bg-transparent border-0 p-1"
-            >
-              <Settings className="w-3.5 h-3.5 text-[#e0937a]" />
-              <span>{showCookieSettings ? "Einstellungen ausblenden" : "Einstellungen anpassen"}</span>
-              <ChevronDown
-                className={`w-3.5 h-3.5 transition-transform duration-300 ${
-                  showCookieSettings ? "rotate-180" : ""
-                }`}
-              />
-            </button>
-
-            {showCookieSettings && (
-              <button
-                type="button"
-                onClick={handleSaveCustomCookies}
-                className="w-full sm:w-auto px-5 py-2.5 rounded-sm bg-[#e0937a] text-[#1a1a1a] font-bold text-xs sm:text-sm hover:bg-[#efe7dd] transition-all duration-300 cursor-pointer"
-              >
-                Auswahl speichern
-              </button>
-            )}
-          </div>
-        </div>
-      )}
+      {renderCookieBanner()}
       <BruttoNettoRechnerModal
         isOpen={isBruttoNettoOpen}
         onClose={handleCloseBruttoNetto}
@@ -2724,6 +3847,11 @@ export default function App() {
         onClose={handleCloseWealthRank}
         onOpenAudit={handleWealthRankToAudit}
         onNavigateToBudget={handleWealthRankToBudget}
+        onTransferToGenerationen={handleWealthRankToGenerationen}
+        prefilledWealth={wealthPrefilledWealth}
+        prefilledAge={wealthPrefilledAge}
+        prefilledMonthlySavings={wealthPrefilledSavings}
+        prefillVersion={wealthPrefillVersion}
       />
       <BudgetRechnerModal
         isOpen={isBudgetRechnerOpen}
@@ -2742,13 +3870,18 @@ export default function App() {
         prefilledMonthlySavings={etfPrefilledSavings}
         prefillVersion={etfPrefillVersion}
         prefillSourceLabel={etfPrefillSourceLabel}
+        onTransferToFreiheit={handleEtfRechnerToFreiheit}
       />
       <FreiheitsRechnerModal
         isOpen={isFreiheitsRechnerOpen}
         onClose={handleCloseFreiheitsRechner}
         onOpenAudit={handleFreiheitsRechnerToAudit}
         onNavigateToBudget={handleFreiheitsRechnerToBudget}
+        onTransferToWealthRank={handleFreiheitsRechnerToWealthRank}
         onTransferToGenerationen={handleFreiheitsRechnerToGenerationen}
+        prefilledStartCapital={freiheitPrefilledStartCapital}
+        prefilledMonthlySavings={freiheitPrefilledMonthlySavings}
+        prefillVersion={freiheitPrefillVersion}
       />
       <GenerationenRechnerModal
         isOpen={isGenerationenRechnerOpen}

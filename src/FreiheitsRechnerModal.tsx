@@ -28,6 +28,18 @@ export interface FreiheitsRechnerModalProps {
     startCapital: number;
     monthlySavings: number;
   }) => void;
+  /** Übergabe an den Vermögens-Check (Schritt 04 → 05) */
+  onTransferToWealthRank?: (payload: {
+    wealth: number;
+    age: number;
+    monthlySavings: number;
+  }) => void;
+  /** Optional vorbefülltes Startkapital aus dem Zinseszins-Rechner */
+  prefilledStartCapital?: number | null;
+  /** Optional vorbefüllte monatliche Sparrate aus dem Zinseszins-Rechner */
+  prefilledMonthlySavings?: number | null;
+  /** Zähler, damit eine erneute Übernahme zuverlässig ausgelöst wird */
+  prefillVersion?: number;
 }
 
 type CalculatorTab = 'forward' | 'targetAge';
@@ -533,6 +545,10 @@ export const FreiheitsRechnerModal: React.FC<FreiheitsRechnerModalProps> = ({
   onOpenAudit,
   onNavigateToBudget,
   onTransferToGenerationen,
+  onTransferToWealthRank,
+  prefilledStartCapital = null,
+  prefilledMonthlySavings = null,
+  prefillVersion = 0,
 }) => {
   const [calcTab, setCalcTab] = useState<CalculatorTab>('forward');
   const [age, setAge] = useState<number>(LIMITS.age.defaultValue);
@@ -608,6 +624,35 @@ export const FreiheitsRechnerModal: React.FC<FreiheitsRechnerModalProps> = ({
       }
     };
   }, []);
+
+  // Übernimmt Startkapital & Sparrate aus dem Zinseszins-Rechner (Schritt 03 → 04)
+  useEffect(() => {
+    if (prefillVersion <= 0) return;
+    if (prefilledStartCapital !== null) {
+      const clampedWealth = Math.round(
+        clamp(
+          prefilledStartCapital,
+          LIMITS.currentWealth.min,
+          LIMITS.currentWealth.max
+        )
+      );
+      setCurrentWealth(clampedWealth);
+      setWealthInput(formatGermanInt(clampedWealth));
+    }
+    if (prefilledMonthlySavings !== null) {
+      const clampedSavings = Math.round(
+        clamp(
+          prefilledMonthlySavings,
+          LIMITS.monthlySavings.min,
+          LIMITS.monthlySavings.max
+        )
+      );
+      setMonthlySavings(clampedSavings);
+      setSavingsInput(formatGermanInt(clampedSavings));
+    }
+    setHoveredYear(null);
+    setSelectedYear(null);
+  }, [prefilledStartCapital, prefilledMonthlySavings, prefillVersion]);
 
   // ESC-Taste schließt das Modal
   useEffect(() => {
@@ -1254,6 +1299,9 @@ export const FreiheitsRechnerModal: React.FC<FreiheitsRechnerModalProps> = ({
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[#e0937a]/35 bg-[#e0937a]/10 px-2.5 py-0.5 text-[11px] sm:text-xs font-semibold tracking-[0.14em] text-[#e0937a] whitespace-nowrap">
               <Compass className="h-3 w-3 shrink-0" />
               <span>Freiheits-Rechner</span>
+            </span>
+            <span className="text-[11px] font-medium text-[#e0937a]/80 tabular-nums whitespace-nowrap">
+              Schritt 4 / 6
             </span>
           </div>
 
@@ -2736,55 +2784,89 @@ export const FreiheitsRechnerModal: React.FC<FreiheitsRechnerModalProps> = ({
             )}
           </div>
 
-          {/* Übergabe-Brücke in den Generationen-Rechner (klar gekennzeichnet: aktuelle vs. Soll-Sparrate) */}
-          {onTransferToGenerationen && (
-            <div className="rounded-xl border border-[#e0937a]/35 bg-[#1a1a1a]/75 p-4">
+          {/* Einheitliche „Nächster Schritt“-Karte (04 → 05 Vermögens-Check + optional direkt zu 06) */}
+          {(onTransferToWealthRank || onTransferToGenerationen) && (
+            <div className="rounded-xl border border-[#e0937a]/25 bg-[#111] p-4 space-y-3">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#e0937a]">
-                      Nächster Schritt · Generationen-Hebel
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#e0937a]">
+                      Nächster Schritt
                     </p>
-                    <span className="rounded-full border border-white/10 bg-[#0a0a0a]/80 px-2 py-0.5 text-[10px] font-medium text-neutral-300 whitespace-nowrap">
-                      {usesRequiredSavingsForTransfer
-                        ? 'Übergibt Soll-Sparrate'
-                        : 'Übergibt aktuelle Sparrate'}
-                    </span>
+                    {usesRequiredSavingsForTransfer && (
+                      <span className="rounded-full border border-white/10 bg-[#0a0a0a]/80 px-2 py-0.5 text-[10px] font-medium text-neutral-300 whitespace-nowrap">
+                        Zielalter-Check aktiv
+                      </span>
+                    )}
                   </div>
-                  <p className="mt-1.5 text-xs leading-relaxed text-neutral-300">
-                    Startet mit{' '}
+                  <p className="mt-1 text-xs leading-relaxed text-neutral-300">
+                    Vergleiche dein aktuelles Kapital von{' '}
                     <span className="font-semibold text-[#efe7dd] tabular-nums">
-                      {formatEuro(transferStartCapital)}
+                      {formatEuro(roundedCurrentWealth)}
                     </span>{' '}
-                    Startkapital &amp;{' '}
-                    <span className="font-semibold text-[#efe7dd] tabular-nums">
-                      {formatEuro(transferMonthlySavings)} / Mt.
-                    </span>{' '}
-                    {usesRequiredSavingsForTransfer
-                      ? isTransferSavingsCapped
-                        ? '(Soll-Sparrate, im Generationen-Rechner auf 5.000 €/Mt. begrenzt) '
-                        : '(benötigte Soll-Sparrate) '
-                      : isTransferSavingsDefaulted
-                        ? '(Standard-Sparrate 250 €/Mt.) '
-                        : '(aktuelle Sparrate) '}
-                    über 3 Generationen.
+                    mit deiner Altersgruppe im Vermögens-Check.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onTransferToGenerationen({
-                      startCapital: transferStartCapital,
-                      monthlySavings: transferMonthlySavings,
-                    })
-                  }
-                  className="group inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl border border-[#e0937a]/65 bg-[#e0937a]/15 px-4 py-2.5 text-xs sm:text-sm font-semibold text-[#efe7dd] transition hover:bg-[#e0937a] hover:text-[#0a0a0a] cursor-pointer whitespace-nowrap"
-                >
-                  <TrendingUp className="h-4 w-4 shrink-0 text-[#e0937a] group-hover:text-[#0a0a0a]" />
-                  <span>In Generationen-Rechner</span>
-                  <ArrowRight className="h-4 w-4 shrink-0" />
-                </button>
+                {onTransferToWealthRank ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onTransferToWealthRank({
+                        wealth: roundedCurrentWealth,
+                        age,
+                        monthlySavings: transferMonthlySavings,
+                      })
+                    }
+                    className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl border border-[#e0937a]/65 bg-[#e0937a]/15 px-4 py-2.5 text-xs sm:text-sm font-semibold text-[#efe7dd] transition hover:bg-[#e0937a] hover:text-[#0a0a0a] cursor-pointer whitespace-nowrap"
+                  >
+                    <span>In Vermögens-Check</span>
+                    <ArrowRight className="h-4 w-4 shrink-0" />
+                  </button>
+                ) : (
+                  onTransferToGenerationen && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onTransferToGenerationen({
+                          startCapital: transferStartCapital,
+                          monthlySavings: transferMonthlySavings,
+                        })
+                      }
+                      className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl border border-[#e0937a]/65 bg-[#e0937a]/15 px-4 py-2.5 text-xs sm:text-sm font-semibold text-[#efe7dd] transition hover:bg-[#e0937a] hover:text-[#0a0a0a] cursor-pointer whitespace-nowrap"
+                    >
+                      <span>In Generationen-Rechner</span>
+                      <ArrowRight className="h-4 w-4 shrink-0" />
+                    </button>
+                  )
+                )}
               </div>
+
+              {onTransferToWealthRank && onTransferToGenerationen && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2.5 text-[11px] text-neutral-400">
+                  <span className="tabular-nums">
+                    Generationen-Übergabe:{' '}
+                    {usesRequiredSavingsForTransfer
+                      ? 'Soll-Sparrate '
+                      : 'aktuelle Sparrate '}
+                    {formatEuro(transferMonthlySavings)} / Mt.
+                    {isTransferSavingsCapped ? ' (max. 5.000 €)' : ''}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onTransferToGenerationen({
+                        startCapital: transferStartCapital,
+                        monthlySavings: transferMonthlySavings,
+                      })
+                    }
+                    className="inline-flex items-center gap-1 font-medium text-[#e0937a] hover:text-[#efe7dd] transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <TrendingUp className="h-3.5 w-3.5 shrink-0" />
+                    <span>Direkt in Generationen-Rechner</span>
+                    <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
