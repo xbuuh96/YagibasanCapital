@@ -13,6 +13,7 @@ import {
   PieChart,
   LineChart,
 } from 'lucide-react';
+import { QuietSelect } from './dashboard/QuietSelect';
 
 export interface BruttoNettoRechnerModalProps {
   /** Steuert die Sichtbarkeit des Modals */
@@ -527,7 +528,7 @@ export const BruttoNettoRechnerModal: React.FC<
     <div
       onMouseDown={handleBackdropMouseDown}
       onClick={handleBackdropClick}
-      className="fixed inset-0 z-[200] flex items-start sm:items-center justify-center overflow-y-auto bg-[#0a0a0a]/92 p-0 sm:p-6 backdrop-blur-md font-['Montserrat',sans-serif] text-[#efe7dd]"
+      className="fixed inset-0 z-[200] flex items-start sm:items-center justify-center overflow-y-auto bg-[#0a0a0a]/[0.92] p-0 sm:p-6 backdrop-blur-md font-['Montserrat',sans-serif] text-[#efe7dd]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="brutto-netto-title"
@@ -965,26 +966,24 @@ export const BruttoNettoRechnerModal: React.FC<
                 <div className="space-y-4 border-t border-white/10 p-3.5 sm:p-4">
                   {/* Bundesland */}
                   <div>
-                    <label
-                      htmlFor="bn-bundesland-select"
+                    <span
                       className="mb-1.5 block text-xs font-medium text-neutral-300"
                     >
                       Bundesland (Kirchensteuer &amp; Pflege-Sonderregelung
                       Sachsen)
-                    </label>
-                    <select
+                    </span>
+                    <QuietSelect
                       id="bn-bundesland-select"
+                      ariaLabel="Bundesland"
+                      sheetTitle="Bundesland"
                       value={bundeslandId}
-                      onChange={(e) => setBundeslandId(e.target.value)}
-                      className="min-h-[44px] w-full rounded-lg border border-white/15 bg-[#111111] px-3 py-2 text-xs sm:text-sm text-[#efe7dd] outline-none focus:border-[#e0937a] cursor-pointer"
-                    >
-                      {BUNDESLAENDER.map((bl) => (
-                        <option key={bl.id} value={bl.id}>
-                          {bl.name}
-                          {bl.isSachsen ? ' (erhöhter AN-Pflegeanteil)' : ''}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(val) => setBundeslandId(val)}
+                      options={BUNDESLAENDER.map((bl) => ({
+                        value: bl.id,
+                        label: `${bl.name}${bl.isSachsen ? ' (erhöhter AN-Pflegeanteil)' : ''}`,
+                      }))}
+                      triggerClassName="bg-[#111111] text-xs sm:text-sm rounded-lg"
+                    />
                   </div>
 
                   {/* Krankenkassen-Zusatzbeitrag */}
@@ -1079,7 +1078,7 @@ export const BruttoNettoRechnerModal: React.FC<
 
           {/* 3. Ergebnisbereich: Großes Netto, Verteilungsbalken, Aufschlüsselung & 1-Zeilen-Fazit */}
           <div className="relative overflow-hidden rounded-2xl border border-[#e0937a]/50 bg-gradient-to-b from-[#1a1a1a] via-[#111111] to-[#0a0a0a] p-5 sm:p-7 shadow-[0_16px_50px_rgba(0,0,0,0.65)]">
-            <div className="pointer-events-none absolute -top-24 left-1/2 h-48 w-72 -translate-x-1/2 rounded-full bg-[#e0937a]/12 blur-3xl" />
+            <div className="pointer-events-none absolute -top-24 left-1/2 h-48 w-72 -translate-x-1/2 rounded-full bg-[#e0937a]/[0.12] blur-3xl" />
 
             <div className="relative z-10 space-y-5">
               {/* Kopfzeile + Netto-Quote Pill */}

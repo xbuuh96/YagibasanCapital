@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   X,
+  ArrowLeft,
   ArrowRight,
   TrendingUp,
   Sparkles,
@@ -8,6 +9,7 @@ import {
   Check,
   Calculator,
   RotateCcw,
+  Camera,
 } from 'lucide-react';
 
 export interface GenerationenRechnerModalProps {
@@ -329,6 +331,8 @@ export const GenerationenRechnerModal: React.FC<GenerationenRechnerModalProps> =
 
   const [copied, setCopied] = useState<boolean>(false);
   const [headerLogoError, setHeaderLogoError] = useState<boolean>(false);
+  const [isScreenshotMode, setIsScreenshotMode] = useState<boolean>(false);
+  const [screenshotLogoError, setScreenshotLogoError] = useState<boolean>(false);
 
   const copyTimerRef = useRef<number | null>(null);
   const mouseDownOnBackdropRef = useRef<boolean>(false);
@@ -370,19 +374,23 @@ export const GenerationenRechnerModal: React.FC<GenerationenRechnerModalProps> =
     setSelectedCheckpointIdx(null);
   }, [prefilledStartCapital, prefilledMonthlySavings, prefillVersion]);
 
-  // ESC-Taste schließt das Modal
+  // ESC-Taste schließt zuerst die Screenshot-Ansicht, danach das Modal
   useEffect(() => {
     if (!isOpen) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && onClose) {
-        onClose();
+      if (event.key === 'Escape') {
+        if (isScreenshotMode) {
+          setIsScreenshotMode(false);
+        } else if (onClose) {
+          onClose();
+        }
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, isScreenshotMode, onClose]);
 
   const result = useMemo(
     () =>
@@ -463,11 +471,13 @@ export const GenerationenRechnerModal: React.FC<GenerationenRechnerModalProps> =
    * außerhalb der Dialog-Box (niemals beim Ziehen eines Sliders).
    */
   const handleBackdropMouseDown = (event: React.MouseEvent<HTMLDivElement>) => {
-    mouseDownOnBackdropRef.current = event.target === event.currentTarget;
+    mouseDownOnBackdropRef.current =
+      !isScreenshotMode && event.target === event.currentTarget;
   };
 
   const handleBackdropClick = (event: React.MouseEvent<HTMLDivElement>) => {
     if (
+      !isScreenshotMode &&
       mouseDownOnBackdropRef.current &&
       event.target === event.currentTarget
     ) {
@@ -477,6 +487,7 @@ export const GenerationenRechnerModal: React.FC<GenerationenRechnerModalProps> =
   };
 
   const handleReset = () => {
+    setIsScreenshotMode(false);
     setStartCapital(LIMITS.startCapital.defaultValue);
     setStartCapitalInput(formatGermanInt(LIMITS.startCapital.defaultValue));
     setMonthlySavings(LIMITS.monthlySavings.defaultValue);
@@ -718,7 +729,7 @@ export const GenerationenRechnerModal: React.FC<GenerationenRechnerModalProps> =
     <div
       onMouseDown={handleBackdropMouseDown}
       onClick={handleBackdropClick}
-      className="fixed inset-0 z-[200] flex items-start sm:items-center justify-center overflow-y-auto bg-[#0a0a0a]/92 p-0 sm:p-6 backdrop-blur-md font-['Montserrat',sans-serif] text-[#efe7dd]"
+      className="fixed inset-0 z-[200] flex items-start sm:items-center justify-center overflow-y-auto bg-[#0a0a0a]/[0.92] p-0 sm:p-6 backdrop-blur-md font-['Montserrat',sans-serif] text-[#efe7dd]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="generationen-rechner-title"
@@ -769,7 +780,319 @@ export const GenerationenRechnerModal: React.FC<GenerationenRechnerModalProps> =
         }
       `}</style>
 
-      {/* Mobile: Fullscreen/Scroll-Sheet; Desktop: Zentriertes Dark-Luxury-Modal (max-w-2xl) */}
+      {/* Screenshot-Modus: Kompakte Ergebnis-Karte für Smartphone-Screenshots */}
+      {isScreenshotMode ? (() => {
+        const scW = 320;
+        const scH = 92;
+        const scPadX = 6;
+        const scPadTop = 10;
+        const scPadBottom = 6;
+        const scPlotW = scW - scPadX * 2;
+        const scPlotH = scH - scPadTop - scPadBottom;
+        const pts = result.yearlyPoints;
+        const scMaxYear = Math.max(1, result.stage3TotalYears);
+        const scMaxVal = Math.max(
+          1,
+          ...pts.map((p) => Math.max(p.balance, p.contributions))
+        );
+        const toX = (yr: number) => scPadX + (yr / scMaxYear) * scPlotW;
+        const toY = (val: number) =>
+          scPadTop + scPlotH - (Math.max(0, val) / scMaxVal) * scPlotH;
+        const buildPath = (list: GenerationChartPoint[]) =>
+          list
+            .map(
+              (p, idx) =>
+                `${idx === 0 ? 'M' : 'L'} ${toX(p.year).toFixed(1)} ${toY(
+                  p.balance
+                ).toFixed(1)}`
+            )
+            .join(' ');
+        const s1Pts = pts.filter((p) => p.year <= result.stage1Years);
+        const s2Pts = pts.filter(
+          (p) => p.year >= result.stage1Years && p.year <= result.stage2TotalYears
+        );
+        const s3Pts = pts.filter((p) => p.year >= result.stage2TotalYears);
+        const s1Path = buildPath(s1Pts);
+        const s2Path = buildPath(s2Pts);
+        const s3Path = buildPath(s3Pts);
+        const contribPath = pts
+          .map(
+            (p, idx) =>
+              `${idx === 0 ? 'M' : 'L'} ${toX(p.year).toFixed(1)} ${toY(
+                p.contributions
+              ).toFixed(1)}`
+          )
+          .join(' ');
+        const fullBalancePath = buildPath(pts);
+        const areaPath = `${fullBalancePath} L ${toX(scMaxYear).toFixed(1)} ${(
+          scPadTop + scPlotH
+        ).toFixed(1)} L ${toX(0).toFixed(1)} ${(scPadTop + scPlotH).toFixed(
+          1
+        )} Z`;
+        const s1End = s1Pts[s1Pts.length - 1];
+        const s2End = s2Pts[s2Pts.length - 1];
+        const s3End = s3Pts[s3Pts.length - 1];
+
+        return (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="my-auto flex w-full max-w-md flex-col items-center justify-center px-3 py-4"
+          >
+            <div className="mb-3 flex items-center gap-2 rounded-full border border-[#e0937a]/30 bg-[#1a1a1a]/90 px-3.5 py-1.5 text-xs text-[#efe7dd]/80">
+              <Camera className="h-3.5 w-3.5 text-[#e0937a]" />
+              <span>Bereit für deinen Handy-Screenshot</span>
+            </div>
+
+            <div className="relative w-full overflow-hidden rounded-2xl border border-[#e0937a]/50 bg-gradient-to-b from-[#1a1a1a] via-[#111111] to-[#0a0a0a] p-4 sm:p-6 shadow-[0_24px_70px_rgba(0,0,0,0.88)]">
+              <div className="pointer-events-none absolute -top-24 left-1/2 h-44 w-72 -translate-x-1/2 rounded-full bg-[#e0937a]/[0.12] blur-3xl" />
+              <div className="relative z-10 flex flex-col space-y-3">
+                {/* Karten-Kopf */}
+                <div className="flex flex-col items-center gap-2 border-b border-white/10 pb-3">
+                  {!screenshotLogoError ? (
+                    <img
+                      src={LOGO_SRC}
+                      alt="Yagibasan Capital Logo"
+                      onError={() => setScreenshotLogoError(true)}
+                      className="h-11 w-auto object-contain drop-shadow-[0_0_10px_rgba(224,147,122,0.22)]"
+                    />
+                  ) : (
+                    <span className="font-serif-elegant text-lg font-semibold tracking-wider text-[#efe7dd]">
+                      YAGIBASAN <span className="text-[#e0937a]">CAPITAL</span>
+                    </span>
+                  )}
+                  <div className="flex flex-wrap items-center justify-center gap-1.5">
+                    <span className="inline-flex items-center rounded-full border border-[#e0937a]/35 bg-[#e0937a]/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#e0937a] whitespace-nowrap">
+                      Generationen-Rechner
+                    </span>
+                    <span className="inline-flex items-center rounded-full border border-white/15 bg-[#0a0a0a]/80 px-2 py-0.5 text-[10px] font-medium text-[#efe7dd]/80 whitespace-nowrap">
+                      {includeInflation ? 'Real' : 'Nominal'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Hero-Endvermögen */}
+                <div className="text-center">
+                  <p className="text-[10px] uppercase tracking-[0.16em] text-neutral-400">
+                    Endvermögen nach {result.stage3TotalYears} Jahren
+                  </p>
+                  <p className="mt-0.5 font-serif-elegant text-3xl sm:text-4xl font-bold tracking-tight tabular-nums leading-tight">
+                    <span className="bg-gradient-to-r from-[#c07a63] via-[#e0937a] to-[#efe7dd] bg-clip-text text-transparent">
+                      {formatEuro(result.stage3Balance)}
+                    </span>
+                  </p>
+                  <p className="mt-1 text-[11px] text-neutral-400 tabular-nums">
+                    {formatEuro(startCapital)} · {formatEuro(monthlySavings)}/Mt. ·{' '}
+                    {years} J. · {formatPercent(annualReturn)} p.a.
+                  </p>
+                </div>
+
+                {/* Exponentielle 3-Stufen-Kurve oberhalb der 3 Boxen */}
+                <div className="rounded-xl border border-white/10 bg-[#0a0a0a]/80 p-3">
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-neutral-400">
+                      Exponentieller Hebel
+                    </span>
+                    <span className="inline-flex items-center rounded-full border border-[#e0937a]/45 bg-[#e0937a]/15 px-2 py-0.5 text-[10px] font-semibold text-[#f3c1ae] tabular-nums whitespace-nowrap">
+                      {formatMultiplier(result.totalMultiplier)}
+                    </span>
+                  </div>
+
+                  <div className="relative h-[92px] w-full">
+                    <svg
+                      viewBox={`0 0 ${scW} ${scH}`}
+                      preserveAspectRatio="none"
+                      className="block h-full w-full overflow-visible"
+                      aria-hidden="true"
+                    >
+                      <defs>
+                        <linearGradient
+                          id="genScArea"
+                          x1="0"
+                          y1="0"
+                          x2="0"
+                          y2="1"
+                        >
+                          <stop offset="0%" stopColor="#e0937a" stopOpacity="0.34" />
+                          <stop offset="100%" stopColor="#e0937a" stopOpacity="0.02" />
+                        </linearGradient>
+                      </defs>
+                      <path d={areaPath} fill="url(#genScArea)" />
+                      <path
+                        d={contribPath}
+                        fill="none"
+                        stroke="rgba(239,231,221,0.38)"
+                        strokeWidth="1.3"
+                        strokeDasharray="3 3"
+                        vectorEffect="non-scaling-stroke"
+                      />
+                      {s1Path && (
+                        <path
+                          d={s1Path}
+                          fill="none"
+                          stroke="#efe7dd"
+                          strokeWidth="2.1"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          vectorEffect="non-scaling-stroke"
+                        />
+                      )}
+                      {s2Path && (
+                        <path
+                          d={s2Path}
+                          fill="none"
+                          stroke="#c07a63"
+                          strokeWidth="2.2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          vectorEffect="non-scaling-stroke"
+                        />
+                      )}
+                      {s3Path && (
+                        <path
+                          d={s3Path}
+                          fill="none"
+                          stroke="#e0937a"
+                          strokeWidth="2.6"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          vectorEffect="non-scaling-stroke"
+                        />
+                      )}
+                    </svg>
+
+                    {s1End && (
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          left: `${(toX(s1End.year) / scW) * 100}%`,
+                          top: `${(toY(s1End.balance) / scH) * 100}%`,
+                        }}
+                        className="pointer-events-none absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#0a0a0a] bg-[#efe7dd]"
+                      />
+                    )}
+                    {s2End && (
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          left: `${(toX(s2End.year) / scW) * 100}%`,
+                          top: `${(toY(s2End.balance) / scH) * 100}%`,
+                        }}
+                        className="pointer-events-none absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#0a0a0a] bg-[#c07a63]"
+                      />
+                    )}
+                    {s3End && (
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          left: `${(toX(s3End.year) / scW) * 100}%`,
+                          top: `${(toY(s3End.balance) / scH) * 100}%`,
+                        }}
+                        className="pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#efe7dd] bg-[#e0937a] shadow-[0_0_10px_rgba(224,147,122,0.95)]"
+                      />
+                    )}
+                  </div>
+                </div>
+
+                {/* Kompakte 3 Stufen-Boxen */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#0a0a0a]/80 px-3.5 py-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="h-2 w-2 shrink-0 rounded-full bg-[#efe7dd]" />
+                      <div className="min-w-0">
+                        <p className="truncate text-[10px] font-semibold uppercase tracking-[0.11em] text-neutral-300">
+                          Stufe 1 · Eigenes Vermögen
+                        </p>
+                        <p className="text-[9.5px] text-neutral-500 tabular-nums">
+                          Nach {result.stage1Years} Jahren
+                        </p>
+                      </div>
+                    </div>
+                    <span className="shrink-0 font-serif-elegant text-base font-semibold text-[#efe7dd] tabular-nums whitespace-nowrap">
+                      {formatEuro(result.stage1Balance)}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-[#e0937a]/25 bg-[#0a0a0a]/80 px-3.5 py-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="h-2 w-2 shrink-0 rounded-full bg-[#c07a63]" />
+                      <div className="min-w-0">
+                        <p className="truncate text-[10px] font-semibold uppercase tracking-[0.11em] text-[#e0937a]/90">
+                          Stufe 2 · Nächste Generation
+                        </p>
+                        <p className="text-[9.5px] text-neutral-500 tabular-nums">
+                          +30 J. · 0 € Einzahlung
+                        </p>
+                      </div>
+                    </div>
+                    <span className="shrink-0 font-serif-elegant text-base font-semibold text-[#e9a892] tabular-nums whitespace-nowrap">
+                      {formatEuro(result.stage2Balance)}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-[#e0937a]/50 bg-gradient-to-r from-[#1f1916] to-[#0a0a0a] px-3.5 py-2.5 shadow-[0_0_20px_rgba(224,147,122,0.12)]">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="h-2 w-2 shrink-0 rounded-full bg-[#e0937a] shadow-[0_0_8px_rgba(224,147,122,0.85)]" />
+                      <div className="min-w-0">
+                        <p className="truncate text-[10px] font-semibold uppercase tracking-[0.11em] text-[#e0937a]">
+                          Stufe 3 · Übernächste Gen.
+                        </p>
+                        <p className="text-[9.5px] text-neutral-400 tabular-nums">
+                          +60 J. · 0 € Einzahlung
+                        </p>
+                      </div>
+                    </div>
+                    <span className="shrink-0 font-serif-elegant text-base font-bold text-[#f3c1ae] tabular-nums whitespace-nowrap">
+                      {formatEuro(result.stage3Balance)}
+                    </span>
+                  </div>
+                </div>
+
+                {/* 1-Zeilen-Klartext-Fazit */}
+                <p className="rounded-lg border border-white/5 bg-[#0a0a0a]/65 px-3.5 py-2 text-center text-[11px] leading-snug text-neutral-300 text-balance">
+                  Aus{' '}
+                  <strong className="font-semibold text-[#efe7dd] tabular-nums">
+                    {formatEuro(result.totalContributions)}
+                  </strong>{' '}
+                  Einzahlungen werden in{' '}
+                  <strong className="font-semibold text-[#efe7dd] tabular-nums">
+                    {result.stage3TotalYears} Jahren
+                  </strong>{' '}
+                  rund{' '}
+                  <strong className="font-semibold text-[#e0937a] tabular-nums">
+                    {formatEuro(result.stage3Balance)}
+                  </strong>
+                  .
+                </p>
+
+                {/* Marken-Footer */}
+                <div className="flex flex-col items-center border-t border-white/10 pt-3 text-center">
+                  <p className="font-serif-elegant text-[11px] font-medium uppercase tracking-[0.32em] text-[#efe7dd]/90">
+                    WERTE FÜR GENERATIONEN
+                  </p>
+                  <p className="mt-1 text-[10px] font-medium tracking-[0.22em] text-[#e0937a]/80">
+                    yagibasan-capital.de
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-4 flex flex-col items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setIsScreenshotMode(false)}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-white/15 bg-[#1a1a1a] px-5 py-2.5 text-xs sm:text-sm font-medium text-[#efe7dd] transition hover:border-[#e0937a]/60 hover:bg-[#222222] cursor-pointer"
+              >
+                <ArrowLeft className="h-4 w-4 text-[#e0937a]" />
+                <span>Zurück zur Bearbeitung</span>
+              </button>
+              <span className="text-[11px] text-neutral-500">
+                Oder ESC-Taste drücken zum Zurückkehren
+              </span>
+            </div>
+          </div>
+        );
+      })() : (
+      /* Mobile: Fullscreen/Scroll-Sheet; Desktop: Zentriertes Dark-Luxury-Modal (max-w-2xl) */
       <div
         onClick={(e) => e.stopPropagation()}
         className="relative min-h-screen sm:min-h-0 sm:my-auto w-full max-w-2xl overflow-hidden rounded-none sm:rounded-2xl border-0 sm:border sm:border-white/10 bg-[#111111] shadow-[0_25px_80px_rgba(0,0,0,0.85)]"
@@ -1185,7 +1508,7 @@ export const GenerationenRechnerModal: React.FC<GenerationenRechnerModalProps> =
 
           {/* 3. Ergebnisbereich – Stufe 1: Dein eigenes Vermögen */}
           <div className="relative overflow-hidden rounded-2xl border border-[#e0937a]/45 bg-gradient-to-b from-[#1a1a1a] via-[#111111] to-[#0a0a0a] p-5 sm:p-7 shadow-[0_16px_50px_rgba(0,0,0,0.65)]">
-            <div className="pointer-events-none absolute -top-24 left-1/2 h-48 w-72 -translate-x-1/2 rounded-full bg-[#e0937a]/12 blur-3xl" />
+            <div className="pointer-events-none absolute -top-24 left-1/2 h-48 w-72 -translate-x-1/2 rounded-full bg-[#e0937a]/[0.12] blur-3xl" />
 
             <div className="relative z-10 space-y-5">
               {/* Kopfzeile Stufe 1 */}
@@ -1780,27 +2103,39 @@ export const GenerationenRechnerModal: React.FC<GenerationenRechnerModalProps> =
               </button>
             </div>
 
-            <button
-              type="button"
-              onClick={handleCopyResult}
-              className={`inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border px-4 py-3 text-xs sm:text-sm font-medium transition cursor-pointer ${
-                copied
-                  ? 'border-[#e0937a]/70 bg-[#e0937a]/15 text-[#efe7dd]'
-                  : 'border-white/15 bg-[#1a1a1a] text-neutral-300 hover:border-[#e0937a]/60 hover:text-[#efe7dd]'
-              }`}
-            >
-              {copied ? (
-                <>
-                  <Check className="h-4 w-4 text-[#e0937a]" />
-                  <span>Ergebnis kopiert</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="h-4 w-4 text-[#e0937a]" />
-                  <span>Ergebnis kopieren</span>
-                </>
-              )}
-            </button>
+            {/* Sekundäre Aktionen: Screenshot-Ansicht (nur mobil) & Ergebnis kopieren */}
+            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => setIsScreenshotMode(true)}
+                className="inline-flex min-h-[44px] md:hidden items-center justify-center gap-2 rounded-xl border border-white/15 bg-[#1a1a1a] px-4 py-3 text-xs sm:text-sm font-medium text-[#efe7dd] transition hover:border-[#e0937a]/60 hover:bg-[#222222] cursor-pointer"
+              >
+                <Camera className="h-4 w-4 text-[#e0937a]" />
+                <span>Screenshot-Ansicht</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleCopyResult}
+                className={`inline-flex min-h-[44px] md:col-span-2 items-center justify-center gap-2 rounded-xl border px-4 py-3 text-xs sm:text-sm font-medium transition cursor-pointer ${
+                  copied
+                    ? 'border-[#e0937a]/70 bg-[#e0937a]/15 text-[#efe7dd]'
+                    : 'border-white/15 bg-[#1a1a1a] text-neutral-300 hover:border-[#e0937a]/60 hover:text-[#efe7dd]'
+                }`}
+              >
+                {copied ? (
+                  <>
+                    <Check className="h-4 w-4 text-[#e0937a]" />
+                    <span>Ergebnis kopiert</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-4 w-4 text-[#e0937a]" />
+                    <span>Ergebnis kopieren</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
 
           {/* 9. Rechtlicher Hinweis ganz unten im Modal */}
@@ -1810,6 +2145,7 @@ export const GenerationenRechnerModal: React.FC<GenerationenRechnerModalProps> =
           </p>
         </div>
       </div>
+      )}
     </div>
   );
 };

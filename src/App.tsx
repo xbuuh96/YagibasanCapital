@@ -41,30 +41,49 @@ import {
   Menu,
 } from "lucide-react";
 
-function Impressum() {
+const LEGAL_FONT_STYLES = `
+  @font-face { font-display: swap; font-family: 'Montserrat'; font-style: normal; font-weight: 300; src: url('/fonts/montserrat-v31-latin-300.woff2') format('woff2'); }
+  @font-face { font-display: swap; font-family: 'Montserrat'; font-style: normal; font-weight: 400; src: url('/fonts/montserrat-v31-latin-regular.woff2') format('woff2'); }
+  @font-face { font-display: swap; font-family: 'Montserrat'; font-style: normal; font-weight: 500; src: url('/fonts/montserrat-v31-latin-500.woff2') format('woff2'); }
+  @font-face { font-display: swap; font-family: 'Montserrat'; font-style: normal; font-weight: 600; src: url('/fonts/montserrat-v31-latin-600.woff2') format('woff2'); }
+  @font-face { font-display: swap; font-family: 'Montserrat'; font-style: normal; font-weight: 700; src: url('/fonts/montserrat-v31-latin-700.woff2') format('woff2'); }
+  @font-face { font-display: swap; font-family: 'Playfair Display'; font-style: normal; font-weight: 400; src: url('/fonts/playfair-display-v40-latin-regular.woff2') format('woff2'); }
+  @font-face { font-display: swap; font-family: 'Playfair Display'; font-style: normal; font-weight: 600; src: url('/fonts/playfair-display-v40-latin-600.woff2') format('woff2'); }
+  @font-face { font-display: swap; font-family: 'Playfair Display'; font-style: normal; font-weight: 700; src: url('/fonts/playfair-display-v40-latin-700.woff2') format('woff2'); }
+  .font-serif-elegant { font-family: 'Playfair Display', serif; }
+`;
+
+interface LegalPageProps {
+  onOpenCookieSettings: (e: React.MouseEvent<HTMLButtonElement>) => void;
+}
+
+function Impressum({ onOpenCookieSettings }: LegalPageProps) {
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[#1a1a1a] text-[#efe7dd] font-['Montserrat',sans-serif] selection:bg-[#e0937a] selection:text-[#1a1a1a]">
-      <nav className="flex items-center justify-between px-5 sm:px-6 py-4 md:px-12 lg:px-24 bg-[#1a1a1a]/80 backdrop-blur-xl sticky top-0 z-[100] border-b border-white/5 shadow-[0_10px_30px_-15px_rgba(0,0,0,0.8)]">
-        <a href="#" className="flex items-center hover:scale-105 transition-transform">
+    <div className="min-h-screen flex flex-col overflow-x-hidden bg-[#1a1a1a] text-[#efe7dd] font-['Montserrat',sans-serif] selection:bg-[#e0937a] selection:text-[#1a1a1a]">
+      <style dangerouslySetInnerHTML={{ __html: LEGAL_FONT_STYLES }} />
+      <nav className="sticky top-0 z-[100] flex items-center justify-between bg-[#1a1a1a]/[0.92] backdrop-blur-md border-b border-white/5 px-5 sm:px-6 md:px-12 lg:px-24 py-3 lg:h-[72px]">
+        <a href="#" className="flex items-center hover:scale-105 transition-transform shrink-0" aria-label="Yagibasan Capital Startseite">
           <img
-            src="/YAGIBASAN_CAPITAL_Gesamtes_Logo_Verlauf_HighRes.png"
-            alt="Yagibasan Capital Logo"
-            className="w-16 h-16 sm:w-20 sm:h-20 md:w-24 md:h-24 object-contain drop-shadow-[0_0_10px_rgba(224,147,122,0.2)]"
+            src="/Icon_Verlauf_HighRes.png"
+            alt="Yagibasan Capital"
+            className="h-8 w-8 lg:h-9 lg:w-9 object-contain shrink-0 drop-shadow-[0_0_12px_rgba(224,147,122,0.3)]"
           />
         </a>
-        <div>
-          <a href="#" className="text-xs sm:text-sm font-bold text-[#1a1a1a] bg-[#e0937a] px-4 py-2.5 sm:px-6 sm:py-3 rounded-sm hover:bg-[#efe7dd] hover:shadow-[0_0_20px_rgba(224,147,122,0.4)] transition-all duration-300">
-            Zurück zur Startseite
-          </a>
-        </div>
+        <a
+          href="#"
+          className="inline-flex min-h-[40px] items-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium rounded-sm border border-[#e0937a]/40 bg-[#141211]/80 text-[#efe7dd] hover:border-[#e0937a] hover:bg-[#e0937a]/10 transition-all duration-300 whitespace-nowrap"
+        >
+          <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 text-[#e0937a]" />
+          <span>Zurück zur Startseite</span>
+        </a>
       </nav>
 
-      <section className="py-16 sm:py-20 px-5 sm:px-6 md:px-12 lg:px-24 max-w-4xl mx-auto relative">
+      <section className="flex-1 w-full py-12 sm:py-16 px-5 sm:px-6 max-w-4xl mx-auto relative">
         <div className="absolute top-0 right-0 w-64 h-64 sm:w-96 sm:h-96 bg-[#e0937a] rounded-full blur-[200px] sm:blur-[250px] opacity-10 pointer-events-none"></div>
-        <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold font-serif-elegant mb-10 sm:mb-16 text-[#e0937a] drop-shadow-[0_0_15px_rgba(224,147,122,0.2)]">
+        <h1 className="inline-block font-serif-elegant font-normal text-3xl sm:text-4xl md:text-5xl bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent pb-2.5 -mb-2.5 leading-[1.22] mb-10 sm:mb-12 relative z-10">
           Impressum
         </h1>
-        <div className="space-y-10 sm:space-y-12 text-gray-300 font-light leading-relaxed relative z-10 text-sm sm:text-base">
+        <div className="space-y-10 sm:space-y-12 text-gray-300 font-light leading-relaxed relative z-10 text-sm sm:text-base mt-8 sm:mt-10">
           <div>
             <h2 className="text-lg sm:text-xl font-semibold text-[#efe7dd] mb-3 sm:mb-4 border-b border-[#e0937a]/20 pb-2">
               Angaben gemäß § 5 DDG
@@ -100,21 +119,29 @@ function Impressum() {
             </h2>
             <p>
               Mentoring und Wissensvermittlung im Bereich der allgemeinen Wirtschafts- und Finanzbildung, des finanziellen Mindsets sowie der Budget- und strategischen Lebensplanung.<br /><br />
-              <span className="text-gray-500 text-xs sm:text-sm">
+              <span className="text-gray-400 text-xs sm:text-sm">
                 (Ausdrücklich ausgeschlossen sind jegliche erlaubnispflichtige Tätigkeiten, insbesondere die Anlageberatung, Anlagevermittlung oder Finanzportfolioverwaltung im Sinne des KWG, WpIG und der GewO §34 f/h.)
               </span>
             </p>
           </div>
+          <div>
+            <h2 className="text-lg sm:text-xl font-semibold text-[#efe7dd] mb-3 sm:mb-4 border-b border-[#e0937a]/20 pb-2">
+              Verbraucherstreitbeilegung / Universalschlichtungsstelle
+            </h2>
+            <p>
+              Wir sind nicht bereit oder verpflichtet, an Streitbeilegungsverfahren vor einer Verbraucherschlichtungsstelle teilzunehmen (§ 36 VSBG).
+            </p>
+          </div>
         </div>
       </section>
+
+      <SiteFooter onOpenCookieSettings={onOpenCookieSettings} />
     </div>
   );
 }
 
-function Datenschutz() {
-  const datenschutzHTML = `<h1>Datenschutzerklärung</h1>
-
-<h2>1. Datenschutz auf einen Blick</h2>
+function Datenschutz({ onOpenCookieSettings }: LegalPageProps) {
+  const datenschutzHTML = `<h2>1. Datenschutz auf einen Blick</h2>
 <h3>Allgemeine Hinweise</h3>
 <p>Die folgenden Hinweise geben einen einfachen Überblick darüber, was mit Ihren personenbezogenen Daten passiert, wenn Sie diese Website besuchen. Personenbezogene Daten sind alle Daten, mit denen Sie persönlich identifiziert werden können. Ausführliche Informationen zum Thema Datenschutz entnehmen Sie unserer unter diesem Text aufgeführten Datenschutzerklärung.</p>
 
@@ -129,7 +156,7 @@ Burak Yagibasan<br />
 Untere Wiesenstr. 30<br />
 57271 Hilchenbach<br />
 Telefon: 0157 53 69 89 17<br />
-E-Mail: office@yagibasan-capital.de
+E-Mail: <a href="mailto:office@yagibasan-capital.de">office@yagibasan-capital.de</a>
 </p>
 
 <h3>Widerruf Ihrer Einwilligung zur Datenverarbeitung</h3>
@@ -145,8 +172,11 @@ E-Mail: office@yagibasan-capital.de
 <h3>Hosting (Vercel)</h3>
 <p>Wir hosten unsere Website bei Vercel Inc., 340 S Lemon Ave #4133, Walnut, CA 91789, USA. Vercel ist ein Cloud-Plattform-Anbieter. Wenn Sie unsere Website besuchen, erfasst Vercel verschiedene Logfiles inklusive Ihrer IP-Adressen. Die Verwendung von Vercel erfolgt auf Grundlage von Art. 6 Abs. 1 lit. f DSGVO. Wir haben ein berechtigtes Interesse an einer möglichst zuverlässigen Darstellung unserer Website.</p>
 
+<h3>Vercel Analytics</h3>
+<p>Zur technischen Optimierung unserer Website nutzen wir den Webanalyse-Dienst Vercel Analytics (Vercel Inc., 340 S Lemon Ave #4133, Walnut, CA 91789, USA). Vercel Analytics führt eine cookiefreie Reichweitenmessung durch und erhebt anonymisierte Nutzungsdaten, ohne personenbezogene Nutzerprofile zu erstellen. Die Verarbeitung erfolgt auf Grundlage unseres berechtigten Interesses an einer stabilen und nutzerfreundlichen Gestaltung unseres Webangebots gemäß Art. 6 Abs. 1 lit. f DSGVO.</p>
+
 <h3>Cookies & Einwilligungsverwaltung</h3>
-<p>Unsere Website verwendet Cookies sowie lokale Speicherfunktionen Ihres Browsers (insbesondere localStorage), um grundlegende Funktionen bereitzustellen und Ihre Datenschutzeinstellungen zu sichern. Technisch notwendige Cookies und Speicherungen (wie die Speicherung Ihrer gewählten Cookie-Präferenzen) sind für den sicheren und fehlerfreien Betrieb der Website erforderlich und erfolgen auf Grundlage von Art. 6 Abs. 1 lit. f DSGVO. Optionale Kategorien (funktionale Komfortfunktionen sowie Marketing- oder externe Inhalte) werden ausschließlich nach Ihrer ausdrücklichen Einwilligung gemäß Art. 6 Abs. 1 lit. a DSGVO aktiviert. Sie können Ihre Auswahl jederzeit über den Punkt „Cookie-Einstellungen“ im Footer unserer Website anpassen oder eine erteilte Einwilligung mit Wirkung für die Zukunft widerrufen.</p>
+<p>Unsere Website verwendet Cookies sowie lokale Speicherfunktionen Ihres Browsers (insbesondere localStorage), um grundlegende Funktionen bereitzustellen und Ihre Datenschutzeinstellungen zu sichern. Eingaben im interaktiven Finanz-Dashboard sowie in den Finanz-Rechnern werden ausschließlich lokal in Ihrem Browser (localStorage) gespeichert und nicht an einen Server übertragen. Technisch notwendige Cookies und Speicherungen (wie die Speicherung Ihrer gewählten Cookie-Präferenzen) sind für den sicheren und fehlerfreien Betrieb der Website erforderlich und erfolgen auf Grundlage von Art. 6 Abs. 1 lit. f DSGVO. Optionale Kategorien (funktionale Komfortfunktionen sowie Marketing- oder externe Inhalte) werden ausschließlich nach Ihrer ausdrücklichen Einwilligung gemäß Art. 6 Abs. 1 lit. a DSGVO aktiviert. Sie können Ihre Auswahl jederzeit über den Punkt „Cookie-Einstellungen“ im Footer unserer Website anpassen oder eine erteilte Einwilligung mit Wirkung für die Zukunft widerrufen.</p>
 
 <h2>4. Formulare und Newsletter</h2>
 <h3>Mentoring-Audit (Formspree)</h3>
@@ -160,43 +190,55 @@ E-Mail: office@yagibasan-capital.de
 
 <h2>5. eCommerce und Zahlungsanbieter</h2>
 <h3>Stripe</h3>
-<p>Wenn Sie unsere Premium-Mitgliedschaft abschließen, bieten wir die Zahlung via Stripe an. Anbieter ist die Stripe Payments Europe, Ltd., 1 Grand Canal Street Lower, Grand Canal Dock, Dublin, Irland. Stripe verarbeitet Ihre Zahlungsdaten (z. B. Kreditkarteninformationen) eigenverantwortlich zur Zahlungsabwicklung. Die Übermittlung Ihrer Daten an Stripe erfolgt auf Grundlage von Art. 6 Abs. 1 lit. b DSGVO (Vertragserfüllung).</p>`;
+<p>Sofern im Rahmen kostenpflichtiger Angebote eine Zahlung über Stripe angeboten wird, verarbeitet die Stripe Payments Europe, Ltd., 1 Grand Canal Street Lower, Grand Canal Dock, Dublin, Irland, Ihre Zahlungsdaten (z. B. Kreditkarteninformationen) eigenverantwortlich zur Zahlungsabwicklung. Die Übermittlung Ihrer Daten an Stripe erfolgt auf Grundlage von Art. 6 Abs. 1 lit. b DSGVO (Vertragserfüllung).</p>
+
+<h2>6. Ihre Rechte als betroffene Person</h2>
+<p>Sie haben im Rahmen der geltenden gesetzlichen Bestimmungen (Art. 15–21 DSGVO) jederzeit das Recht auf unentgeltliche <strong>Auskunft</strong> über Ihre gespeicherten personenbezogenen Daten, deren Herkunft und Empfänger sowie den Zweck der Datenverarbeitung. Zudem stehen Ihnen ein Recht auf <strong>Berichtigung</strong>, <strong>Löschung</strong> oder <strong>Einschränkung der Verarbeitung</strong>, ein Recht auf <strong>Datenübertragbarkeit</strong> sowie ein <strong>Widerspruchsrecht</strong> gegen die Verarbeitung Ihrer personenbezogenen Daten zu.</p>
+<p>Hierzu sowie zu weiteren Fragen zum Thema Datenschutz können Sie sich jederzeit per E-Mail an <a href="mailto:office@yagibasan-capital.de">office@yagibasan-capital.de</a> wenden.</p>`;
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[#1a1a1a] text-[#efe7dd] font-['Montserrat',sans-serif] selection:bg-[#e0937a] selection:text-[#1a1a1a]">
-      <nav className="flex items-center justify-between px-5 sm:px-6 py-4 md:px-12 lg:px-24 bg-[#1a1a1a]/80 backdrop-blur-xl sticky top-0 z-[100] border-b border-white/5 shadow-[0_10px_30px_-15px_rgba(0,0,0,0.8)]">
-        <a href="#" className="flex items-center hover:scale-105 transition-transform">
-          <img src="/YAGIBASAN_CAPITAL_Gesamtes_Logo_Verlauf_HighRes.png" alt="Yagibasan Capital Logo" className="w-16 h-16 sm:w-20 sm:h-20 md:w-24 md:h-24 object-contain drop-shadow-[0_0_10px_rgba(224,147,122,0.2)]" />
+    <div className="min-h-screen flex flex-col overflow-x-hidden bg-[#1a1a1a] text-[#efe7dd] font-['Montserrat',sans-serif] selection:bg-[#e0937a] selection:text-[#1a1a1a]">
+      <style dangerouslySetInnerHTML={{ __html: LEGAL_FONT_STYLES }} />
+      <nav className="sticky top-0 z-[100] flex items-center justify-between bg-[#1a1a1a]/[0.92] backdrop-blur-md border-b border-white/5 px-5 sm:px-6 md:px-12 lg:px-24 py-3 lg:h-[72px]">
+        <a href="#" className="flex items-center hover:scale-105 transition-transform shrink-0" aria-label="Yagibasan Capital Startseite">
+          <img
+            src="/Icon_Verlauf_HighRes.png"
+            alt="Yagibasan Capital"
+            className="h-8 w-8 lg:h-9 lg:w-9 object-contain shrink-0 drop-shadow-[0_0_12px_rgba(224,147,122,0.3)]"
+          />
         </a>
-        <div>
-          <a href="#" className="text-xs sm:text-sm font-bold text-[#1a1a1a] bg-[#e0937a] px-4 py-2.5 sm:px-6 sm:py-3 rounded-sm hover:bg-[#efe7dd] hover:shadow-[0_0_20px_rgba(224,147,122,0.4)] transition-all duration-300">
-            Zurück zur Startseite
-          </a>
-        </div>
+        <a
+          href="#"
+          className="inline-flex min-h-[40px] items-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium rounded-sm border border-[#e0937a]/40 bg-[#141211]/80 text-[#efe7dd] hover:border-[#e0937a] hover:bg-[#e0937a]/10 transition-all duration-300 whitespace-nowrap"
+        >
+          <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 text-[#e0937a]" />
+          <span>Zurück zur Startseite</span>
+        </a>
       </nav>
 
-      <section className="py-16 sm:py-20 px-5 sm:px-6 md:px-12 lg:px-24 max-w-4xl mx-auto relative">
+      <section className="flex-1 w-full py-12 sm:py-16 px-5 sm:px-6 max-w-4xl mx-auto relative">
         <style dangerouslySetInnerHTML={{ __html: `
-          .datenschutz-content h1 { font-family: 'Playfair Display', serif; font-size: 2rem; color: #e0937a; margin-bottom: 2rem; font-weight: bold; text-transform: uppercase; letter-spacing: 0.05em; }
-          @media (min-width: 768px) { .datenschutz-content h1 { font-size: 2.5rem; margin-bottom: 2.5rem; } }
-          .datenschutz-content h2 { font-size: 1.25rem; color: #efe7dd; margin-top: 2.5rem; margin-bottom: 1.25rem; border-bottom: 1px solid rgba(224,147,122,0.2); padding-bottom: 0.5rem; font-weight: 600; }
-          @media (min-width: 768px) { .datenschutz-content h2 { font-size: 1.5rem; margin-top: 3rem; margin-bottom: 1.5rem; } }
-          .datenschutz-content h3 { font-size: 1.125rem; color: #e0937a; margin-top: 1.75rem; margin-bottom: 1rem; font-weight: 500; }
-          @media (min-width: 768px) { .datenschutz-content h3 { font-size: 1.25rem; margin-top: 2rem; } }
-          .datenschutz-content h4 { font-size: 1rem; color: #efe7dd; margin-top: 1.25rem; margin-bottom: 0.75rem; font-weight: 500; }
-          @media (min-width: 768px) { .datenschutz-content h4 { font-size: 1.125rem; margin-top: 1.5rem; } }
-          .datenschutz-content p { color: #d1d5db; font-weight: 300; line-height: 1.6; margin-bottom: 1.25rem; font-size: 0.875rem; }
-          @media (min-width: 768px) { .datenschutz-content p { line-height: 1.8; margin-bottom: 1.5rem; font-size: 1rem; } }
+          .datenschutz-content h2 { font-size: 1.2rem; color: #efe7dd; margin-top: 2.5rem; margin-bottom: 1rem; border-bottom: 1px solid rgba(224,147,122,0.2); padding-bottom: 0.5rem; font-weight: 600; }
+          @media (min-width: 768px) { .datenschutz-content h2 { font-size: 1.375rem; margin-top: 2.75rem; margin-bottom: 1.25rem; } }
+          .datenschutz-content h3 { font-size: 1.05rem; color: #e0937a; margin-top: 1.5rem; margin-bottom: 0.75rem; font-weight: 500; }
+          @media (min-width: 768px) { .datenschutz-content h3 { font-size: 1.15rem; margin-top: 1.75rem; } }
+          .datenschutz-content p { color: #d1d5db; font-weight: 300; line-height: 1.7; margin-bottom: 1.15rem; font-size: 0.875rem; }
+          @media (min-width: 768px) { .datenschutz-content p { line-height: 1.78; margin-bottom: 1.35rem; font-size: 0.975rem; } }
           .datenschutz-content a { color: #e0937a; text-decoration: none; transition: all 0.3s ease; word-break: break-all; }
           .datenschutz-content a:hover { text-decoration: underline; color: #efe7dd; }
-          .datenschutz-content ul { list-style-type: disc; padding-left: 1.25rem; color: #d1d5db; font-weight: 300; margin-bottom: 1.25rem; line-height: 1.6; font-size: 0.875rem; }
-          @media (min-width: 768px) { .datenschutz-content ul { padding-left: 1.5rem; margin-bottom: 1.5rem; line-height: 1.8; font-size: 1rem; } }
+          .datenschutz-content ul { list-style-type: disc; padding-left: 1.25rem; color: #d1d5db; font-weight: 300; margin-bottom: 1.25rem; line-height: 1.65; font-size: 0.875rem; }
+          @media (min-width: 768px) { .datenschutz-content ul { padding-left: 1.5rem; margin-bottom: 1.5rem; line-height: 1.78; font-size: 0.975rem; } }
           .datenschutz-content li { margin-bottom: 0.5rem; }
           .datenschutz-content strong { color: #efe7dd; font-weight: 500; }
         ` }} />
         <div className="absolute top-0 right-0 w-64 h-64 sm:w-96 sm:h-96 bg-[#e0937a] rounded-full blur-[200px] sm:blur-[250px] opacity-10 pointer-events-none"></div>
+        <h1 className="inline-block font-serif-elegant font-normal text-3xl sm:text-4xl md:text-5xl bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent pb-2.5 -mb-2.5 leading-[1.22] mb-6 sm:mb-8 relative z-10">
+          Datenschutzerklärung
+        </h1>
         <div className="datenschutz-content relative z-10" dangerouslySetInnerHTML={{ __html: datenschutzHTML }} />
       </section>
+
+      <SiteFooter onOpenCookieSettings={onOpenCookieSettings} />
     </div>
   );
 }
@@ -1355,8 +1397,22 @@ export default function App() {
     );
   };
 
-  if (currentPath === "#impressum") return <Impressum />;
-  if (currentPath === "#datenschutz") return <Datenschutz />;
+  if (currentPath === "#impressum") {
+    return (
+      <>
+        <Impressum onOpenCookieSettings={handleOpenCookieSettings} />
+        {renderCookieBanner()}
+      </>
+    );
+  }
+  if (currentPath === "#datenschutz") {
+    return (
+      <>
+        <Datenschutz onOpenCookieSettings={handleOpenCookieSettings} />
+        {renderCookieBanner()}
+      </>
+    );
+  }
   if (isDashboardHash(currentPath)) {
     return (
       <>
@@ -1381,7 +1437,7 @@ export default function App() {
             document.body.style.overflow = "hidden";
           }}
         />
-        <div className="wb-no-print">
+        <div className="wb-no-print hidden lg:block">
           <SiteFooter onOpenCookieSettings={handleOpenCookieSettings} />
         </div>
         {isModalOpen && (
@@ -1637,6 +1693,18 @@ export default function App() {
           {/* Mitte: 7 ruhige Text-Links mit feiner Kupfer-Unterstreichung */}
           <div className="flex items-center gap-3.5 xl:gap-6 min-w-0">
             <a
+              href="#about"
+              onClick={(e) => handleMenuAnchorClick(e, "#about")}
+              className={`relative py-1 text-[12px] xl:text-[13px] tracking-[0.03em] xl:tracking-[0.06em] transition-colors duration-200 whitespace-nowrap after:content-[''] after:absolute after:left-0 after:right-0 after:bottom-0 after:h-px after:bg-gradient-to-r after:from-[#f3c1ae] after:via-[#e0937a] after:to-[#c97a63] after:origin-left after:transition-transform after:duration-300 after:ease-out ${
+                activeSection === "#about"
+                  ? "text-[#e9a892] after:scale-x-100"
+                  : "text-[#d6cec3] hover:text-[#e9a892] after:scale-x-0 hover:after:scale-x-100"
+              }`}
+            >
+              Über mich
+            </a>
+
+            <a
               href="#vergleich"
               onClick={(e) => handleMenuAnchorClick(e, "#vergleich")}
               className={`relative py-1 text-[12px] xl:text-[13px] tracking-[0.03em] xl:tracking-[0.06em] transition-colors duration-200 whitespace-nowrap after:content-[''] after:absolute after:left-0 after:right-0 after:bottom-0 after:h-px after:bg-gradient-to-r after:from-[#f3c1ae] after:via-[#e0937a] after:to-[#c97a63] after:origin-left after:transition-transform after:duration-300 after:ease-out ${
@@ -1720,7 +1788,7 @@ export default function App() {
                       type="button"
                       role="menuitem"
                       onClick={handleOpenDashboard}
-                      className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-lg text-[13px] font-medium text-[#e9a892] hover:bg-[#e0937a]/12 hover:text-[#f3c1ae] transition-colors duration-200 cursor-pointer"
+                      className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-lg text-[13px] font-medium text-[#e9a892] hover:bg-[#e0937a]/[0.12] hover:text-[#f3c1ae] transition-colors duration-200 cursor-pointer"
                     >
                       <span className="flex items-center gap-2">
                         <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
@@ -1816,18 +1884,6 @@ export default function App() {
                 </div>
               )}
             </div>
-
-            <a
-              href="#about"
-              onClick={(e) => handleMenuAnchorClick(e, "#about")}
-              className={`relative py-1 text-[12px] xl:text-[13px] tracking-[0.03em] xl:tracking-[0.06em] transition-colors duration-200 whitespace-nowrap after:content-[''] after:absolute after:left-0 after:right-0 after:bottom-0 after:h-px after:bg-gradient-to-r after:from-[#f3c1ae] after:via-[#e0937a] after:to-[#c97a63] after:origin-left after:transition-transform after:duration-300 after:ease-out ${
-                activeSection === "#about"
-                  ? "text-[#e9a892] after:scale-x-100"
-                  : "text-[#d6cec3] hover:text-[#e9a892] after:scale-x-0 hover:after:scale-x-100"
-              }`}
-            >
-              Über mich
-            </a>
 
             <a
               href="#pakete"
@@ -2076,58 +2132,63 @@ export default function App() {
       </nav>
 
       {/* HERO SECTION (fester Offset für fixed Navbar) */}
-      <div className="pt-24 lg:pt-28">
+      <div className="pt-[76px] lg:pt-28">
       <section className="relative px-5 sm:px-6 pt-4 pb-10 sm:pt-6 sm:pb-12 lg:pt-2 lg:pb-3 overflow-hidden md:px-12 lg:px-24">
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[400px] sm:w-[700px] h-[400px] sm:h-[700px] bg-[#e0937a] rounded-full blur-[150px] sm:blur-[250px] opacity-10 pointer-events-none"></div>
 
         <div className="relative z-10 max-w-7xl mx-auto flex flex-col md:flex-row items-center gap-8 sm:gap-10 lg:gap-12 xl:gap-16">
           <div className="w-full md:w-[56%] flex flex-col items-start text-left">
-            <div
-              className="flex flex-col items-center mx-auto md:mx-0 mb-5 mt-2 lg:mt-0"
-              style={{ marginBottom: "22px" }}
-            >
-              <img src="/YAGIBASAN_CAPITAL_Gesamtes_Logo_Verlauf_HighRes.png" alt="Yagibasan Capital Logo" className="lg:hidden w-40 sm:w-52 md:w-60 h-auto mb-3 sm:mb-4 object-contain drop-shadow-[0_10px_20px_rgba(224,147,122,0.15)]" />
+            <div className="flex flex-col items-center mx-auto md:mx-0 mb-3.5 sm:mb-5 lg:mb-[22px] mt-1 lg:mt-0">
+              <img src="/YAGIBASAN_CAPITAL_Gesamtes_Logo_Verlauf_HighRes.png" alt="Yagibasan Capital Logo" className="lg:hidden w-32 sm:w-52 md:w-60 h-auto mb-2 sm:mb-4 object-contain drop-shadow-[0_10px_20px_rgba(224,147,122,0.15)]" />
               <p className="text-[#e0937a] text-[10px] sm:text-xs md:text-sm font-bold tracking-[0.3em] sm:tracking-[0.4em] uppercase drop-shadow-[0_0_8px_rgba(224,147,122,0.4)] text-center lg:text-left">
                 Werte für Generationen
               </p>
             </div>
             
-            <h1 className="mb-4 sm:mb-5 lg:mb-3">
+            <h1 className="mb-3.5 sm:mb-5 lg:mb-3">
               <span className="sr-only">Yagibasan Capital – Finanzielle Bildung &amp; 1:1 Mentoring: </span>
               <span
-                className="block font-serif-elegant font-normal text-[#efe7dd] text-3xl sm:text-4xl md:text-[42px] xl:text-[52px] tracking-[-0.02em] leading-[1.12]"
+                className="block font-serif-elegant font-normal text-[#efe7dd] text-[27px] sm:text-4xl md:text-[42px] xl:text-[52px] tracking-[-0.02em] leading-[1.12] text-balance"
                 style={{ lineHeight: 1.12 }}
               >
                 Über Geld spricht man nicht?
               </span>
               <span
-                className="inline-block italic font-serif-elegant font-normal text-4xl sm:text-5xl md:text-[48px] xl:text-[58px] bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-1 -mb-1 pr-2 mt-2.5 lg:mt-3 lg:whitespace-nowrap"
-                style={{ lineHeight: 1.15 }}
+                className="inline-block italic font-serif-elegant font-normal text-4xl sm:text-5xl md:text-[48px] xl:text-[58px] bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-2.5 -mb-2.5 pr-2 leading-[1.22] mt-2.5 lg:mt-3 lg:whitespace-nowrap"
+                style={{ lineHeight: 1.22 }}
               >
                 Über Geld spricht man!
               </span>
             </h1>
             
-            <div className="border-l-4 border-[#e0937a] pl-5 sm:pl-6 py-2.5 sm:py-3 lg:py-2 mb-4 sm:mb-5 lg:mb-3 bg-gradient-to-r from-[#e0937a]/15 to-transparent rounded-r-lg shadow-[inset_10px_0_20px_-10px_rgba(224,147,122,0.3)]">
-              <p className="text-xl sm:text-2xl xl:text-[26px] font-semibold text-[#efe7dd] tracking-wide">Schön, dass du hier bist.</p>
+            <div className="border-l-[2px] border-[#e0937a]/65 pl-5 sm:pl-6 py-2 sm:py-3 lg:py-2 mb-3.5 sm:mb-5 lg:mb-3 bg-gradient-to-r from-[#e0937a]/15 to-transparent rounded-r-lg shadow-[inset_10px_0_20px_-10px_rgba(224,147,122,0.22)]">
+              <p className="text-xl sm:text-2xl xl:text-[26px] font-medium text-[#efe7dd] tracking-[-0.01em]">Schön, dass du hier bist.</p>
               <p className="text-base sm:text-lg xl:text-xl font-medium text-[#e0937a] mt-1">Willkommen bei Yagibasan Capital.</p>
             </div>
             
-            <p className="text-sm sm:text-base xl:text-[16.5px] text-gray-300 mb-5 sm:mb-6 lg:mb-4 leading-relaxed max-w-xl font-light">
+            <p className="not-italic text-sm sm:text-base xl:text-[16.5px] text-[#cfc6ba] mb-4 sm:mb-6 lg:mb-4 leading-[1.68] max-w-xl font-light">
               Jeder fängt mal an – ganz egal, ob du neu in der Finanzwelt bist oder dein Depot bereits läuft, hier bist du genau richtig. Bei Yagibasan Capital begleite ich dich Schritt für Schritt dabei, deine Finanzen zu strukturieren und langfristig in ETFs und Qualitätsaktien zu investieren.<br /><br />
               Probier direkt den kostenlosen Budgetplaner aus oder vereinbare ein unverbindliches Erstgespräch, damit wir gemeinsam deine nächsten Schritte besprechen.
             </p>
             
             <div className="flex flex-col w-full sm:flex-row gap-3.5 sm:gap-4">
-              <a href="#" onClick={handleOpenModal} className="flex items-center justify-center gap-2 bg-[#e0937a] text-[#1a1a1a] font-bold px-6 py-3.5 sm:px-7 sm:py-3.5 rounded-sm hover:bg-[#efe7dd] hover:-translate-y-1 hover:shadow-[0_10px_30px_rgba(224,147,122,0.6)] transition-all duration-300 whitespace-nowrap">Kostenloses Erstgespräch</a>
+              <a href="#" onClick={handleOpenModal} className="group flex items-center justify-center gap-2 bg-[#e0937a] text-[#1a1a1a] font-bold px-6 py-3.5 sm:px-7 sm:py-3.5 rounded-sm hover:bg-[#efe7dd] hover:-translate-y-0.5 hover:shadow-[0_0_24px_rgba(224,147,122,0.3)] transition-all duration-300 whitespace-nowrap">
+                <span>Kostenloses Erstgespräch</span>
+                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+              </a>
               <a href="#budgetplaner" onClick={(e) => handleMenuAnchorClick(e, "#budgetplaner")} className="flex items-center justify-center gap-2 border-2 border-[#e0937a] text-[#e0937a] font-bold px-6 py-3.5 sm:px-7 sm:py-3.5 rounded-sm hover:bg-[#e0937a] hover:text-[#1a1a1a] hover:-translate-y-1 hover:shadow-[0_10px_25px_rgba(224,147,122,0.4)] transition-all duration-300 whitespace-nowrap">Kostenloser Budgetplaner</a>
             </div>
           </div>
           
           <div className="w-full md:w-[44%] relative flex justify-center md:justify-end mt-8 md:mt-0">
-            <div className="absolute inset-0 bg-[#e0937a] blur-[60px] sm:blur-[100px] opacity-25 rounded-full scale-75 pointer-events-none"></div>
-            <div className="relative w-full max-w-[260px] sm:max-w-md lg:max-h-[70vh] lg:w-auto aspect-[3/4] rounded-t-[10rem] border border-white/5 overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.5)] flex flex-col items-center justify-center bg-[#1a1a1a] group hover:shadow-[0_0_50px_rgba(224,147,122,0.3)] transition-all duration-500 cursor-pointer">
-              <img src="/IMG-20260516-WA0035.jpg" alt="Burak Yagibasan" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" />
+            <div className="relative w-full max-w-[260px] sm:max-w-md lg:max-h-[70vh] lg:w-auto aspect-[3/4]">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -inset-6 rounded-t-full bg-[radial-gradient(ellipse_at_center,rgba(224,147,122,0.14),transparent_68%)] blur-2xl"
+              />
+              <div className="relative w-full h-full rounded-t-[10rem] ring-1 ring-[#e0937a]/25 hover:ring-[#e0937a]/45 overflow-hidden shadow-[0_24px_60px_-20px_rgba(0,0,0,0.65)] hover:shadow-[0_24px_65px_-16px_rgba(224,147,122,0.28)] flex flex-col items-center justify-center bg-[#1a1a1a] group transition-all duration-500 cursor-pointer">
+                <img src="/IMG-20260516-WA0035.jpg" alt="Burak Yagibasan" className="w-full h-full object-cover brightness-[0.94] contrast-[1.03] saturate-[0.97] group-hover:scale-105 transition-transform duration-700" />
+              </div>
             </div>
           </div>
         </div>
@@ -2135,12 +2196,28 @@ export default function App() {
       </div>
 
       {/* QUOTE 1 */}
-      <div className="w-full bg-[#0a0a0a] py-10 sm:py-12 px-5 sm:px-6 text-center border-y border-[#e0937a]/10 relative overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-r from-transparent via-[#e0937a]/5 to-transparent"></div>
-        <p className="relative z-10 text-lg sm:text-xl md:text-2xl font-serif-elegant italic text-[#efe7dd] max-w-4xl mx-auto leading-relaxed px-4">
-          „Wer heute im Schatten sitzt, hat vor langer Zeit einen Baum gepflanzt.“
-          <span className="block mt-4 text-xs sm:text-sm font-sans font-bold text-[#e0937a] tracking-widest uppercase not-italic">— Warren Buffett</span>
-        </p>
+      <div className="w-full bg-[#0a0a0a] relative overflow-hidden">
+        <div
+          aria-hidden="true"
+          className="h-px w-full bg-gradient-to-r from-transparent via-[#e0937a]/25 to-transparent"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-transparent via-[#e0937a]/5 to-transparent pointer-events-none" />
+        <div className="relative z-10 py-8 lg:py-7 px-6">
+          <p className="font-serif-elegant italic text-lg sm:text-[21px] leading-[1.45] text-[#efe7dd]/95 max-w-4xl lg:max-w-5xl mx-auto text-center text-balance">
+            „Wer heute im Schatten sitzt, hat vor langer Zeit einen Baum gepflanzt.“
+          </p>
+          <div className="mt-3.5 flex items-center justify-center gap-3 sm:gap-4 not-italic">
+            <span aria-hidden="true" className="h-px w-7 sm:w-10 bg-gradient-to-r from-transparent to-[#e0937a]/65" />
+            <span className="bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent text-[10.5px] sm:text-[11px] font-medium tracking-[0.28em] uppercase drop-shadow-[0_0_12px_rgba(224,147,122,0.38)] whitespace-nowrap">
+              Warren Buffett
+            </span>
+            <span aria-hidden="true" className="h-px w-7 sm:w-10 bg-gradient-to-l from-transparent to-[#e0937a]/65" />
+          </div>
+        </div>
+        <div
+          aria-hidden="true"
+          className="h-px w-full bg-gradient-to-r from-transparent via-[#e0937a]/25 to-transparent"
+        />
       </div>
 
       {/* ABOUT ME */}
@@ -2180,7 +2257,7 @@ export default function App() {
               Mein Name ist Burak.
             </h2>
             <p className="mt-5 lg:mt-6">
-              <span className="inline-block italic font-serif-elegant text-2xl sm:text-[26px] leading-[1.3] pb-1 -mb-1 pr-1 bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)]">
+              <span className="inline-block italic font-serif-elegant text-2xl sm:text-[26px] pb-2.5 -mb-2.5 pr-2 leading-[1.22] bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)]">
                 Ich bin der Gründer von Yagibasan Capital.
               </span>
             </p>
@@ -2245,7 +2322,7 @@ export default function App() {
             </h2>
             <h3 className="font-serif-elegant text-3xl sm:text-4xl lg:text-[42px] font-medium text-[#efe7dd] tracking-[-0.02em] leading-[1.15]">
               Mein Ziel ist es, die Aktionärsquote in Deutschland von aktuell{" "}
-              <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-1 -mb-1 pr-1">
+              <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-2.5 -mb-2.5 pr-0.5 leading-[1.22]">
                 ca. 20 %
               </span>{" "}
               deutlich zu steigern.
@@ -2326,9 +2403,9 @@ export default function App() {
           ].map((stat) => (
             <div
               key={stat.title}
-              className="px-2 sm:px-4 lg:px-5 flex flex-col justify-center items-center text-center"
+              className="px-1 sm:px-4 lg:px-5 flex flex-col justify-center items-center text-center"
             >
-              <h4 className="font-serif-elegant font-medium text-2xl sm:text-[28px] lg:text-[30px] leading-[1.2] pb-1 bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_12px_rgba(224,147,122,0.16)] whitespace-nowrap">
+              <h4 className="font-serif-elegant font-medium text-[21px] sm:text-[28px] lg:text-[30px] leading-[1.2] pb-1 bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_12px_rgba(224,147,122,0.16)] whitespace-nowrap">
                 {stat.title}
               </h4>
               <p className="text-[10.5px] sm:text-[11px] tracking-[0.18em] uppercase text-[#b8b0a6] mt-2 leading-relaxed">
@@ -2352,7 +2429,7 @@ export default function App() {
             </h2>
             <h3 className="font-serif-elegant text-3xl sm:text-4xl lg:text-[40px] font-semibold text-[#efe7dd] mb-2 sm:mb-2.5 leading-tight">
               Bank vs.{" "}
-              <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-1 -mb-1 pr-1 leading-[1.25]">
+              <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-2.5 -mb-2.5 pr-2 leading-[1.22]">
                 Yagibasan Capital
               </span>
             </h3>
@@ -2441,20 +2518,20 @@ export default function App() {
                 </div>
 
                 {/* Mobile: Gestapelte Vergleichs-Karten */}
-                <div className="md:hidden space-y-3.5">
+                <div className="md:hidden space-y-2.5">
                   {comparisonRows.map((row) => (
                     <div
                       key={row.topic}
-                      className="rounded-2xl border border-white/10 bg-[#111111] p-5"
+                      className="rounded-2xl border border-white/10 bg-[#111111] p-4"
                     >
-                      <p className="text-[11px] font-bold tracking-[0.16em] uppercase text-[#e0937a] mb-3.5">
+                      <p className="text-[11px] font-bold tracking-[0.16em] uppercase text-[#e0937a] mb-2.5">
                         {row.topic}
                       </p>
-                      <div className="mb-3.5 pb-3.5 border-b border-white/[0.07]">
+                      <div className="mb-2.5 pb-2.5 border-b border-white/[0.07]">
                         <p className="text-[10px] font-semibold tracking-[0.14em] uppercase text-[#b8b0a6]/80 mb-1">
                           Bank &amp; Provisionsberatung
                         </p>
-                        <p className="text-sm font-light text-[#b8b0a6] leading-relaxed">
+                        <p className="text-[13.5px] font-light text-[#b8b0a6] leading-[1.5]">
                           {row.bank}
                         </p>
                       </div>
@@ -2462,7 +2539,7 @@ export default function App() {
                         <p className="text-[10px] font-bold tracking-[0.14em] uppercase text-[#e9a892] mb-1">
                           Yagibasan Capital
                         </p>
-                        <p className="text-sm font-normal text-[#efe7dd] leading-relaxed">
+                        <p className="text-[13.5px] font-normal text-[#efe7dd] leading-[1.5]">
                           {row.yc}
                         </p>
                       </div>
@@ -2518,12 +2595,28 @@ export default function App() {
       </section>
 
       {/* QUOTE 2 */}
-      <div className="w-full bg-[#0a0a0a] py-10 sm:py-12 px-5 sm:px-6 text-center border-y border-[#e0937a]/10 relative overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-r from-transparent via-[#e0937a]/5 to-transparent"></div>
-        <p className="relative z-10 text-lg sm:text-xl md:text-2xl font-serif-elegant italic text-[#efe7dd] max-w-4xl mx-auto leading-relaxed px-4">
-          „Wohlstand bedeutet, Vermögenswerte zu besitzen, die verdienen, während man schläft.“
-          <span className="block mt-4 text-xs sm:text-sm font-sans font-bold text-[#e0937a] tracking-widest uppercase not-italic">— Naval Ravikant</span>
-        </p>
+      <div className="w-full bg-[#0a0a0a] relative overflow-hidden">
+        <div
+          aria-hidden="true"
+          className="h-px w-full bg-gradient-to-r from-transparent via-[#e0937a]/25 to-transparent"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-transparent via-[#e0937a]/5 to-transparent pointer-events-none" />
+        <div className="relative z-10 py-8 lg:py-7 px-6">
+          <p className="font-serif-elegant italic text-lg sm:text-[21px] leading-[1.45] text-[#efe7dd]/95 max-w-4xl lg:max-w-5xl mx-auto text-center text-balance">
+            „Wohlstand bedeutet, Vermögenswerte zu besitzen, die verdienen, während man schläft.“
+          </p>
+          <div className="mt-3.5 flex items-center justify-center gap-3 sm:gap-4 not-italic">
+            <span aria-hidden="true" className="h-px w-7 sm:w-10 bg-gradient-to-r from-transparent to-[#e0937a]/65" />
+            <span className="bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent text-[10.5px] sm:text-[11px] font-medium tracking-[0.28em] uppercase drop-shadow-[0_0_12px_rgba(224,147,122,0.38)] whitespace-nowrap">
+              Naval Ravikant
+            </span>
+            <span aria-hidden="true" className="h-px w-7 sm:w-10 bg-gradient-to-l from-transparent to-[#e0937a]/65" />
+          </div>
+        </div>
+        <div
+          aria-hidden="true"
+          className="h-px w-full bg-gradient-to-r from-transparent via-[#e0937a]/25 to-transparent"
+        />
       </div>
 
       {/* DEPOT */}
@@ -2548,7 +2641,7 @@ export default function App() {
             </h2>
             <h3 className="font-serif-elegant font-normal text-[#efe7dd] tracking-[-0.02em] leading-[1.12] text-3xl sm:text-4xl lg:text-[44px]">
               Mein{" "}
-              <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-1 -mb-1 pr-1">
+              <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-2.5 -mb-2.5 pr-2 leading-[1.22]">
                 Depot-Einblick
               </span>
             </h3>
@@ -2598,21 +2691,21 @@ export default function App() {
                 <div className="relative z-10">
                   <h4 className="font-bold text-[#e0937a] tracking-wider uppercase text-xs sm:text-sm mb-1 drop-shadow-[0_0_5px_rgba(224,147,122,0.3)]">Mein Ziel: Coast FIRE</h4>
                   <p className="text-xl sm:text-2xl font-serif-elegant text-[#efe7dd] mb-3.5 lg:mb-3">12. Juni 2030</p>
-                  <div className="flex gap-3 sm:gap-4">
+                  <div className="grid grid-cols-4 gap-2 sm:flex sm:gap-4">
                     <div className="text-center">
-                      <div className="text-xl sm:text-2xl md:text-3xl font-bold tabular-nums bg-[#111] px-2 sm:px-3 py-1 rounded border border-white/10 shadow-[0_0_10px_rgba(0,0,0,0.5)]">{timeLeft.Tage}</div>
+                      <div className="text-lg sm:text-2xl md:text-3xl font-bold tabular-nums bg-[#111] px-1.5 sm:px-3 py-1 rounded border border-white/10 shadow-[0_0_10px_rgba(0,0,0,0.5)]">{timeLeft.Tage}</div>
                       <div className="text-[9px] sm:text-[10px] text-gray-400 uppercase mt-1 tracking-widest">Tage</div>
                     </div>
                     <div className="text-center">
-                      <div className="text-xl sm:text-2xl md:text-3xl font-bold tabular-nums bg-[#111] px-2 sm:px-3 py-1 rounded border border-white/10 shadow-[0_0_10px_rgba(0,0,0,0.5)]">{timeLeft.Std}</div>
+                      <div className="text-lg sm:text-2xl md:text-3xl font-bold tabular-nums bg-[#111] px-1.5 sm:px-3 py-1 rounded border border-white/10 shadow-[0_0_10px_rgba(0,0,0,0.5)]">{timeLeft.Std}</div>
                       <div className="text-[9px] sm:text-[10px] text-gray-400 uppercase mt-1 tracking-widest">Std</div>
                     </div>
                     <div className="text-center">
-                      <div className="text-xl sm:text-2xl md:text-3xl font-bold tabular-nums bg-[#111] px-2 sm:px-3 py-1 rounded border border-white/10 shadow-[0_0_10px_rgba(0,0,0,0.5)]">{timeLeft.Min}</div>
+                      <div className="text-lg sm:text-2xl md:text-3xl font-bold tabular-nums bg-[#111] px-1.5 sm:px-3 py-1 rounded border border-white/10 shadow-[0_0_10px_rgba(0,0,0,0.5)]">{timeLeft.Min}</div>
                       <div className="text-[9px] sm:text-[10px] text-gray-400 uppercase mt-1 tracking-widest">Min</div>
                     </div>
                     <div className="text-center">
-                      <div className="text-xl sm:text-2xl md:text-3xl font-bold tabular-nums bg-[#e0937a]/20 text-[#e0937a] px-2 sm:px-3 py-1 rounded border border-[#e0937a]/30 animate-pulse shadow-[0_0_20px_rgba(224,147,122,0.4)]">{timeLeft.Sek}</div>
+                      <div className="text-lg sm:text-2xl md:text-3xl font-bold tabular-nums bg-[#e0937a]/20 text-[#e0937a] px-1.5 sm:px-3 py-1 rounded border border-[#e0937a]/30 animate-pulse shadow-[0_0_20px_rgba(224,147,122,0.4)]">{timeLeft.Sek}</div>
                       <div className="text-[9px] sm:text-[10px] text-[#e0937a] uppercase mt-1 tracking-widest">Sek</div>
                     </div>
                   </div>
@@ -2644,7 +2737,7 @@ export default function App() {
             </h2>
             <h3 className="font-serif-elegant font-normal text-[#efe7dd] tracking-[-0.02em] leading-[1.12] text-3xl sm:text-4xl lg:text-[42px]">
               Das kostet dich{" "}
-              <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-1 -mb-1 pr-1">
+              <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-2.5 -mb-2.5 pr-2 leading-[1.22]">
                 das Warten
               </span>
             </h3>
@@ -2681,7 +2774,7 @@ export default function App() {
             <div className="mt-6 lg:mt-5 grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8 lg:gap-10 items-center">
               <div className="text-center p-6 lg:px-6 lg:py-5 rounded-xl border border-red-900/30 bg-red-900/10 relative overflow-hidden group hover:border-red-900/50 transition-colors">
                 <h4 className="text-lg sm:text-xl text-gray-300 font-medium mb-1.5">Girokonto / Sparbuch</h4>
-                <p className="text-xs sm:text-sm text-gray-500 mb-3.5 lg:mb-3 font-light">Kaufkraft (bei ~3% Inflation)</p>
+                <p className="text-xs sm:text-sm text-gray-500 mb-3.5 lg:mb-3 font-light">Kaufkraft (bei ~3 % Inflation)</p>
                 <div className="text-4xl lg:text-[40px] leading-[1.1] font-bold tabular-nums text-red-400/90 mb-3.5 lg:mb-3 font-serif-elegant">{kaufkraft.toLocaleString("de-DE")} €</div>
                 <div className="inline-flex items-center gap-1.5 sm:gap-2 text-red-400/90 bg-red-400/10 px-3 py-1.5 sm:px-4 sm:py-2 rounded-full text-xs sm:text-sm font-medium tabular-nums">
                   <TrendingDown className="w-3 h-3 sm:w-4 sm:h-4" /> Verlust von {(startkapital - kaufkraft).toLocaleString("de-DE")} €
@@ -2689,7 +2782,7 @@ export default function App() {
               </div>
               <div className="text-center p-6 lg:px-6 lg:py-5 rounded-xl border border-[#e0937a]/30 bg-[#e0937a]/5 relative overflow-hidden group hover:border-[#e0937a]/60 hover:shadow-[0_0_30px_rgba(224,147,122,0.15)] transition-all duration-500">
                 <h4 className="text-lg sm:text-xl text-[#efe7dd] font-medium mb-1.5">Investiert / Depot</h4>
-                <p className="text-xs sm:text-sm text-gray-400 mb-3.5 lg:mb-3 font-light">Endwert (bei ~8% Rendite p.a.)</p>
+                <p className="text-xs sm:text-sm text-gray-400 mb-3.5 lg:mb-3 font-light">Endwert (bei ~8 % Rendite p.a.)</p>
                 <div className="text-4xl lg:text-[40px] leading-[1.1] font-bold tabular-nums text-[#e0937a] mb-3.5 lg:mb-3 font-serif-elegant drop-shadow-[0_0_10px_rgba(224,147,122,0.4)]">{etfWert.toLocaleString("de-DE")} €</div>
                 <div className="inline-flex items-center gap-1.5 sm:gap-2 text-green-400 bg-green-400/10 px-3 py-1.5 sm:px-4 sm:py-2 rounded-full text-xs sm:text-sm font-medium tabular-nums">
                   <TrendingUp className="w-3 h-3 sm:w-4 sm:h-4" /> Wachstum von {(etfWert - startkapital).toLocaleString("de-DE")} €
@@ -2707,12 +2800,28 @@ export default function App() {
       </section>
 
       {/* QUOTE 3 */}
-      <div className="w-full bg-[#0a0a0a] py-8 lg:py-5 px-5 sm:px-6 text-center border-y border-[#e0937a]/10 relative overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-r from-transparent via-[#e0937a]/5 to-transparent"></div>
-        <p className="relative z-10 text-lg sm:text-xl md:text-2xl font-serif-elegant italic text-[#efe7dd] max-w-4xl mx-auto leading-relaxed px-4">
-          „Das größte Risiko ist, gar kein Risiko einzugehen.“
-          <span className="block mt-3 text-xs sm:text-sm font-sans font-bold text-[#e0937a] tracking-widest uppercase not-italic">— Mark Zuckerberg</span>
-        </p>
+      <div className="w-full bg-[#0a0a0a] relative overflow-hidden">
+        <div
+          aria-hidden="true"
+          className="h-px w-full bg-gradient-to-r from-transparent via-[#e0937a]/25 to-transparent"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-transparent via-[#e0937a]/5 to-transparent pointer-events-none" />
+        <div className="relative z-10 py-8 lg:py-7 px-6">
+          <p className="font-serif-elegant italic text-lg sm:text-[21px] leading-[1.45] text-[#efe7dd]/95 max-w-4xl lg:max-w-5xl mx-auto text-center text-balance">
+            „Das größte Risiko ist, gar kein Risiko einzugehen.“
+          </p>
+          <div className="mt-3.5 flex items-center justify-center gap-3 sm:gap-4 not-italic">
+            <span aria-hidden="true" className="h-px w-7 sm:w-10 bg-gradient-to-r from-transparent to-[#e0937a]/65" />
+            <span className="bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent text-[10.5px] sm:text-[11px] font-medium tracking-[0.28em] uppercase drop-shadow-[0_0_12px_rgba(224,147,122,0.38)] whitespace-nowrap">
+              Mark Zuckerberg
+            </span>
+            <span aria-hidden="true" className="h-px w-7 sm:w-10 bg-gradient-to-l from-transparent to-[#e0937a]/65" />
+          </div>
+        </div>
+        <div
+          aria-hidden="true"
+          className="h-px w-full bg-gradient-to-r from-transparent via-[#e0937a]/25 to-transparent"
+        />
       </div>
 
       {/* FINANZ-RECHNER SEKTION */}
@@ -2732,7 +2841,7 @@ export default function App() {
               className="font-serif-elegant font-normal text-[#efe7dd] tracking-[-0.02em] leading-[1.12] text-3xl sm:text-4xl lg:text-[42px]"
             >
               6{" "}
-              <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-1 -mb-1 pr-1">
+              <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-2.5 -mb-2.5 pr-2 leading-[1.22]">
                 Finanz-Rechner
               </span>
             </h3>
@@ -2792,7 +2901,7 @@ export default function App() {
                   key={tool.num}
                   type="button"
                   onClick={() => tool.onClick()}
-                  className="relative overflow-hidden bg-[#111] border border-white/5 p-5 sm:p-7 rounded-2xl text-left flex flex-col justify-between min-h-[140px] sm:min-h-[160px] group transition-all duration-500 cursor-pointer hover:border-[#e0937a]/50 hover:bg-gradient-to-br hover:from-[#111] hover:to-[#e0937a]/15 hover:-translate-y-2 hover:shadow-[0_15px_40px_-10px_rgba(224,147,122,0.35)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e0937a]/70 min-w-0"
+                  className="relative overflow-hidden bg-[#111] border border-white/5 p-4 sm:p-7 rounded-2xl text-left flex flex-col justify-between min-h-[140px] sm:min-h-[160px] group transition-all duration-500 cursor-pointer hover:border-[#e0937a]/50 hover:bg-gradient-to-br hover:from-[#111] hover:to-[#e0937a]/15 hover:-translate-y-2 hover:shadow-[0_15px_40px_-10px_rgba(224,147,122,0.35)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e0937a]/70 min-w-0"
                 >
                   <span
                     aria-hidden="true"
@@ -2806,7 +2915,7 @@ export default function App() {
                   </div>
 
                   <div className="relative z-10 mt-5 min-w-0 w-full">
-                    <span className="block font-serif-elegant text-base sm:text-xl font-semibold text-[#efe7dd] group-hover:text-[#e0937a] transition-colors leading-snug break-words">
+                    <span className="block font-serif-elegant text-[15px] sm:text-xl font-semibold text-[#efe7dd] group-hover:text-[#e0937a] transition-colors leading-snug break-words">
                       {tool.title}
                     </span>
                     <span className="block text-[11px] sm:text-sm text-gray-400 font-light mt-1 leading-snug break-words">
@@ -2843,7 +2952,7 @@ export default function App() {
             </p>
             <h3 className="font-serif-elegant font-normal text-[#efe7dd] tracking-[-0.02em] leading-[1.12] text-3xl sm:text-4xl lg:text-[42px]">
               Das 16-Modul{" "}
-              <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-1 -mb-1 pr-2">
+              <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-2.5 -mb-2.5 pr-2 leading-[1.22]">
                 Mentoring
               </span>
             </h3>
@@ -2861,7 +2970,7 @@ export default function App() {
                 title: "Das Fundament & Der Neustart",
                 text: "Wir räumen deine Finanzen ein für alle Mal gründlich auf. Wir starten ganz am Anfang und klären einfach und logisch, was Geld überhaupt ist, wie unser modernes Geldsystem funktioniert und warum einfaches Sparen auf dem Sparbuch dich durch die Inflation garantiert ärmer macht. Danach decken wir versteckte Kostenfresser auf, stoppen unüberlegte Spontankäufe und kündigen überflüssige Abos direkt im Live-Call.",
                 result:
-                  "Ein eiserner Notgroschen für ruhigen Schlaf und ein fehlerfrei eingerichtetes Depot. Du verstehst ab jetzt die Spielregeln des Geldes, hast jeden Monat mehr Cash zum Investieren freigeschaufelt und bist zu 100 % startbereit.",
+                  "Ein eiserner Notgroschen für ruhigen Schlaf und ein fehlerfrei eingerichtetes Depot. Du verstehst ab jetzt die Spielregeln des Geldes, hast jeden Monat mehr Cash zum Investieren freigeschaufelt und bist zu 100\u00A0% startbereit.",
               },
               {
                 num: "02",
@@ -2924,7 +3033,8 @@ export default function App() {
               <div className="flex items-center gap-3 mb-3.5">
                 <Target className="w-6 h-6 text-[#e0937a] shrink-0 drop-shadow-[0_0_8px_rgba(224,147,122,0.45)]" />
                 <h4 className="font-serif-elegant font-normal text-xl text-[#efe7dd]">
-                  Das Yagibasan Extra: Die 100-Euro-Challenge
+                  Das Yagibasan Extra: Die{" "}
+                  <span className="whitespace-nowrap">100-Euro-Challenge</span>
                 </h4>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5 lg:gap-8">
@@ -2976,7 +3086,7 @@ export default function App() {
                 className="font-serif-elegant font-normal text-[#efe7dd] tracking-[-0.02em] leading-[1.12] text-3xl sm:text-4xl lg:text-[42px]"
               >
                 Passt das{" "}
-                <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-1 -mb-1 pr-1">
+                <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-2.5 -mb-2.5 pr-2 leading-[1.22]">
                   zu dir?
                 </span>
               </h2>
@@ -3079,7 +3189,7 @@ export default function App() {
 
             {/* Integrierte Abschluss-Leiste */}
             <div className="border-t border-white/[0.08] bg-[#0e0d0c]/90 px-6 sm:px-8 md:px-10 py-6 flex flex-col sm:flex-row items-center justify-between gap-4">
-              <p className="text-sm sm:text-[15px] text-[#cfc6ba] font-light text-center sm:text-left leading-relaxed">
+              <p className="text-sm sm:text-[15px] text-[#cfc6ba] font-light text-center sm:text-left leading-relaxed text-balance">
                 Wenn du dich{" "}
                 <span className="md:hidden">oben</span>
                 <span className="hidden md:inline">links</span>{" "}
@@ -3119,7 +3229,7 @@ export default function App() {
               className="font-serif-elegant font-normal text-[#efe7dd] tracking-[-0.02em] leading-[1.12] text-3xl sm:text-4xl lg:text-[42px]"
             >
               So läuft das{" "}
-              <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-1 -mb-1 pr-1">
+              <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-2.5 -mb-2.5 pr-2 leading-[1.22]">
                 Mentoring
               </span>{" "}
               ab
@@ -3170,7 +3280,7 @@ export default function App() {
                   num: "04",
                   meta: "ÜBERGABE & ABSCHLUSS",
                   title: "Dashboard & Manifest",
-                  text: "Am Ende bekommst du den Zugangscode für alle Bereiche deines Finanz-Dashboards sowie dein vollständiges Investment-Manifest als PDF – mit den fünf Grundsätzen und unserer gemeinsamen Unterschrift. Ab dann triffst du deine Entscheidungen selbstständig und aus eigenem Verständnis heraus, ohne auf mich oder einen Berater angewiesen zu sein.",
+                  text: "Am Ende bekommst du den Zugangscode für alle Bereiche deines Finanz-Dashboards sowie dein vollständiges Investment-Manifest als PDF – mit den sechs Grundsätzen und unserer gemeinsamen Unterschrift. Ab dann triffst du deine Entscheidungen selbstständig und aus eigenem Verständnis heraus, ohne auf mich oder einen Berater angewiesen zu sein.",
                 },
               ].map((step) => (
                 <article
@@ -3234,9 +3344,13 @@ export default function App() {
           <p className="font-serif-elegant italic text-lg sm:text-[21px] leading-[1.45] text-[#efe7dd]/95 max-w-3xl mx-auto text-center">
             „Der erste Schritt, um irgendwohin zu gelangen, besteht darin, zu entscheiden, dass man nicht dort bleiben wird, wo man gerade ist.“
           </p>
-          <p className="mt-2.5 text-[10.5px] tracking-[0.22em] uppercase text-[#e0937a] text-center not-italic">
-            — J.P. Morgan
-          </p>
+          <div className="mt-3.5 flex items-center justify-center gap-3 sm:gap-4 not-italic">
+            <span aria-hidden="true" className="h-px w-7 sm:w-10 bg-gradient-to-r from-transparent to-[#e0937a]/65" />
+            <span className="bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent text-[10.5px] sm:text-[11px] font-medium tracking-[0.28em] uppercase drop-shadow-[0_0_12px_rgba(224,147,122,0.38)] whitespace-nowrap">
+              J.P. Morgan
+            </span>
+            <span aria-hidden="true" className="h-px w-7 sm:w-10 bg-gradient-to-l from-transparent to-[#e0937a]/65" />
+          </div>
         </div>
         <div
           aria-hidden="true"
@@ -3254,7 +3368,7 @@ export default function App() {
             </p>
             <h3 className="font-serif-elegant font-normal text-[#efe7dd] tracking-[-0.02em] leading-[1.12] text-3xl sm:text-4xl lg:text-[42px] mb-3 sm:mb-4">
               Wähle deinen{" "}
-              <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-1 -mb-1 pr-1">
+              <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-2.5 -mb-2.5 pr-2 leading-[1.22]">
                 Weg
               </span>
             </h3>
@@ -3307,10 +3421,10 @@ export default function App() {
             <div className="relative overflow-hidden bg-gradient-to-b from-[#1d1815] via-[#1a1a1a] to-[#151210] border border-[#e0937a]/45 rounded-2xl p-6 sm:p-8 flex flex-col shadow-[0_18px_50px_-15px_rgba(224,147,122,0.28)] hover:border-[#e0937a]/70 hover:shadow-[0_22px_60px_-15px_rgba(224,147,122,0.4)] transition-all duration-500">
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute -top-20 -right-20 w-56 h-56 rounded-full bg-[#e0937a]/12 blur-3xl"
+                className="pointer-events-none absolute -top-20 -right-20 w-56 h-56 rounded-full bg-[#e0937a]/[0.12] blur-3xl"
               />
               <div className="relative z-10 flex flex-col flex-1">
-                <span className="inline-flex w-fit items-center rounded-full border border-[#e0937a]/40 bg-[#e0937a]/12 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-[#e0937a] mb-3 whitespace-nowrap">
+                <span className="inline-flex w-fit items-center rounded-full border border-[#e0937a]/40 bg-[#e0937a]/[0.12] px-3 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-[#e0937a] mb-3 whitespace-nowrap">
                   Persönliche Begleitung
                 </span>
                 <h4 className="text-2xl sm:text-3xl font-serif-elegant font-bold text-[#efe7dd] mb-3">
@@ -3330,6 +3444,12 @@ export default function App() {
                   <li className="flex items-start gap-3">
                     <Check className="w-4 h-4 sm:w-5 sm:h-5 text-[#e0937a] shrink-0 mt-0.5" />
                     <span>
+                      <strong className="font-semibold text-[#efe7dd]">100-Euro-Challenge:</strong> Gemeinsamer Fixkosten- &amp; Abo-Check
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <Check className="w-4 h-4 sm:w-5 sm:h-5 text-[#e0937a] shrink-0 mt-0.5" />
+                    <span>
                       Voller Zugang zum <strong className="font-semibold text-[#efe7dd]">Finanz-Dashboard</strong> (mit persönlichem Zugangscode &amp; PDF-Export)
                     </span>
                   </li>
@@ -3341,7 +3461,11 @@ export default function App() {
                   </li>
                   <li className="flex items-start gap-3">
                     <Check className="w-4 h-4 sm:w-5 sm:h-5 text-[#e0937a] shrink-0 mt-0.5" />
-                    <span>Klare Strukturen ohne Produktverkauf oder Provisionen</span>
+                    <span>Schritt-für-Schritt-Einrichtung von Konten, Depot &amp; Sparplan</span>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <Check className="w-4 h-4 sm:w-5 sm:h-5 text-[#e0937a] shrink-0 mt-0.5" />
+                    <span>Direkter persönlicher Draht – kein Abo, kein Produktverkauf, keine Provisionen</span>
                   </li>
                 </ul>
                 <button
@@ -3373,9 +3497,13 @@ export default function App() {
           <p className="font-serif-elegant italic text-lg sm:text-[21px] leading-[1.45] text-[#efe7dd]/95 max-w-3xl mx-auto text-center">
             „Beherrsche deine Emotionen, oder sie werden dich beherrschen.“
           </p>
-          <p className="mt-2.5 text-[10.5px] tracking-[0.22em] uppercase text-[#e0937a] text-center not-italic">
-            — Stoisches Prinzip
-          </p>
+          <div className="mt-3.5 flex items-center justify-center gap-3 sm:gap-4 not-italic">
+            <span aria-hidden="true" className="h-px w-7 sm:w-10 bg-gradient-to-r from-transparent to-[#e0937a]/65" />
+            <span className="bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent text-[10.5px] sm:text-[11px] font-medium tracking-[0.28em] uppercase drop-shadow-[0_0_12px_rgba(224,147,122,0.38)] whitespace-nowrap">
+              Stoisches Prinzip
+            </span>
+            <span aria-hidden="true" className="h-px w-7 sm:w-10 bg-gradient-to-l from-transparent to-[#e0937a]/65" />
+          </div>
         </div>
         <div
           aria-hidden="true"
@@ -3393,7 +3521,7 @@ export default function App() {
                 <Mail className="w-5 h-5 sm:w-6 sm:h-6 text-[#e0937a] shrink-0" />
                 <span>
                   Mein{" "}
-                  <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_16px_rgba(224,147,122,0.2)] pb-1 -mb-1 pr-1">
+                  <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_16px_rgba(224,147,122,0.2)] pb-2.5 -mb-2.5 pr-2 leading-[1.22]">
                     Newsletter
                   </span>
                 </span>
@@ -3467,7 +3595,7 @@ export default function App() {
             <h2 className="text-[11px] font-bold tracking-[0.24em] uppercase text-[#e0937a] mb-2">Für deinen Start</h2>
             <h3 className="font-serif-elegant font-normal text-[#efe7dd] tracking-[-0.02em] leading-[1.12] text-3xl sm:text-4xl lg:text-[42px] mb-4 sm:mb-6">
               Der einfache{" "}
-              <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-1 -mb-1 pr-1">
+              <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-2.5 -mb-2.5 pr-2 leading-[1.22]">
                 Budgetplaner
               </span>
             </h3>
@@ -3482,7 +3610,7 @@ export default function App() {
                   <input
                     type="email"
                     name="email"
-                    placeholder="Deine E-Mail Adresse"
+                    placeholder="Deine E-Mail-Adresse"
                     className="flex-1 min-h-[48px] bg-[#0f0e0d] border border-white/[0.1] px-4 sm:px-5 py-3 rounded-sm text-[#efe7dd] placeholder:text-[#7a736a] focus:outline-none focus:border-[#e0937a]/60 focus:ring-1 focus:ring-[#e0937a]/30 transition-colors text-sm sm:text-base"
                     required
                   />
@@ -3559,7 +3687,7 @@ export default function App() {
             <h2 className="text-[11px] font-bold tracking-[0.24em] uppercase text-[#e0937a] mb-2">Die Basics</h2>
             <h3 className="font-serif-elegant font-normal text-[#efe7dd] tracking-[-0.02em] leading-[1.12] text-3xl sm:text-4xl lg:text-[42px] mb-10 sm:mb-12">
               Meine{" "}
-              <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-1 -mb-1 pr-1">
+              <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-2.5 -mb-2.5 pr-2 leading-[1.22]">
                 Empfehlungen
               </span>
             </h3>
@@ -3591,11 +3719,11 @@ export default function App() {
           <div className="text-center mb-10 sm:mb-14">
             <h3 className="font-serif-elegant font-normal text-[#efe7dd] tracking-[-0.02em] leading-[1.12] text-3xl sm:text-4xl lg:text-[42px] mb-3 sm:mb-4">
               Hast du noch{" "}
-              <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-1 -mb-1 pr-1">
+              <span className="inline-block italic font-serif-elegant font-normal bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-2.5 -mb-2.5 pr-2 leading-[1.22]">
                 Fragen?
               </span>
             </h3>
-            <p className="not-italic text-[#cfc6ba] font-light text-sm sm:text-base">Bevor du dich entscheidest, findest du hier die wichtigsten Antworten rund um die Pakete und das Mentoring.</p>
+            <p className="not-italic text-[#cfc6ba] font-light text-sm sm:text-base text-balance">Bevor du dich entscheidest, findest du hier die wichtigsten Antworten rund um die Pakete und das Mentoring.</p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 items-start">
             {faqs.map((faq, index) => (
@@ -3631,9 +3759,13 @@ export default function App() {
           <p className="font-serif-elegant italic text-lg sm:text-[21px] leading-[1.45] text-[#efe7dd]/95 max-w-3xl mx-auto text-center">
             „Das Schicksal mischt die Karten, aber du spielst das Spiel.“
           </p>
-          <p className="mt-2.5 text-[10.5px] tracking-[0.22em] uppercase text-[#e0937a] text-center not-italic">
-            — Marc Aurel
-          </p>
+          <div className="mt-3.5 flex items-center justify-center gap-3 sm:gap-4 not-italic">
+            <span aria-hidden="true" className="h-px w-7 sm:w-10 bg-gradient-to-r from-transparent to-[#e0937a]/65" />
+            <span className="bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent text-[10.5px] sm:text-[11px] font-medium tracking-[0.28em] uppercase drop-shadow-[0_0_12px_rgba(224,147,122,0.38)] whitespace-nowrap">
+              Marc Aurel
+            </span>
+            <span aria-hidden="true" className="h-px w-7 sm:w-10 bg-gradient-to-l from-transparent to-[#e0937a]/65" />
+          </div>
         </div>
         <div
           aria-hidden="true"

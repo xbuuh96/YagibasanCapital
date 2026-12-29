@@ -449,7 +449,7 @@ export const BudgetRechnerModal: React.FC<BudgetRechnerModalProps> = ({
     <div
       onMouseDown={handleBackdropMouseDown}
       onClick={handleBackdropClick}
-      className="fixed inset-0 z-[200] flex items-start sm:items-center justify-center overflow-y-auto bg-[#0a0a0a]/92 p-0 sm:p-6 backdrop-blur-md font-['Montserrat',sans-serif] text-[#efe7dd]"
+      className="fixed inset-0 z-[200] flex items-start sm:items-center justify-center overflow-y-auto bg-[#0a0a0a]/[0.92] p-0 sm:p-6 backdrop-blur-md font-['Montserrat',sans-serif] text-[#efe7dd]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="budget-rechner-title"
@@ -550,8 +550,8 @@ export const BudgetRechnerModal: React.FC<BudgetRechnerModalProps> = ({
             </span>
           </div>
 
-          <div className="mt-2.5 flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0 flex-1 pr-2">
+          <div className="mt-2.5 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+            <div className="min-w-0 flex-1 sm:pr-2">
               <h2
                 id="budget-rechner-title"
                 className="font-serif-elegant text-2xl sm:text-3xl font-semibold tracking-tight text-[#efe7dd]"
@@ -700,7 +700,7 @@ export const BudgetRechnerModal: React.FC<BudgetRechnerModalProps> = ({
                       onClick={() => handleSelectPreset(preset)}
                       className={`min-h-[44px] w-full rounded-xl border px-3.5 py-3 text-left transition cursor-pointer ${
                         isSelected
-                          ? 'border-[#e0937a]/80 bg-[#e0937a]/12 shadow-[0_0_20px_rgba(224,147,122,0.14)]'
+                          ? 'border-[#e0937a]/80 bg-[#e0937a]/[0.12] shadow-[0_0_20px_rgba(224,147,122,0.14)]'
                           : 'border-white/10 bg-[#0a0a0a]/80 hover:border-[#e0937a]/45'
                       }`}
                     >

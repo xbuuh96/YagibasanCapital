@@ -1,4 +1,46 @@
-.App {
-  font-family: sans-serif;
-  text-align: center;
+/* Globale Quiet-Luxury-Scrollbars (dunkles Espresso & gebürstetes Kupfer) */
+html {
+  scrollbar-gutter: stable;
+}
+
+@media screen {
+  html,
+  body,
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #6b4c3f #14110f;
+  }
+
+  *::-webkit-scrollbar {
+    width: 5px;
+    height: 5px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: #14110f;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: #5a4238;
+    border-radius: 9999px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background: #e0937a;
+  }
+
+  *::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
+  *::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+}
+
+/* Native select Fallback: dunkle System-Popups, falls je ein Sonder-Select verbleibt */
+select {
+  color-scheme: dark;
 }

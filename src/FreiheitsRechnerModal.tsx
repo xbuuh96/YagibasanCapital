@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   X,
+  ArrowLeft,
   ArrowRight,
   Compass,
   Target,
@@ -12,6 +13,7 @@ import {
   ChevronDown,
   Sparkles,
   TrendingUp,
+  Camera,
 } from 'lucide-react';
 
 export interface FreiheitsRechnerModalProps {
@@ -602,6 +604,8 @@ export const FreiheitsRechnerModal: React.FC<FreiheitsRechnerModalProps> = ({
   const [isTableOpen, setIsTableOpen] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
   const [headerLogoError, setHeaderLogoError] = useState<boolean>(false);
+  const [isScreenshotMode, setIsScreenshotMode] = useState<boolean>(false);
+  const [screenshotLogoError, setScreenshotLogoError] = useState<boolean>(false);
 
   const copyTimerRef = useRef<number | null>(null);
   const mouseDownOnBackdropRef = useRef<boolean>(false);
@@ -654,19 +658,23 @@ export const FreiheitsRechnerModal: React.FC<FreiheitsRechnerModalProps> = ({
     setSelectedYear(null);
   }, [prefilledStartCapital, prefilledMonthlySavings, prefillVersion]);
 
-  // ESC-Taste schließt das Modal
+  // ESC-Taste schließt zuerst die Screenshot-Ansicht, danach das Modal
   useEffect(() => {
     if (!isOpen) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && onClose) {
-        onClose();
+      if (event.key === 'Escape') {
+        if (isScreenshotMode) {
+          setIsScreenshotMode(false);
+        } else if (onClose) {
+          onClose();
+        }
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, isScreenshotMode, onClose]);
 
   const forwardResult = useMemo(
     () =>
@@ -806,11 +814,13 @@ export const FreiheitsRechnerModal: React.FC<FreiheitsRechnerModalProps> = ({
   }
 
   const handleBackdropMouseDown = (event: React.MouseEvent<HTMLDivElement>) => {
-    mouseDownOnBackdropRef.current = event.target === event.currentTarget;
+    mouseDownOnBackdropRef.current =
+      !isScreenshotMode && event.target === event.currentTarget;
   };
 
   const handleBackdropClick = (event: React.MouseEvent<HTMLDivElement>) => {
     if (
+      !isScreenshotMode &&
       mouseDownOnBackdropRef.current &&
       event.target === event.currentTarget
     ) {
@@ -827,6 +837,7 @@ export const FreiheitsRechnerModal: React.FC<FreiheitsRechnerModalProps> = ({
   };
 
   const handleReset = () => {
+    setIsScreenshotMode(false);
     setCalcTab('forward');
     setAge(LIMITS.age.defaultValue);
     setAgeInput(String(LIMITS.age.defaultValue));
@@ -1186,7 +1197,7 @@ export const FreiheitsRechnerModal: React.FC<FreiheitsRechnerModalProps> = ({
     <div
       onMouseDown={handleBackdropMouseDown}
       onClick={handleBackdropClick}
-      className="fixed inset-0 z-[200] flex items-start sm:items-center justify-center overflow-y-auto bg-[#0a0a0a]/92 p-0 sm:p-6 backdrop-blur-md font-['Montserrat',sans-serif] text-[#efe7dd]"
+      className="fixed inset-0 z-[200] flex items-start sm:items-center justify-center overflow-y-auto bg-[#0a0a0a]/[0.92] p-0 sm:p-6 backdrop-blur-md font-['Montserrat',sans-serif] text-[#efe7dd]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="freiheits-rechner-title"
@@ -1260,6 +1271,429 @@ export const FreiheitsRechnerModal: React.FC<FreiheitsRechnerModalProps> = ({
       `}</style>
 
       {/* Mobile: Fullscreen/Scroll-Sheet; Desktop: Zentriertes Dark-Luxury-Modal (max-w-2xl) */}
+      {/* Screenshot-Modus: Kompakte Ergebnis-Karte für Smartphone-Screenshots */}
+      {isScreenshotMode ? (() => {
+        const scW = 320;
+        const scH = 84;
+        const scPadX = 6;
+        const scPadTop = 18;
+        const scPadBottom = 6;
+        const scPlotW = scW - scPadX * 2;
+        const scPlotH = scH - scPadTop - scPadBottom;
+        const scPts = [
+          { year: 0, totalBalance: Math.max(0, currentWealth) },
+          ...activeSeries.map((p) => ({
+            year: p.year,
+            totalBalance: Math.max(0, p.totalBalance),
+          })),
+        ];
+        const scMaxVal =
+          Math.max(
+            1,
+            activeTargetWealth,
+            currentWealth,
+            ...scPts.map((p) => p.totalBalance)
+          ) * 1.15;
+        const scMaxYear = Math.max(1, activeChartYears);
+        const toX = (yr: number) => scPadX + (yr / scMaxYear) * scPlotW;
+        const toY = (val: number) =>
+          scPadTop + scPlotH - (Math.max(0, val) / scMaxVal) * scPlotH;
+        const curvePath = scPts
+          .map(
+            (p, idx) =>
+              `${idx === 0 ? 'M' : 'L'} ${toX(p.year).toFixed(1)} ${toY(
+                p.totalBalance
+              ).toFixed(1)}`
+          )
+          .join(' ');
+        const areaPath = `${curvePath} L ${toX(scMaxYear).toFixed(1)} ${(
+          scPadTop + scPlotH
+        ).toFixed(1)} L ${toX(0).toFixed(1)} ${(scPadTop + scPlotH).toFixed(
+          1
+        )} Z`;
+        const targetLineY = toY(activeTargetWealth);
+        const endPt = scPts[scPts.length - 1];
+        const endPctX = (toX(endPt.year) / scW) * 100;
+        const endPctY = (toY(endPt.totalBalance) / scH) * 100;
+        const endBadgeLabel =
+          calcTab === 'forward'
+            ? forwardResult.alreadyReached
+              ? 'Erreicht'
+              : forwardResult.targetAgeRounded !== null
+              ? `Frei ab ${forwardResult.targetAgeRounded}`
+              : `>${age + MAX_SIMULATION_YEARS} J.`
+            : `Alter ${targetAgeResult.safeTargetAge}`;
+        const activeTargetWealthRounded = Math.round(activeTargetWealth);
+
+        return (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="my-auto flex w-full max-w-md flex-col items-center justify-center px-3 py-4"
+          >
+            <div className="mb-3 flex items-center gap-2 rounded-full border border-[#e0937a]/30 bg-[#1a1a1a]/90 px-3.5 py-1.5 text-xs text-[#efe7dd]/80">
+              <Camera className="h-3.5 w-3.5 text-[#e0937a]" />
+              <span>Bereit für deinen Handy-Screenshot</span>
+            </div>
+
+            <div className="relative w-full overflow-hidden rounded-2xl border border-[#e0937a]/50 bg-gradient-to-b from-[#1a1a1a] via-[#111111] to-[#0a0a0a] p-4 sm:p-6 shadow-[0_24px_70px_rgba(0,0,0,0.88)]">
+              <div className="pointer-events-none absolute -top-24 left-1/2 h-44 w-72 -translate-x-1/2 rounded-full bg-[#e0937a]/[0.12] blur-3xl" />
+              <div className="relative z-10 flex flex-col space-y-3">
+                {/* Karten-Kopf */}
+                <div className="flex flex-col items-center gap-2 border-b border-white/10 pb-3">
+                  {!screenshotLogoError ? (
+                    <img
+                      src={LOGO_SRC}
+                      alt="Yagibasan Capital Logo"
+                      onError={() => setScreenshotLogoError(true)}
+                      className="h-11 w-auto object-contain drop-shadow-[0_0_10px_rgba(224,147,122,0.22)]"
+                    />
+                  ) : (
+                    <span className="font-serif-elegant text-lg font-semibold tracking-wider text-[#efe7dd]">
+                      YAGIBASAN <span className="text-[#e0937a]">CAPITAL</span>
+                    </span>
+                  )}
+                  <span className="inline-flex items-center rounded-full border border-[#e0937a]/35 bg-[#e0937a]/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#e0937a] whitespace-nowrap">
+                    {calcTab === 'forward'
+                      ? 'Wann bin ich frei?'
+                      : 'Zielalter-Check'}
+                  </span>
+                </div>
+
+                {calcTab === 'forward' ? (
+                  <>
+                    {/* Hauptkennzahl: Dauer bis zur Freiheit */}
+                    <div className="text-center">
+                      <p className="text-[10px] uppercase tracking-[0.16em] text-neutral-400">
+                        Zeit bis zur Unabhängigkeit
+                      </p>
+                      <p className="mt-0.5 font-serif-elegant text-3xl font-bold tracking-tight tabular-nums">
+                        <span className="bg-gradient-to-r from-[#c07a63] via-[#e0937a] to-[#efe7dd] bg-clip-text text-transparent">
+                          {formatDurationLabel(
+                            forwardResult.monthsToGoal,
+                            forwardResult.alreadyReached
+                          )}
+                        </span>
+                      </p>
+                      <div className="mt-1.5 flex justify-center">
+                        <span className="inline-flex items-center rounded-full border border-[#e0937a]/35 bg-[#0a0a0a]/80 px-2.5 py-0.5 text-[11px] font-medium text-[#efe7dd] tabular-nums whitespace-nowrap">
+                          {forwardResult.alreadyReached
+                            ? `Ziel bereits mit ${age} J. erreicht`
+                            : forwardResult.targetAgeRounded !== null
+                            ? `Zielalter: ${forwardResult.targetAgeRounded} Jahre`
+                            : `Über ${age + MAX_SIMULATION_YEARS} Jahre`}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* 2er-KPIs + schlanker Fortschrittsbalken */}
+                    <div className="space-y-2">
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="rounded-xl border border-white/10 bg-[#0a0a0a]/80 px-3 py-2">
+                          <p className="text-[10px] uppercase tracking-[0.1em] text-neutral-400">
+                            Zielvermögen
+                          </p>
+                          <p className="mt-0.5 text-sm font-bold text-[#efe7dd] tabular-nums">
+                            {formatEuro(forwardResult.targetWealth)}
+                          </p>
+                        </div>
+                        <div className="rounded-xl border border-[#e0937a]/35 bg-[#0a0a0a]/80 px-3 py-2">
+                          <p className="text-[10px] uppercase tracking-[0.1em] text-[#e0937a]">
+                            Passives Netto / Mt.
+                          </p>
+                          <p className="mt-0.5 text-sm font-bold text-[#e0937a] tabular-nums">
+                            {formatEuro(forwardResult.passiveMonthlyNet)}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[10px] tabular-nums text-neutral-400">
+                          <span>
+                            Fortschritt:{' '}
+                            <strong className="text-[#efe7dd]">
+                              {formatPercent(forwardResult.progressPercent, 0)}
+                            </strong>
+                          </span>
+                          <span className="font-semibold text-[#e0937a]">
+                            Faktor {formatMultiplier(forwardResult.multiplier)}
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full border border-white/5 bg-[#1a1a1a]">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-[#c07a63] to-[#e0937a]"
+                            style={{
+                              width: `${Math.min(
+                                100,
+                                Math.max(0, forwardResult.progressPercent)
+                              )}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    {/* Hauptkennzahl: Benötigte Soll-Sparrate */}
+                    <div className="text-center">
+                      <p className="text-[10px] uppercase tracking-[0.16em] text-neutral-400">
+                        Benötigte Soll-Sparrate (Zielalter{' '}
+                        {targetAgeResult.safeTargetAge})
+                      </p>
+                      <p className="mt-0.5 font-serif-elegant text-3xl font-bold tracking-tight tabular-nums">
+                        <span className="bg-gradient-to-r from-[#c07a63] via-[#e0937a] to-[#efe7dd] bg-clip-text text-transparent">
+                          {formatEuro(targetAgeResult.requiredMonthlySavings)} /
+                          Mt.
+                        </span>
+                      </p>
+                      <div className="mt-1.5 flex justify-center">
+                        <span
+                          className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium tabular-nums whitespace-nowrap ${
+                            targetAgeResult.isGoalMet
+                              ? 'border-[#e0937a]/45 bg-[#e0937a]/15 text-[#f3c1ae]'
+                              : 'border-white/20 bg-[#0a0a0a]/80 text-[#efe7dd]'
+                          }`}
+                        >
+                          {targetAgeResult.isGoalMet
+                            ? `Puffer: +${formatEuro(
+                                Math.abs(targetAgeResult.gapOrBuffer)
+                              )}`
+                            : `Lücke: -${formatEuro(
+                                Math.abs(targetAgeResult.gapOrBuffer)
+                              )}`}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* 2er-KPIs + schlanker Zieldeckungs-Balken */}
+                    <div className="space-y-2">
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="rounded-xl border border-white/10 bg-[#0a0a0a]/80 px-3 py-2">
+                          <p className="text-[10px] uppercase tracking-[0.1em] text-neutral-400">
+                            Benötigtes Kapital
+                          </p>
+                          <p className="mt-0.5 text-sm font-bold text-[#efe7dd] tabular-nums">
+                            {formatEuro(targetAgeResult.targetWealth)}
+                          </p>
+                        </div>
+                        <div className="rounded-xl border border-[#e0937a]/35 bg-[#0a0a0a]/80 px-3 py-2">
+                          <p className="text-[10px] uppercase tracking-[0.1em] text-[#e0937a]">
+                            Projiziertes Verm.
+                          </p>
+                          <p className="mt-0.5 text-sm font-bold text-[#e0937a] tabular-nums">
+                            {formatEuro(targetAgeResult.projectedWealth)}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[10px] tabular-nums text-neutral-400">
+                          <span>Zieldeckung</span>
+                          <span className="font-semibold text-[#e0937a]">
+                            {formatPercent(targetAgeResult.coveragePercent, 0)}
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full border border-white/5 bg-[#1a1a1a]">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-[#c07a63] to-[#e0937a]"
+                            style={{
+                              width: `${Math.min(
+                                100,
+                                Math.max(0, targetAgeResult.coveragePercent)
+                              )}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {/* Kompakte Freiheits-Pfad-Grafik */}
+                <div className="rounded-xl border border-white/10 bg-[#0a0a0a]/80 p-3">
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-neutral-400">
+                      Dein Weg zur Freiheit
+                    </span>
+                    <span className="inline-flex items-center rounded-full border border-[#e0937a]/40 bg-[#e0937a]/15 px-2 py-0.5 text-[10px] font-semibold text-[#e0937a] tabular-nums whitespace-nowrap">
+                      Ziel: {formatAxisEuro(activeTargetWealthRounded)}
+                    </span>
+                  </div>
+
+                  <div className="relative h-[84px] w-full">
+                    <svg
+                      viewBox={`0 0 ${scW} ${scH}`}
+                      preserveAspectRatio="none"
+                      className="block h-full w-full overflow-visible"
+                      aria-hidden="true"
+                    >
+                      <defs>
+                        <linearGradient
+                          id="freiheitScArea"
+                          x1="0"
+                          y1="0"
+                          x2="0"
+                          y2="1"
+                        >
+                          <stop offset="0%" stopColor="#e0937a" stopOpacity="0.34" />
+                          <stop offset="100%" stopColor="#e0937a" stopOpacity="0.02" />
+                        </linearGradient>
+                      </defs>
+                      <line
+                        x1={scPadX}
+                        y1={targetLineY}
+                        x2={scW - scPadX}
+                        y2={targetLineY}
+                        stroke="rgba(239,231,221,0.42)"
+                        strokeWidth="1.2"
+                        strokeDasharray="3 3"
+                        vectorEffect="non-scaling-stroke"
+                      />
+                      <path d={areaPath} fill="url(#freiheitScArea)" />
+                      <path
+                        d={curvePath}
+                        fill="none"
+                        stroke="#e0937a"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        vectorEffect="non-scaling-stroke"
+                      />
+                    </svg>
+
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        left: `${endPctX}%`,
+                        top: `${endPctY}%`,
+                      }}
+                      className="pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#efe7dd] bg-[#e0937a] shadow-[0_0_10px_rgba(224,147,122,0.9)]"
+                    />
+                    <span
+                      style={{
+                        right: '0%',
+                        top: `${
+                          endPctY > 42
+                            ? Math.max(4, endPctY - 26)
+                            : Math.min(72, endPctY + 12)
+                        }%`,
+                      }}
+                      className="pointer-events-none absolute rounded-full border border-[#e0937a]/55 bg-[#141414]/95 px-2 py-0.5 text-[9.5px] font-semibold leading-none text-[#f3c1ae] tabular-nums whitespace-nowrap shadow-[0_4px_12px_rgba(0,0,0,0.65)]"
+                    >
+                      {endBadgeLabel}
+                    </span>
+                  </div>
+                </div>
+
+                {/* 1-Zeilen-Klartext-Fazit */}
+                <p className="rounded-lg border border-white/5 bg-[#0a0a0a]/65 px-3.5 py-2 text-center text-[11px] leading-snug text-neutral-300 text-balance">
+                  {calcTab === 'forward' ? (
+                    forwardResult.alreadyReached ? (
+                      <>
+                        Dein Kapital trägt deine{' '}
+                        <strong className="font-semibold text-[#e0937a] tabular-nums">
+                          {formatEuro(monthlyExpenses)}/Mt.
+                        </strong>{' '}
+                        bereits heute komplett allein.
+                      </>
+                    ) : forwardResult.targetAgeRounded !== null ? (
+                      <>
+                        Mit{' '}
+                        <strong className="font-semibold text-[#efe7dd] tabular-nums">
+                          {formatEuro(monthlySavings)}/Mt.
+                        </strong>{' '}
+                        trägt dein Kapital ab{' '}
+                        <strong className="font-semibold text-[#e0937a] tabular-nums">
+                          Alter {forwardResult.targetAgeRounded}
+                        </strong>{' '}
+                        deine{' '}
+                        <strong className="font-semibold text-[#efe7dd] tabular-nums">
+                          {formatEuro(monthlyExpenses)}/Mt.
+                        </strong>{' '}
+                        komplett allein.
+                      </>
+                    ) : (
+                      <>
+                        Mit{' '}
+                        <strong className="font-semibold text-[#efe7dd] tabular-nums">
+                          {formatEuro(monthlySavings)}/Mt.
+                        </strong>{' '}
+                        reicht der Zeitraum von {MAX_SIMULATION_YEARS} J. noch
+                        nicht für{' '}
+                        <strong className="font-semibold text-[#e0937a] tabular-nums">
+                          {formatEuro(monthlyExpenses)}/Mt.
+                        </strong>
+                      </>
+                    )
+                  ) : (
+                    <>
+                      Für{' '}
+                      <strong className="font-semibold text-[#efe7dd] tabular-nums">
+                        Alter {targetAgeResult.safeTargetAge}
+                      </strong>{' '}
+                      brauchst du{' '}
+                      <strong className="font-semibold text-[#e0937a] tabular-nums">
+                        {formatEuro(targetAgeResult.requiredMonthlySavings)}/Mt.
+                      </strong>{' '}
+                      Sparrate (aktuell:{' '}
+                      <strong className="font-semibold text-[#efe7dd] tabular-nums">
+                        {targetAgeResult.isGoalMet
+                          ? `Puffer +${formatEuro(
+                              Math.abs(targetAgeResult.gapOrBuffer)
+                            )}`
+                          : `Lücke -${formatEuro(
+                              Math.abs(targetAgeResult.gapOrBuffer)
+                            )}`}
+                      </strong>
+                      ).
+                    </>
+                  )}
+                </p>
+
+                {/* Kompakte Basiszeile (kein abgerissenes „4,0 %“) */}
+                <p className="text-center text-[10.5px] leading-relaxed text-neutral-400 tabular-nums text-balance">
+                  {age} J. · {formatEuro(currentWealth)} ·{' '}
+                  {formatEuro(monthlySavings)}/Mt. ·{' '}
+                  {formatEuro(monthlyExpenses)}/Mt. Wunsch ·{' '}
+                  <span className="whitespace-nowrap">
+                    {withdrawalMode === 'perpetual'
+                      ? `Kapitalerhalt ${formatPercent(withdrawalRate, 1, 1)}`
+                      : 'Kapitalverzehr'}
+                  </span>
+                  {includeTaxes && (
+                    <>
+                      {' '}
+                      · <span className="whitespace-nowrap">inkl. Steuer</span>
+                    </>
+                  )}
+                </p>
+
+                {/* Marken-Footer */}
+                <div className="flex flex-col items-center border-t border-white/10 pt-3 text-center">
+                  <p className="font-serif-elegant text-[11px] font-medium uppercase tracking-[0.32em] text-[#efe7dd]/90">
+                    WERTE FÜR GENERATIONEN
+                  </p>
+                  <p className="mt-1 text-[10px] font-medium tracking-[0.22em] text-[#e0937a]/80">
+                    yagibasan-capital.de
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-4 flex flex-col items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setIsScreenshotMode(false)}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-white/15 bg-[#1a1a1a] px-5 py-2.5 text-xs sm:text-sm font-medium text-[#efe7dd] transition hover:border-[#e0937a]/60 hover:bg-[#222222] cursor-pointer"
+              >
+                <ArrowLeft className="h-4 w-4 text-[#e0937a]" />
+                <span>Zurück zur Bearbeitung</span>
+              </button>
+              <span className="text-[11px] text-neutral-500">
+                Oder ESC-Taste drücken zum Zurückkehren
+              </span>
+            </div>
+          </div>
+        );
+      })() : (
       <div
         onClick={(e) => e.stopPropagation()}
         className="relative min-h-screen sm:min-h-0 sm:my-auto w-full max-w-2xl overflow-hidden rounded-none sm:rounded-2xl border-0 sm:border sm:border-white/10 bg-[#111111] shadow-[0_25px_80px_rgba(0,0,0,0.85)]"
@@ -1280,14 +1714,14 @@ export const FreiheitsRechnerModal: React.FC<FreiheitsRechnerModalProps> = ({
             </button>
           )}
 
-          <div className="flex flex-wrap items-center gap-2.5 pr-12 sm:gap-3">
-            <div className="flex items-center">
+          <div className="flex flex-wrap items-center justify-center gap-2.5 px-12 sm:justify-start sm:gap-3 sm:pl-0 sm:pr-11">
+            <div className="flex w-full items-center justify-center sm:w-auto sm:justify-start">
               {!headerLogoError ? (
                 <img
                   src={LOGO_SRC}
                   alt="Yagibasan Capital Logo"
                   onError={() => setHeaderLogoError(true)}
-                  className="h-8 sm:h-10 w-auto object-contain drop-shadow-[0_0_10px_rgba(224,147,122,0.22)]"
+                  className="h-9 sm:h-10 w-auto object-contain drop-shadow-[0_0_10px_rgba(224,147,122,0.22)]"
                 />
               ) : (
                 <span className="font-serif-elegant text-base sm:text-lg font-semibold tracking-wider text-[#efe7dd]">
@@ -1393,7 +1827,7 @@ export const FreiheitsRechnerModal: React.FC<FreiheitsRechnerModalProps> = ({
                       >
                         Gewünschtes Zielalter
                       </label>
-                      <span className="rounded-full border border-[#e0937a]/40 bg-[#e0937a]/12 px-2 py-0.5 text-[10px] font-semibold text-[#e0937a] tabular-nums whitespace-nowrap">
+                      <span className="rounded-full border border-[#e0937a]/40 bg-[#e0937a]/[0.12] px-2 py-0.5 text-[10px] font-semibold text-[#e0937a] tabular-nums whitespace-nowrap">
                         in {targetAgeResult.horizonYears}{' '}
                         {targetAgeResult.horizonYears === 1 ? 'Jahr' : 'Jahren'}
                       </span>
@@ -1854,7 +2288,7 @@ export const FreiheitsRechnerModal: React.FC<FreiheitsRechnerModalProps> = ({
                   onClick={() => setWithdrawalMode('perpetual')}
                   className={`flex min-h-[44px] flex-col items-start justify-between rounded-xl border p-3.5 text-left transition-all duration-200 cursor-pointer ${
                     withdrawalMode === 'perpetual'
-                      ? 'border-[#e0937a] bg-[#e0937a]/12 shadow-[0_0_20px_rgba(224,147,122,0.14)]'
+                      ? 'border-[#e0937a] bg-[#e0937a]/[0.12] shadow-[0_0_20px_rgba(224,147,122,0.14)]'
                       : 'border-white/10 bg-[#0a0a0a]/75 hover:border-[#e0937a]/45'
                   }`}
                 >
@@ -1886,7 +2320,7 @@ export const FreiheitsRechnerModal: React.FC<FreiheitsRechnerModalProps> = ({
                   onClick={() => setWithdrawalMode('depletion')}
                   className={`flex min-h-[44px] flex-col items-start justify-between rounded-xl border p-3.5 text-left transition-all duration-200 cursor-pointer ${
                     withdrawalMode === 'depletion'
-                      ? 'border-[#e0937a] bg-[#e0937a]/12 shadow-[0_0_20px_rgba(224,147,122,0.14)]'
+                      ? 'border-[#e0937a] bg-[#e0937a]/[0.12] shadow-[0_0_20px_rgba(224,147,122,0.14)]'
                       : 'border-white/10 bg-[#0a0a0a]/75 hover:border-[#e0937a]/45'
                   }`}
                 >
@@ -1944,7 +2378,7 @@ export const FreiheitsRechnerModal: React.FC<FreiheitsRechnerModalProps> = ({
                             aria-pressed={isActive}
                             className={`inline-flex min-h-[44px] sm:min-h-[38px] w-full items-center justify-center rounded-lg border px-2.5 text-xs font-semibold whitespace-nowrap tabular-nums transition cursor-pointer ${
                               isActive
-                                ? 'border-[#e0937a] bg-[#e0937a]/18 text-[#efe7dd] shadow-[0_0_12px_rgba(224,147,122,0.18)]'
+                                ? 'border-[#e0937a] bg-[#e0937a]/[0.18] text-[#efe7dd] shadow-[0_0_12px_rgba(224,147,122,0.18)]'
                                 : 'border-white/10 bg-[#141414] text-neutral-400 hover:border-[#e0937a]/45 hover:text-[#efe7dd]'
                             }`}
                           >
@@ -2033,7 +2467,7 @@ export const FreiheitsRechnerModal: React.FC<FreiheitsRechnerModalProps> = ({
 
           {/* 3. Ergebnisbereich */}
           <div className="relative overflow-hidden rounded-2xl border border-[#e0937a]/50 bg-gradient-to-b from-[#1a1a1a] via-[#111111] to-[#0a0a0a] p-5 sm:p-7 shadow-[0_16px_50px_rgba(0,0,0,0.65)]">
-            <div className="pointer-events-none absolute -top-24 left-1/2 h-48 w-72 -translate-x-1/2 rounded-full bg-[#e0937a]/12 blur-3xl" />
+            <div className="pointer-events-none absolute -top-24 left-1/2 h-48 w-72 -translate-x-1/2 rounded-full bg-[#e0937a]/[0.12] blur-3xl" />
 
             <div className="relative z-10 space-y-5">
               {calcTab === 'forward' ? (
@@ -2054,7 +2488,7 @@ export const FreiheitsRechnerModal: React.FC<FreiheitsRechnerModalProps> = ({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-[#e0937a]/40 bg-[#e0937a]/12 px-3 py-1 text-xs font-semibold text-[#e0937a] tabular-nums whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-[#e0937a]/40 bg-[#e0937a]/[0.12] px-3 py-1 text-xs font-semibold text-[#e0937a] tabular-nums whitespace-nowrap">
                         <span>Zielalter:</span>
                         <span className="text-[#efe7dd]">
                           {forwardResult.targetAgeRounded !== null
@@ -2166,7 +2600,7 @@ export const FreiheitsRechnerModal: React.FC<FreiheitsRechnerModalProps> = ({
                       <span
                         className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold tabular-nums whitespace-nowrap ${
                           taIsGoalMet
-                            ? 'border-[#e0937a]/55 bg-[#e0937a]/18 text-[#e0937a]'
+                            ? 'border-[#e0937a]/55 bg-[#e0937a]/[0.18] text-[#e0937a]'
                             : 'border-white/15 bg-[#0a0a0a]/85 text-[#efe7dd]'
                         }`}
                       >
@@ -2892,23 +3326,35 @@ export const FreiheitsRechnerModal: React.FC<FreiheitsRechnerModalProps> = ({
               </button>
             </div>
 
-            <button
-              type="button"
-              onClick={handleCopyResult}
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-[#0a0a0a]/80 px-4 py-3 text-xs sm:text-sm font-medium text-[#efe7dd] transition hover:border-[#e0937a]/60 hover:text-[#e0937a] cursor-pointer"
-            >
-              {copied ? (
-                <>
-                  <Check className="h-4 w-4 text-[#e0937a]" />
-                  <span>Ergebnis kopiert</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="h-4 w-4 text-[#e0937a]" />
-                  <span>Ergebnis kopieren</span>
-                </>
-              )}
-            </button>
+            {/* Sekundäre Aktionen: Screenshot-Ansicht (nur mobil) & Ergebnis kopieren */}
+            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => setIsScreenshotMode(true)}
+                className="inline-flex min-h-[44px] md:hidden items-center justify-center gap-2 rounded-xl border border-white/15 bg-[#1a1a1a] px-4 py-3 text-xs sm:text-sm font-medium text-[#efe7dd] transition hover:border-[#e0937a]/60 hover:bg-[#222222] cursor-pointer"
+              >
+                <Camera className="h-4 w-4 text-[#e0937a]" />
+                <span>Screenshot-Ansicht</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleCopyResult}
+                className="inline-flex min-h-[44px] md:col-span-2 items-center justify-center gap-2 rounded-xl border border-white/15 bg-[#0a0a0a]/80 px-4 py-3 text-xs sm:text-sm font-medium text-[#efe7dd] transition hover:border-[#e0937a]/60 hover:text-[#e0937a] cursor-pointer"
+              >
+                {copied ? (
+                  <>
+                    <Check className="h-4 w-4 text-[#e0937a]" />
+                    <span>Ergebnis kopiert</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-4 w-4 text-[#e0937a]" />
+                    <span>Ergebnis kopieren</span>
+                  </>
+                )}
+              </button>
+            </div>
 
             <p className="pt-1 text-center text-[11px] leading-relaxed text-[#efe7dd]/55">
               Hinweis: Dieser Rechner dient ausschließlich der allgemeinen
@@ -2919,6 +3365,7 @@ export const FreiheitsRechnerModal: React.FC<FreiheitsRechnerModalProps> = ({
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 };

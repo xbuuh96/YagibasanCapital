@@ -17,8 +17,8 @@ const BENEFITS = [
 const PREVIEW_BLOCKS = [
   { label: "Welt-ETF Kern", pct: 50, amount: "15.000 €", color: "#e0937a" },
   { label: "Notgroschen", pct: 15, amount: "4.500 €", color: "#efe7dd" },
-  { label: "Cashflow-Baustein", pct: 15, amount: "4.500 €", color: "#c07a63" },
-  { label: "Kurzfrist-Reserve", pct: 10, amount: "3.000 €", color: "#b8b0a5" },
+  { label: "Cashflow", pct: 15, amount: "4.500 €", color: "#c07a63" },
+  { label: "Reserve", pct: 10, amount: "3.000 €", color: "#b8b0a5" },
   { label: "Satelliten", pct: 10, amount: "3.000 €", color: "#c5a059" },
 ];
 
@@ -76,7 +76,7 @@ export const FinanzDashboardShowcase: React.FC<FinanzDashboardShowcaseProps> = (
             {/* Hintergrund-Glow hinter dem iPhone */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute -inset-6 rounded-full bg-[#e0937a]/18 blur-[65px] opacity-80"
+              className="pointer-events-none absolute -inset-6 rounded-full bg-[#e0937a]/[0.18] blur-[65px] opacity-80"
             />
 
             {/* Titan-Gehäuse */}
@@ -401,8 +401,9 @@ export const FinanzDashboardShowcase: React.FC<FinanzDashboardShowcaseProps> = (
             className="font-serif-elegant font-normal text-3xl sm:text-4xl lg:text-[42px] tracking-[-0.02em] leading-[1.14] text-[#efe7dd] mb-5 sm:mb-6"
           >
             Kein PDF, das verstaubt.{" "}
-            <span className="inline-block font-serif-elegant font-normal italic bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-1 -mb-1 pr-1">
-              Dein eigenes Finanz-Dashboard.
+            <span className="inline-block font-serif-elegant font-normal italic bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] pb-2.5 -mb-2.5 pr-2 leading-[1.22]">
+              Dein eigenes{" "}
+              <span className="whitespace-nowrap">Finanz-Dashboard.</span>
             </span>
           </h3>
           <p className="text-sm sm:text-base md:text-lg text-gray-300 font-light leading-relaxed max-w-2xl mb-7 sm:mb-8">

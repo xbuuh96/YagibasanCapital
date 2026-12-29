@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   X,
+  ArrowLeft,
   ArrowRight,
   LineChart,
   TrendingUp,
@@ -9,6 +10,7 @@ import {
   RotateCcw,
   Sparkles,
   ChevronDown,
+  Camera,
 } from 'lucide-react';
 
 export interface EtfZinseszinsModalProps {
@@ -230,6 +232,8 @@ export const EtfZinseszinsModal: React.FC<EtfZinseszinsModalProps> = ({
 
   const [copied, setCopied] = useState<boolean>(false);
   const [headerLogoError, setHeaderLogoError] = useState<boolean>(false);
+  const [isScreenshotMode, setIsScreenshotMode] = useState<boolean>(false);
+  const [screenshotLogoError, setScreenshotLogoError] = useState<boolean>(false);
 
   const copyTimerRef = useRef<number | null>(null);
   const mouseDownOnBackdropRef = useRef<boolean>(false);
@@ -274,19 +278,23 @@ export const EtfZinseszinsModal: React.FC<EtfZinseszinsModalProps> = ({
     };
   }, []);
 
-  // ESC-Taste schließt das Modal
+  // ESC-Taste schließt zuerst die Screenshot-Ansicht, danach das Modal
   useEffect(() => {
     if (!isOpen) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && onClose) {
-        onClose();
+      if (event.key === 'Escape') {
+        if (isScreenshotMode) {
+          setIsScreenshotMode(false);
+        } else if (onClose) {
+          onClose();
+        }
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, isScreenshotMode, onClose]);
 
   const result = useMemo(
     () =>
@@ -338,11 +346,13 @@ export const EtfZinseszinsModal: React.FC<EtfZinseszinsModalProps> = ({
   }
 
   const handleBackdropMouseDown = (event: React.MouseEvent<HTMLDivElement>) => {
-    mouseDownOnBackdropRef.current = event.target === event.currentTarget;
+    mouseDownOnBackdropRef.current =
+      !isScreenshotMode && event.target === event.currentTarget;
   };
 
   const handleBackdropClick = (event: React.MouseEvent<HTMLDivElement>) => {
     if (
+      !isScreenshotMode &&
       mouseDownOnBackdropRef.current &&
       event.target === event.currentTarget
     ) {
@@ -352,6 +362,7 @@ export const EtfZinseszinsModal: React.FC<EtfZinseszinsModalProps> = ({
   };
 
   const handleReset = () => {
+    setIsScreenshotMode(false);
     setStartCapital(LIMITS.startCapital.defaultValue);
     setStartCapitalInput(String(LIMITS.startCapital.defaultValue));
     setInterval('monthly');
@@ -525,13 +536,13 @@ export const EtfZinseszinsModal: React.FC<EtfZinseszinsModalProps> = ({
     }
   };
 
-  // SVG-Geometrie für das gestapelte Jahres-Balkendiagramm (ohne horizontales Scrollen auf Mobile)
-  const chartSvgWidth = 560;
-  const chartSvgHeight = 196;
-  const padLeft = 46;
-  const padRight = 10;
-  const padTop = 18;
-  const padBottom = 26;
+  // SVG-Geometrie für das gestapelte Jahres-Balkendiagramm (Achsen als scharfe HTML-Overlays)
+  const chartSvgWidth = 520;
+  const chartSvgHeight = 168;
+  const padLeft = 4;
+  const padRight = 4;
+  const padTop = 14;
+  const padBottom = 2;
   const plotWidth = chartSvgWidth - padLeft - padRight;
   const plotHeight = chartSvgHeight - padTop - padBottom;
   const slotWidth = plotWidth / Math.max(1, result.yearlySeries.length);
@@ -553,7 +564,7 @@ export const EtfZinseszinsModal: React.FC<EtfZinseszinsModalProps> = ({
     <div
       onMouseDown={handleBackdropMouseDown}
       onClick={handleBackdropClick}
-      className="fixed inset-0 z-[200] flex items-start sm:items-center justify-center overflow-y-auto bg-[#0a0a0a]/92 p-0 sm:p-6 backdrop-blur-md font-['Montserrat',sans-serif] text-[#efe7dd]"
+      className="fixed inset-0 z-[200] flex items-start sm:items-center justify-center overflow-y-auto bg-[#0a0a0a]/[0.92] p-0 sm:p-6 backdrop-blur-md font-['Montserrat',sans-serif] text-[#efe7dd]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="etf-rechner-title"
@@ -627,6 +638,312 @@ export const EtfZinseszinsModal: React.FC<EtfZinseszinsModalProps> = ({
       `}</style>
 
       {/* Mobile: Fullscreen/Scroll-Sheet; Desktop: Zentriertes Dark-Luxury-Modal (max-w-2xl) */}
+      {/* Screenshot-Modus: Kompakte Ergebnis-Karte für Smartphone-Screenshots */}
+      {isScreenshotMode ? (() => {
+        const scW = 320;
+        const scH = 84;
+        const scPadX = 6;
+        const scPadTop = 18;
+        const scPadBottom = 6;
+        const scPlotW = scW - scPadX * 2;
+        const scPlotH = scH - scPadTop - scPadBottom;
+        const scPts = [
+          {
+            year: 0,
+            totalBalance: startCapital,
+            contributions: startCapital,
+          },
+          ...result.yearlySeries.map((p) => ({
+            year: p.year,
+            totalBalance: Math.max(0, p.totalBalance),
+            contributions: Math.max(0, p.contributions),
+          })),
+        ];
+        const scMaxVal = Math.max(
+          1,
+          ...scPts.map((p) => Math.max(p.totalBalance, p.contributions))
+        );
+        const scMaxYear = Math.max(1, years);
+        const toX = (yr: number) => scPadX + (yr / scMaxYear) * scPlotW;
+        const toY = (val: number) =>
+          scPadTop + scPlotH - (Math.max(0, val) / scMaxVal) * scPlotH;
+        const balancePath = scPts
+          .map(
+            (p, idx) =>
+              `${idx === 0 ? 'M' : 'L'} ${toX(p.year).toFixed(1)} ${toY(
+                p.totalBalance
+              ).toFixed(1)}`
+          )
+          .join(' ');
+        const contribPath = scPts
+          .map(
+            (p, idx) =>
+              `${idx === 0 ? 'M' : 'L'} ${toX(p.year).toFixed(1)} ${toY(
+                p.contributions
+              ).toFixed(1)}`
+          )
+          .join(' ');
+        const areaPath = `${balancePath} L ${toX(scMaxYear).toFixed(1)} ${(
+          scPadTop + scPlotH
+        ).toFixed(1)} L ${toX(0).toFixed(1)} ${(scPadTop + scPlotH).toFixed(
+          1
+        )} Z`;
+        const crossPt =
+          result.crossoverYear !== null
+            ? scPts.find((p) => p.year === result.crossoverYear) ?? null
+            : null;
+        const crossPctX = crossPt ? (toX(crossPt.year) / scW) * 100 : 0;
+        const crossPctY = crossPt ? (toY(crossPt.totalBalance) / scH) * 100 : 0;
+        const crossBadgeLeft = Math.min(84, Math.max(16, crossPctX));
+
+        return (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="my-auto flex w-full max-w-md flex-col items-center justify-center px-3 py-4"
+          >
+            <div className="mb-3 flex items-center gap-2 rounded-full border border-[#e0937a]/30 bg-[#1a1a1a]/90 px-3.5 py-1.5 text-xs text-[#efe7dd]/80">
+              <Camera className="h-3.5 w-3.5 text-[#e0937a]" />
+              <span>Bereit für deinen Handy-Screenshot</span>
+            </div>
+
+            <div className="relative w-full overflow-hidden rounded-2xl border border-[#e0937a]/50 bg-gradient-to-b from-[#1a1a1a] via-[#111111] to-[#0a0a0a] p-4 sm:p-6 shadow-[0_24px_70px_rgba(0,0,0,0.88)]">
+              <div className="pointer-events-none absolute -top-24 left-1/2 h-44 w-72 -translate-x-1/2 rounded-full bg-[#e0937a]/[0.12] blur-3xl" />
+              <div className="relative z-10 flex flex-col space-y-3.5">
+                {/* Karten-Kopf */}
+                <div className="flex flex-col items-center gap-2 border-b border-white/10 pb-3">
+                  {!screenshotLogoError ? (
+                    <img
+                      src={LOGO_SRC}
+                      alt="Yagibasan Capital Logo"
+                      onError={() => setScreenshotLogoError(true)}
+                      className="h-11 w-auto object-contain drop-shadow-[0_0_10px_rgba(224,147,122,0.22)]"
+                    />
+                  ) : (
+                    <span className="font-serif-elegant text-lg font-semibold tracking-wider text-[#efe7dd]">
+                      YAGIBASAN <span className="text-[#e0937a]">CAPITAL</span>
+                    </span>
+                  )}
+                  <div className="flex flex-wrap items-center justify-center gap-1.5">
+                    <span className="inline-flex items-center rounded-full border border-[#e0937a]/35 bg-[#e0937a]/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#e0937a] whitespace-nowrap">
+                      Zinseszins-Rechner
+                    </span>
+                    <span className="inline-flex items-center rounded-full border border-white/15 bg-[#0a0a0a]/80 px-2 py-0.5 text-[10px] font-medium text-[#efe7dd]/80 whitespace-nowrap">
+                      {deductInflation ? 'Real · 2 % Inflation' : 'Nominal'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Großes Endkapital */}
+                <div className="text-center">
+                  <p className="text-[10px] uppercase tracking-[0.16em] text-neutral-400">
+                    Endkapital nach {years} Jahren
+                  </p>
+                  <p className="mt-0.5 font-serif-elegant text-3xl sm:text-4xl font-bold tracking-tight tabular-nums">
+                    <span className="bg-gradient-to-r from-[#c07a63] via-[#e0937a] to-[#efe7dd] bg-clip-text text-transparent">
+                      {formatEuro(result.endCapital)}
+                    </span>
+                  </p>
+                  <p className="mt-1 text-[11px] text-neutral-400 tabular-nums">
+                    {formatEuro(startCapital)} Start · {formatEuro(savingsAmount)} /{' '}
+                    {interval === 'monthly' ? 'Mt.' : 'Jahr'} ·{' '}
+                    {formatPercent(annualReturn)} p.a.
+                  </p>
+                </div>
+
+                {/* 2er-Aufteilung + kompakter zweifarbiger Balken */}
+                <div className="space-y-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="rounded-xl border border-white/10 bg-[#0a0a0a]/80 px-3 py-2">
+                      <div className="flex items-center gap-1.5 text-[10px] text-neutral-400">
+                        <span className="h-2 w-2 rounded-full bg-[#efe7dd]/60" />
+                        <span>Einzahlungen</span>
+                      </div>
+                      <p className="mt-0.5 text-sm font-bold text-[#efe7dd] tabular-nums">
+                        {formatEuro(result.totalContributions)}
+                      </p>
+                      <p className="text-[10px] text-neutral-500 tabular-nums">
+                        {formatPercent(result.contributionShare, 0)} Anteil
+                      </p>
+                    </div>
+
+                    <div className="rounded-xl border border-[#e0937a]/35 bg-[#0a0a0a]/80 px-3 py-2">
+                      <div className="flex items-center gap-1.5 text-[10px] text-[#e0937a]">
+                        <span className="h-2 w-2 rounded-full bg-gradient-to-r from-[#c07a63] to-[#e0937a]" />
+                        <span>Zinseszins</span>
+                      </div>
+                      <p className="mt-0.5 text-sm font-bold text-[#e0937a] tabular-nums">
+                        {formatSignedEuro(result.compoundGain)}
+                      </p>
+                      <p className="text-[10px] text-neutral-400 tabular-nums">
+                        {result.compoundGain >= 0
+                          ? `${formatPercent(result.gainShare, 0)} Anteil`
+                          : 'Kaufkraftverlust'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex h-2 w-full overflow-hidden rounded-full border border-white/5 bg-[#1a1a1a]">
+                    <div
+                      className="h-full bg-[#efe7dd]/55"
+                      style={{ width: `${result.contributionShare}%` }}
+                    />
+                    <div
+                      className="h-full bg-gradient-to-r from-[#c07a63] to-[#e0937a]"
+                      style={{ width: `${result.gainShare}%` }}
+                    />
+                  </div>
+                </div>
+
+                {/* Kompakte Wachstumskurve mit Crossover-Marker */}
+                <div className="rounded-xl border border-white/10 bg-[#0a0a0a]/80 p-3">
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-neutral-400">
+                      Dein Wachstum
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-full border border-[#e0937a]/40 bg-[#e0937a]/15 px-2 py-0.5 text-[10px] font-semibold text-[#e0937a] tabular-nums whitespace-nowrap">
+                      {result.crossoverYear !== null ? (
+                        <>
+                          <Sparkles className="h-2.5 w-2.5 shrink-0" />
+                          <span>Crossover J. {result.crossoverYear}</span>
+                        </>
+                      ) : (
+                        <span>{years} Jahre</span>
+                      )}
+                    </span>
+                  </div>
+
+                  <div className="relative h-[84px] w-full">
+                    <svg
+                      viewBox={`0 0 ${scW} ${scH}`}
+                      preserveAspectRatio="none"
+                      className="block h-full w-full overflow-visible"
+                      aria-hidden="true"
+                    >
+                      <defs>
+                        <linearGradient
+                          id="etfScArea"
+                          x1="0"
+                          y1="0"
+                          x2="0"
+                          y2="1"
+                        >
+                          <stop offset="0%" stopColor="#e0937a" stopOpacity="0.32" />
+                          <stop offset="100%" stopColor="#e0937a" stopOpacity="0.02" />
+                        </linearGradient>
+                      </defs>
+                      <path d={areaPath} fill="url(#etfScArea)" />
+                      <path
+                        d={contribPath}
+                        fill="none"
+                        stroke="rgba(239,231,221,0.45)"
+                        strokeWidth="1.5"
+                        strokeDasharray="3 3"
+                        vectorEffect="non-scaling-stroke"
+                      />
+                      <path
+                        d={balancePath}
+                        fill="none"
+                        stroke="#e0937a"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        vectorEffect="non-scaling-stroke"
+                      />
+                      {crossPt && (
+                        <line
+                          x1={toX(crossPt.year)}
+                          y1={toY(crossPt.totalBalance)}
+                          x2={toX(crossPt.year)}
+                          y2={scPadTop + scPlotH}
+                          stroke="rgba(224,147,122,0.55)"
+                          strokeWidth="1.2"
+                          strokeDasharray="2 2"
+                          vectorEffect="non-scaling-stroke"
+                        />
+                      )}
+                    </svg>
+
+                    {crossPt && (
+                      <>
+                        <span
+                          aria-hidden="true"
+                          style={{
+                            left: `${crossPctX}%`,
+                            top: `${crossPctY}%`,
+                          }}
+                          className="pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#efe7dd] bg-[#e0937a] shadow-[0_0_10px_rgba(224,147,122,0.9)]"
+                        />
+                        <span
+                          style={{
+                            left: `${crossBadgeLeft}%`,
+                            top: `${Math.max(4, crossPctY - 26)}%`,
+                          }}
+                          className="pointer-events-none absolute -translate-x-1/2 rounded-full border border-[#e0937a]/55 bg-[#141414]/95 px-1.5 py-0.5 text-[9.5px] font-semibold leading-none text-[#f3c1ae] tabular-nums whitespace-nowrap shadow-[0_4px_12px_rgba(0,0,0,0.65)]"
+                        >
+                          Jahr {crossPt.year}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                {/* 1-Zeilen-Klartext-Fazit */}
+                <p className="rounded-lg border border-white/5 bg-[#0a0a0a]/65 px-3.5 py-2 text-center text-[11px] leading-snug text-neutral-300 text-balance">
+                  {result.crossoverYear !== null ? (
+                    <>
+                      Ab Jahr{' '}
+                      <strong className="font-semibold text-[#e0937a] tabular-nums">
+                        {result.crossoverYear}
+                      </strong>{' '}
+                      arbeitet dein Zinseszins stärker als deine eigenen
+                      Einzahlungen.
+                    </>
+                  ) : (
+                    <>
+                      In{' '}
+                      <strong className="font-semibold text-[#efe7dd] tabular-nums">
+                        {years} Jahren
+                      </strong>{' '}
+                      wachsen deine{' '}
+                      <strong className="font-semibold text-[#efe7dd] tabular-nums">
+                        {formatEuro(result.totalContributions)}
+                      </strong>{' '}
+                      Einsatz um{' '}
+                      <strong className="font-semibold text-[#e0937a] tabular-nums">
+                        {formatSignedEuro(result.compoundGain)}
+                      </strong>{' '}
+                      Zinseszins.
+                    </>
+                  )}
+                </p>
+
+                {/* Marken-Footer */}
+                <div className="flex flex-col items-center border-t border-white/10 pt-3 text-center">
+                  <p className="font-serif-elegant text-[11px] font-medium uppercase tracking-[0.32em] text-[#efe7dd]/90">
+                    WERTE FÜR GENERATIONEN
+                  </p>
+                  <p className="mt-1 text-[10px] font-medium tracking-[0.22em] text-[#e0937a]/80">
+                    yagibasan-capital.de
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-4 flex flex-col items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setIsScreenshotMode(false)}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-white/15 bg-[#1a1a1a] px-5 py-2.5 text-xs sm:text-sm font-medium text-[#efe7dd] transition hover:border-[#e0937a]/60 hover:bg-[#222222] cursor-pointer"
+              >
+                <ArrowLeft className="h-4 w-4 text-[#e0937a]" />
+                <span>Zurück zur Bearbeitung</span>
+              </button>
+              <span className="text-[11px] text-neutral-500">
+                Oder ESC-Taste drücken zum Zurückkehren
+              </span>
+            </div>
+          </div>
+        );
+      })() : (
       <div
         onClick={(e) => e.stopPropagation()}
         className="relative min-h-screen sm:min-h-0 sm:my-auto w-full max-w-2xl overflow-hidden rounded-none sm:rounded-2xl border-0 sm:border sm:border-white/10 bg-[#111111] shadow-[0_25px_80px_rgba(0,0,0,0.85)]"
@@ -672,22 +989,42 @@ export const EtfZinseszinsModal: React.FC<EtfZinseszinsModalProps> = ({
             </span>
           </div>
 
-          <h2
-            id="etf-rechner-title"
-            className="mt-2.5 pr-10 font-serif-elegant text-2xl sm:text-3xl font-semibold tracking-tight text-[#efe7dd]"
-          >
-            Zinseszins-Rechner
-          </h2>
-          <p className="mt-2 max-w-xl text-xs sm:text-sm leading-relaxed text-neutral-400">
-            Sieh auf einen Blick, wie aus deiner Sparrate über die Jahre echtes
-            Kapital durch den Zinseszinseffekt wächst.
-          </p>
+          <div className="mt-2.5 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+            <div className="min-w-0 flex-1 sm:pr-2">
+              <h2
+                id="etf-rechner-title"
+                className="font-serif-elegant text-2xl sm:text-3xl font-semibold tracking-tight text-[#efe7dd]"
+              >
+                Zinseszins-Rechner
+              </h2>
+              <p className="mt-2 max-w-xl text-xs sm:text-sm leading-relaxed text-neutral-400">
+                Sieh auf einen Blick, wie aus deiner Sparrate über die Jahre echtes
+                Kapital durch den Zinseszinseffekt wächst.
+              </p>
+            </div>
+
+            {/* Dezenter „Zurücksetzen“-Button im Header (auf Mobile sauber unter dem Titelblock) */}
+            <button
+              type="button"
+              onClick={handleReset}
+              disabled={isDefaultState}
+              aria-label="Zinseszins-Rechner zurücksetzen"
+              className={`inline-flex min-h-[44px] sm:min-h-[34px] w-fit shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                isDefaultState
+                  ? 'border-white/5 bg-[#0a0a0a]/40 text-neutral-600 cursor-default'
+                  : 'border-white/15 bg-[#0a0a0a]/80 text-neutral-300 hover:border-[#e0937a]/60 hover:text-[#efe7dd] cursor-pointer'
+              }`}
+            >
+              <RotateCcw className="h-3.5 w-3.5 text-[#e0937a]" />
+              <span>Zurücksetzen</span>
+            </button>
+          </div>
         </div>
 
         <div className="space-y-6 p-4 pb-8 sm:p-8">
           {/* 2. Eingabebereich */}
           <div className="grid grid-cols-1 gap-5 rounded-xl border border-white/10 bg-[#1a1a1a]/55 p-4 sm:p-5">
-            {/* Eingabe-Kopfzeile: Intervall-Toggle (Monatlich / Jährlich) & Zurücksetzen-Button */}
+            {/* Eingabe-Kopfzeile: Intervall-Toggle (Monatlich / Jährlich) */}
             <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-white/10 pb-3.5">
               <div
                 role="group"
@@ -719,20 +1056,6 @@ export const EtfZinseszinsModal: React.FC<EtfZinseszinsModalProps> = ({
                   Jährlich
                 </button>
               </div>
-
-              <button
-                type="button"
-                onClick={handleReset}
-                disabled={isDefaultState}
-                className={`inline-flex min-h-[44px] sm:min-h-[32px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
-                  isDefaultState
-                    ? 'border-white/5 bg-[#0a0a0a]/40 text-neutral-600 cursor-default'
-                    : 'border-white/15 bg-[#0a0a0a]/80 text-neutral-300 hover:border-[#e0937a]/60 hover:text-[#efe7dd]'
-                }`}
-              >
-                <RotateCcw className="h-3.5 w-3.5 text-[#e0937a]" />
-                <span>Zurücksetzen</span>
-              </button>
             </div>
 
             {/* Startkapital */}
@@ -1072,7 +1395,7 @@ export const EtfZinseszinsModal: React.FC<EtfZinseszinsModalProps> = ({
 
           {/* 3. Ergebnisbereich */}
           <div className="relative overflow-hidden rounded-2xl border border-[#e0937a]/50 bg-gradient-to-b from-[#1a1a1a] via-[#111111] to-[#0a0a0a] p-5 sm:p-7 shadow-[0_16px_50px_rgba(0,0,0,0.65)]">
-            <div className="pointer-events-none absolute -top-24 left-1/2 h-48 w-72 -translate-x-1/2 rounded-full bg-[#e0937a]/12 blur-3xl" />
+            <div className="pointer-events-none absolute -top-24 left-1/2 h-48 w-72 -translate-x-1/2 rounded-full bg-[#e0937a]/[0.12] blur-3xl" />
 
             <div className="relative z-10 space-y-5">
               {/* Kopfzeile Ergebnis + Dezenter 2-%-Inflationsschalter */}
@@ -1221,172 +1544,201 @@ export const EtfZinseszinsModal: React.FC<EtfZinseszinsModalProps> = ({
                   )}
                 </div>
 
-                {/* Responsive SVG-Balkendiagramm (alle Jahre 1 bis N ohne horizontales Scrollen sichtbar) */}
-                <div className="w-full">
-                  <svg
-                    viewBox={`0 0 ${chartSvgWidth} ${chartSvgHeight}`}
-                    className="block h-auto w-full select-none"
-                    role="img"
-                    aria-label={`Gestapeltes Jahres-Balkendiagramm über ${years} Jahre: Eigene Einzahlungen und Zinseszins-Gewinn`}
-                    onMouseLeave={() => setHoveredYear(null)}
+                {/* Responsive SVG-Balkendiagramm mit scharfen HTML-Achsen-Overlays (ohne horizontales Scrollen) */}
+                <div className="flex w-full items-stretch gap-2">
+                  {/* HTML Y-Achse (auf 360px Smartphones gestochen scharf) */}
+                  <div
+                    aria-hidden="true"
+                    className="flex w-[44px] sm:w-[52px] shrink-0 flex-col justify-between pb-[22px] pt-[6px] text-right text-[10px] sm:text-[11px] font-medium leading-none text-neutral-400 tabular-nums whitespace-nowrap"
                   >
-                    <defs>
-                      <linearGradient
-                        id="etfBarCopper"
-                        x1="0"
-                        y1="0"
-                        x2="0"
-                        y2="1"
-                      >
-                        <stop offset="0%" stopColor="#e0937a" />
-                        <stop offset="100%" stopColor="#c07a63" />
-                      </linearGradient>
-                    </defs>
+                    <span>{formatAxisEuro(maxChartValue)}</span>
+                    <span>{formatAxisEuro(maxChartValue * 0.5)}</span>
+                    <span>0 €</span>
+                  </div>
 
-                    {/* Dezente horizontale Hilfslinien + Y-Achsen-Werte */}
-                    {[0, 0.5, 1].map((fraction) => {
-                      const yPos = padTop + plotHeight * (1 - fraction);
-                      const tickValue = maxChartValue * fraction;
-                      return (
-                        <g key={fraction}>
+                  {/* SVG-Plot + HTML X-Achse */}
+                  <div className="min-w-0 flex-1">
+                    <svg
+                      viewBox={`0 0 ${chartSvgWidth} ${chartSvgHeight}`}
+                      className="block h-[160px] sm:h-[180px] w-full select-none"
+                      preserveAspectRatio="none"
+                      role="img"
+                      aria-label={`Gestapeltes Jahres-Balkendiagramm über ${years} Jahre: Eigene Einzahlungen und Zinseszins-Gewinn`}
+                      onMouseLeave={() => setHoveredYear(null)}
+                    >
+                      <defs>
+                        <linearGradient
+                          id="etfBarCopper"
+                          x1="0"
+                          y1="0"
+                          x2="0"
+                          y2="1"
+                        >
+                          <stop offset="0%" stopColor="#e0937a" />
+                          <stop offset="100%" stopColor="#c07a63" />
+                        </linearGradient>
+                      </defs>
+
+                      {/* Dezente horizontale Hilfslinien */}
+                      {[0, 0.5, 1].map((fraction) => {
+                        const yPos = padTop + plotHeight * (1 - fraction);
+                        return (
                           <line
+                            key={fraction}
                             x1={padLeft}
                             y1={yPos}
                             x2={chartSvgWidth - padRight}
                             y2={yPos}
                             stroke="rgba(255,255,255,0.08)"
                             strokeDasharray={fraction === 0 ? undefined : '3 3'}
+                            vectorEffect="non-scaling-stroke"
                           />
-                          <text
-                            x={padLeft - 6}
-                            y={yPos + 3}
-                            textAnchor="end"
-                            fill="#737373"
-                            fontSize="9.5"
-                          >
-                            {fraction === 0 ? '0 €' : formatAxisEuro(tickValue)}
-                          </text>
-                        </g>
-                      );
-                    })}
+                        );
+                      })}
 
-                    {/* Gestapelte Balken pro Jahr */}
-                    {result.yearlySeries.map((point, index) => {
-                      const centerX = padLeft + (index + 0.5) * slotWidth;
-                      const barX = centerX - barWidth / 2;
-                      const baselineY = padTop + plotHeight;
+                      {/* Gestapelte Balken pro Jahr */}
+                      {result.yearlySeries.map((point, index) => {
+                        const centerX = padLeft + (index + 0.5) * slotWidth;
+                        const barX = centerX - barWidth / 2;
+                        const baselineY = padTop + plotHeight;
 
-                      const positiveGain = Math.max(0, point.gain);
-                      const displayedContrib =
-                        point.gain < 0
-                          ? Math.max(0, point.totalBalance)
-                          : point.contributions;
+                        const positiveGain = Math.max(0, point.gain);
+                        const displayedContrib =
+                          point.gain < 0
+                            ? Math.max(0, point.totalBalance)
+                            : point.contributions;
 
-                      const contribHeight = Math.max(
-                        0,
-                        (displayedContrib / maxChartValue) * plotHeight
-                      );
-                      const gainHeight = Math.max(
-                        0,
-                        (positiveGain / maxChartValue) * plotHeight
-                      );
+                        const contribHeight = Math.max(
+                          0,
+                          (displayedContrib / maxChartValue) * plotHeight
+                        );
+                        const gainHeight = Math.max(
+                          0,
+                          (positiveGain / maxChartValue) * plotHeight
+                        );
 
-                      const contribY = baselineY - contribHeight;
-                      const gainY = contribY - gainHeight;
+                        const contribY = baselineY - contribHeight;
+                        const gainY = contribY - gainHeight;
 
-                      const isActive = activeTooltipYear === point.year;
-                      const isCrossover = result.crossoverYear === point.year;
-                      const isAnchorLabel =
-                        point.year === 1 ||
-                        point.year === midChartYear ||
-                        point.year === years;
-                      const showDesktopLabel =
-                        isAnchorLabel || point.year % xLabelStep === 0;
+                        const isActive = activeTooltipYear === point.year;
+                        const isCrossover = result.crossoverYear === point.year;
 
-                      return (
-                        <g
-                          key={point.year}
-                          className="cursor-pointer"
-                          onMouseEnter={() => setHoveredYear(point.year)}
-                          onClick={() =>
-                            setSelectedYear((prev) =>
-                              prev === point.year ? null : point.year
-                            )
-                          }
-                        >
-                          {/* Spalten-Hitbox exakt im Balkenbereich für ruhiges Hover & Tap */}
-                          <rect
-                            x={padLeft + index * slotWidth}
-                            y={padTop}
-                            width={slotWidth}
-                            height={plotHeight}
-                            fill={
-                              isActive
-                                ? 'rgba(224,147,122,0.08)'
-                                : 'transparent'
+                        return (
+                          <g
+                            key={point.year}
+                            className="cursor-pointer"
+                            onMouseEnter={() => setHoveredYear(point.year)}
+                            onClick={() =>
+                              setSelectedYear((prev) =>
+                                prev === point.year ? null : point.year
+                              )
                             }
-                          />
-
-                          {/* Einzahlungen (Creme / gedecktes Grau) */}
-                          {contribHeight > 0 && (
+                          >
+                            {/* Spalten-Hitbox exakt im Balkenbereich für ruhiges Hover & Tap */}
                             <rect
-                              x={barX}
-                              y={contribY}
-                              width={barWidth}
-                              height={contribHeight}
-                              rx={gainHeight <= 0 ? 2 : 0}
+                              x={padLeft + index * slotWidth}
+                              y={padTop}
+                              width={slotWidth}
+                              height={plotHeight}
                               fill={
                                 isActive
-                                  ? 'rgba(239,231,221,0.78)'
-                                  : 'rgba(239,231,221,0.45)'
+                                  ? 'rgba(224,147,122,0.08)'
+                                  : 'transparent'
                               }
                             />
-                          )}
 
-                          {/* Zinseszins-Gewinn (Kupfer) */}
-                          {gainHeight > 0 && (
-                            <rect
-                              x={barX}
-                              y={gainY}
-                              width={barWidth}
-                              height={gainHeight}
-                              rx={2}
-                              fill={
-                                isActive ? '#e8a58f' : 'url(#etfBarCopper)'
-                              }
-                            />
-                          )}
+                            {/* Einzahlungen (Creme / gedecktes Grau) */}
+                            {contribHeight > 0 && (
+                              <rect
+                                x={barX}
+                                y={contribY}
+                                width={barWidth}
+                                height={contribHeight}
+                                rx={gainHeight <= 0 ? 2 : 0}
+                                fill={
+                                  isActive
+                                    ? 'rgba(239,231,221,0.78)'
+                                    : 'rgba(239,231,221,0.45)'
+                                }
+                              />
+                            )}
 
-                          {/* Dezenter Crossover-Punkt über dem Crossover-Jahr */}
-                          {isCrossover && (
-                            <circle
-                              cx={centerX}
-                              cy={Math.max(padTop - 6, gainY - 7)}
-                              r={3.5}
-                              fill="#efe7dd"
-                              stroke="#e0937a"
-                              strokeWidth={1.5}
-                            />
-                          )}
+                            {/* Zinseszins-Gewinn (Kupfer) */}
+                            {gainHeight > 0 && (
+                              <rect
+                                x={barX}
+                                y={gainY}
+                                width={barWidth}
+                                height={gainHeight}
+                                rx={2}
+                                fill={
+                                  isActive ? '#e8a58f' : 'url(#etfBarCopper)'
+                                }
+                              />
+                            )}
 
-                          {/* X-Achsen-Beschriftung: Mobil nur Ankerpunkte (1J, Mitte, Ende), Desktop alle Schritte */}
-                          {showDesktopLabel && (
-                            <text
-                              x={centerX}
-                              y={chartSvgHeight - 7}
-                              textAnchor="middle"
-                              fill={isActive ? '#efe7dd' : '#737373'}
-                              fontSize="9.5"
-                              fontWeight={isActive ? '600' : '400'}
-                              className={isAnchorLabel ? '' : 'hidden sm:inline'}
-                            >
-                              {point.year}J
-                            </text>
-                          )}
-                        </g>
-                      );
-                    })}
-                  </svg>
+                            {/* Dezenter Crossover-Punkt über dem Crossover-Jahr */}
+                            {isCrossover && (
+                              <circle
+                                cx={centerX}
+                                cy={Math.max(padTop - 5, gainY - 6)}
+                                r={3.5}
+                                fill="#efe7dd"
+                                stroke="#e0937a"
+                                strokeWidth={1.5}
+                                vectorEffect="non-scaling-stroke"
+                              />
+                            )}
+                          </g>
+                        );
+                      })}
+                    </svg>
+
+                    {/* Scharfe HTML X-Achse: Mobil Ankerpunkte (1J, Mitte, Ende), Desktop alle Schritte */}
+                    <div
+                      aria-hidden="true"
+                      className="relative mt-1.5 h-[16px] w-full text-[10px] sm:text-[11px] font-medium leading-none text-neutral-400 tabular-nums"
+                    >
+                      {result.yearlySeries.map((point, index) => {
+                        const isAnchorLabel =
+                          point.year === 1 ||
+                          point.year === midChartYear ||
+                          point.year === years;
+                        const showLabel =
+                          isAnchorLabel || point.year % xLabelStep === 0;
+                        if (!showLabel) return null;
+                        const pct =
+                          ((padLeft + (index + 0.5) * slotWidth) /
+                            chartSvgWidth) *
+                          100;
+                        const isActive = activeTooltipYear === point.year;
+                        const posClass =
+                          point.year === 1
+                            ? 'translate-x-0'
+                            : point.year === years
+                            ? '-translate-x-full'
+                            : '-translate-x-1/2';
+                        return (
+                          <span
+                            key={point.year}
+                            style={{
+                              left:
+                                point.year === 1
+                                  ? '0%'
+                                  : point.year === years
+                                  ? '100%'
+                                  : `${pct}%`,
+                            }}
+                            className={`absolute top-0 whitespace-nowrap ${posClass} ${
+                              isAnchorLabel ? 'inline' : 'hidden sm:inline'
+                            } ${isActive ? 'font-semibold text-[#efe7dd]' : ''}`}
+                          >
+                            {point.year}J
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
 
                 {/* Live Hover/Tap-Tooltip unterhalb des Charts (stabile Höhe, kein Layout-Springen) */}
@@ -1658,27 +2010,39 @@ export const EtfZinseszinsModal: React.FC<EtfZinseszinsModalProps> = ({
               </button>
             </div>
 
-            <button
-              type="button"
-              onClick={handleCopyResult}
-              className={`inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border px-4 py-3 text-xs sm:text-sm font-medium transition cursor-pointer ${
-                copied
-                  ? 'border-[#e0937a]/70 bg-[#e0937a]/15 text-[#efe7dd]'
-                  : 'border-white/15 bg-[#1a1a1a] text-neutral-300 hover:border-[#e0937a]/60 hover:text-[#efe7dd]'
-              }`}
-            >
-              {copied ? (
-                <>
-                  <Check className="h-4 w-4 text-[#e0937a]" />
-                  <span>Ergebnis kopiert</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="h-4 w-4 text-[#e0937a]" />
-                  <span>Ergebnis kopieren</span>
-                </>
-              )}
-            </button>
+            {/* Sekundäre Aktionen: Screenshot-Ansicht (nur mobil) & Ergebnis kopieren */}
+            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => setIsScreenshotMode(true)}
+                className="inline-flex min-h-[44px] md:hidden items-center justify-center gap-2 rounded-xl border border-white/15 bg-[#1a1a1a] px-4 py-3 text-xs sm:text-sm font-medium text-[#efe7dd] transition hover:border-[#e0937a]/60 hover:bg-[#222222] cursor-pointer"
+              >
+                <Camera className="h-4 w-4 text-[#e0937a]" />
+                <span>Screenshot-Ansicht</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleCopyResult}
+                className={`inline-flex min-h-[44px] md:col-span-2 items-center justify-center gap-2 rounded-xl border px-4 py-3 text-xs sm:text-sm font-medium transition cursor-pointer ${
+                  copied
+                    ? 'border-[#e0937a]/70 bg-[#e0937a]/15 text-[#efe7dd]'
+                    : 'border-white/15 bg-[#1a1a1a] text-neutral-300 hover:border-[#e0937a]/60 hover:text-[#efe7dd]'
+                }`}
+              >
+                {copied ? (
+                  <>
+                    <Check className="h-4 w-4 text-[#e0937a]" />
+                    <span>Ergebnis kopiert</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-4 w-4 text-[#e0937a]" />
+                    <span>Ergebnis kopieren</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
 
           {/* 5. Rechtlicher Hinweis */}
@@ -1687,6 +2051,7 @@ export const EtfZinseszinsModal: React.FC<EtfZinseszinsModalProps> = ({
           </p>
         </div>
       </div>
+      )}
     </div>
   );
 };

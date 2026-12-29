@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  ArrowUp,
   Printer,
   RotateCcw,
   Lock,
@@ -29,7 +30,224 @@ import {
   FileText,
   Scale,
   Calendar,
+  HelpCircle,
 } from 'lucide-react';
+import {
+  ENABLED_GROUPS,
+  ENABLED_MODULES,
+} from './dashboard/dashboardConfig';
+import type { DashboardTabId } from './dashboard/dashboardConfig';
+import { KostenRoentgenTab } from './dashboard/KostenRoentgenTab';
+import type {
+  KostenChallengeItem,
+  CostReturnBasis,
+  CostCompareMode,
+  CostStartMode,
+  CostFeeUnit,
+  SubscriptionItem,
+} from './dashboard/KostenRoentgenTab';
+import { LebensplanTab } from './dashboard/LebensplanTab';
+import type { LifeEvent, RentVsBuyConfig } from './dashboard/LebensplanTab';
+import { ImmobilieTab } from './dashboard/ImmobilieTab';
+import { DEFAULT_BUY_TO_LET } from './dashboard/BuyToLetCard';
+import type { BuyToLetConfig } from './dashboard/BuyToLetCard';
+import { GERMAN_STATES_2026, getGermanState } from './dashboard/germanRealEstateData';
+import type { GermanStateCode } from './dashboard/germanRealEstateData';
+import { DEFAULT_LIFE_GOALS } from './dashboard/LifeGoalsCard';
+import type { LifeGoal, GoalFundingMode, GoalSortBy } from './dashboard/LifeGoalsCard';
+import type { SabInsuranceMode, PtFundingSplitMode } from './dashboard/SabbaticalCard';
+import { EntnahmeRenteTab } from './dashboard/EntnahmeRenteTab';
+import type {
+  RetirementConfig,
+  RetirePlanMode,
+  RetireStateFields,
+} from './dashboard/EntnahmeRenteTab';
+import type { BucketRefillRule } from './dashboard/BucketStrategyCard';
+import type {
+  WdCapitalSource,
+  WdReturnSource,
+  WdDurationYears,
+  WdStrategy,
+  WdChartView,
+} from './dashboard/WithdrawalLabCard';
+import {
+  SteuernFifoTab,
+  DEFAULT_STOCK_LOTS,
+  sanitizeFifoLots,
+} from './dashboard/SteuernFifoTab';
+import type {
+  TaxConfig,
+  TaxFifoMode,
+  TaxFifoSplitYears,
+  TaxFifoStrategy,
+  TaxKiStPct,
+  TaxFifoExtraState,
+  FifoViewMode,
+  FifoLotAssetType,
+  FifoLotItem,
+  FifoMixMode,
+  FifoMixOrder,
+} from './dashboard/SteuernFifoTab';
+import type {
+  VorabpauschaleState,
+  VpInputMode,
+  VpTaxYearPreset,
+  VpFundType,
+  VpAllowanceTotal,
+} from './dashboard/VorabpauschaleCard';
+import {
+  DEFAULT_FSA_ITEMS,
+  getDefaultCryptoPurchaseDate,
+} from './dashboard/TaxRulesAndPotsCard';
+import type {
+  FsaAllocationItem,
+  TaxRulesExtraState,
+} from './dashboard/TaxRulesAndPotsCard';
+import {
+  VermaechtnisTab,
+  DEFAULT_EMERGENCY_FOLDER,
+  DEFAULT_ERB_RECIPIENTS,
+  migrateEmergencyFolder,
+  sanitizeErbRecipients,
+} from './dashboard/VermaechtnisTab';
+import type {
+  EmergencyFolderEntry,
+  ErbChildrenCount,
+  ErbCyclesCount,
+  ErbEstateSource,
+  ErbFamilyStatus,
+  ErbParentsCount,
+  ErbRecipientItem,
+  ErbRelationId,
+  ErbTransferMode,
+  LegacyConfig,
+  LegacyExtraState,
+  LegacyJuniorReturnMode,
+} from './dashboard/VermaechtnisTab';
+import { InfoTooltip } from './dashboard/InfoTooltip';
+import { ZoneHeader } from './dashboard/ZoneHeading';
+import {
+  WealthAllocationCard,
+  DEFAULT_WEALTH_ITEMS,
+  aggregateWealth,
+  buildWealthItemsFromLegacy,
+  migrateWealthItem,
+} from './dashboard/WealthAllocationCard';
+import type { WealthGroup, WealthItem } from './dashboard/WealthAllocationCard';
+import { FundamentGuideBanner, TAB_GUIDES } from './dashboard/FundamentGuideBanner';
+import { FundamentCheckCard } from './dashboard/FundamentCheckCard';
+import { ProjektionTab } from './dashboard/ProjektionTab';
+import type { ProjGrowthModel } from './dashboard/ProjektionTab';
+import {
+  StresstestTab,
+  DEFAULT_STRESS_ASSET_BETAS,
+} from './dashboard/StresstestTab';
+import type {
+  StressCurveShape,
+  StressAssetBetas,
+} from './dashboard/StresstestTab';
+import { LeversLabCard } from './dashboard/LeversLabCard';
+import type {
+  LeverCompareReturn,
+  LeverCompareSave,
+  LeverRankHorizon,
+  LeverRankMetric,
+  LeverSnapshot,
+} from './dashboard/LeversLabCard';
+import { StellschraubenTab } from './dashboard/StellschraubenTab';
+import type { AllocImplementMode } from './dashboard/AllocationLabParts';
+import {
+  RegelnAuditTab,
+  computeFinancialMaturityPct,
+  computeIpsPillarSummary,
+} from './dashboard/RegelnAuditTab';
+import { getLocalTodayIso } from './dashboard/dateUtils';
+import {
+  MobileBottomNav,
+  MobileZoneFooterNav,
+  MobileZoneJumpBar,
+  MobileZonePanel,
+  MobileZoneProvider,
+  activateMobileZone,
+  resetMobileZone,
+} from './dashboard/MobileTabHelpers';
+import type { MobileZoneStateDetail } from './dashboard/MobileTabHelpers';
+import { QuietSelect } from './dashboard/QuietSelect';
+
+const FUNDAMENT_MOBILE_ZONES = [
+  { id: 'fundament-zone-1', num: '01', label: 'Basisdaten' },
+  { id: 'fundament-zone-2', num: '02', label: 'Depot-Tracker' },
+  { id: 'fundament-zone-3', num: '03', label: 'Kapitalverteilung' },
+  { id: 'fundament-zone-4', num: '04', label: 'Prüfung & Verlauf' },
+] as const;
+
+const STELLSCHRAUBEN_MOBILE_ZONES = [
+  { id: 'stellschrauben-zone-01', num: '01', label: 'Hebel-Ranking' },
+  { id: 'stellschrauben-zone-02', num: '02', label: 'Depot-Aufteilung' },
+  { id: 'stellschrauben-zone-03', num: '03', label: 'Umsetzung' },
+] as const;
+import {
+  AUDIT_PROTOCOL_ITEMS_8,
+  sanitizeAuditHistory,
+  sanitizeDecisionLog,
+} from './dashboard/AuditChecklistsAndLog';
+import type {
+  AuditHistoryEntry,
+  DecisionLogEntry,
+} from './dashboard/AuditChecklistsAndLog';
+import type {
+  IpsCoolDownHours,
+  IpsRebalanceCadence,
+} from './dashboard/IpsSummaryCard';
+import { WealthSnapshotCard } from './dashboard/WealthSnapshotCard';
+import type { WealthSnapshot } from './dashboard/WealthSnapshotCard';
+import { MobileMiniBrandFooter } from './dashboard/MobileMiniBrandFooter';
+import {
+  SURFACE_CONTROL,
+  SURFACE_STAGE,
+  SURFACE_DATA,
+  STATUS_HINT,
+  STATUS_CAUTION,
+  STATUS_POSITIVE,
+} from './dashboard/dashboardTheme';
+import { EinstiegTab, getDefaultStartMonth } from './dashboard/EinstiegTab';
+import type {
+  EntryDuration,
+  EntrySourceMode,
+  EntryCadence,
+  EntryShockScenario,
+  EntryExecutionRule,
+  EntryYAxisMode,
+  EntryTrackerFilter,
+} from './dashboard/EinstiegTab';
+import {
+  DEFAULT_PORTFOLIO_STATE,
+  PortfolioSyncAccordion,
+  PortfolioTrackerCard,
+  aggregatePortfolio,
+  applyPortfolioSyncToWealthItems,
+  calcPortfolioTtwrorPct,
+  calcPortfolioXirrPct,
+  calcPositionMetrics,
+  computePortfolioXRay,
+  createFreshPortfolioState,
+  getCatalogAssetById,
+  reconcileAutoSyncPortfolio,
+  sanitizePortfolioState,
+} from './dashboard/portfolio';
+import type {
+  PortfolioState,
+  PortfolioSubTabId,
+  PortfolioSyncGroup,
+} from './dashboard/portfolio';
+import './dashboard/exports/printStyles.css';
+import {
+  PrintDossierView,
+  buildExportFileBaseName,
+  printWithTitle,
+} from './dashboard/exports';
+import { YagibasanLogoSvg } from './dashboard/exports/brandAssets';
+import type { PrintDossierData } from './dashboard/exports';
 
 // ============================================================================
 // ZUGANGSCODE FÜR MENTORING-TEILNEHMER (clientseitig, ohne Backend)
@@ -45,6 +263,7 @@ const UNLOCK_STORAGE_KEY = 'yc_dashboard_unlocked_v1';
 
 // localStorage-Key erhöht auf v2, damit neue Standard-Beispielwerte sofort geladen werden
 const STORAGE_KEY = 'yc_mentoring_workbook_v2';
+const GUIDE_DISMISSED_KEY = 'yc_fundament_guide_dismissed_v1';
 const LOGO_SRC = '/YAGIBASAN_CAPITAL_Gesamtes_Logo_Verlauf_HighRes.png';
 const INFLATION_RATE = 0.02;
 
@@ -68,17 +287,9 @@ export interface FinanzDashboardProps {
   onOpenAudit: () => void;
 }
 
-type TabId =
-  | 'fundament'
-  | 'einstieg'
-  | 'stresstest'
-  | 'projektion'
-  | 'stellschrauben'
-  | 'regeln';
+type TabId = DashboardTabId;
 
-type BlockId = 'notgroschen' | 'reserve' | 'weltEtf' | 'cashflow' | 'satelliten';
-
-type EntryDuration = 'sofort' | '6' | '12' | '24';
+type BlockId = 'notgroschen' | 'reserve' | 'etfs' | 'einzelaktien' | 'krypto';
 
 interface BlockMeta {
   id: BlockId;
@@ -117,21 +328,387 @@ interface DashboardState {
   planAlloc: Record<BlockId, number>;
   entryDuration: EntryDuration;
   entryOnlyInvestable: boolean;
+  entrySourceMode?: EntrySourceMode;
+  entryCustomAmount?: number;
+  entryIncludeMonthlySavings?: boolean;
+  entryCadence?: EntryCadence;
+  entryCompletedTranches?: Record<string, boolean>;
+  entryTrancheNotes?: Record<string, string>;
+  entryReserveRate?: number;
+  entryShockScenario?: EntryShockScenario;
+  entryStartMonth?: string;
+  entryExecutionRule?: EntryExecutionRule;
+  entryOrderFee?: number;
+  entryShowRealValue?: boolean;
+  entryActiveGroups?: string[];
+  entryYAxisMode?: EntryYAxisMode;
+  entryTrackerFilter?: EntryTrackerFilter;
+  entrySkippedTranches?: Record<string, boolean>;
+  entryActualAmounts?: Record<string, number>;
   parkReservePct: number;
   entryChecked: Record<string, boolean>;
   entryNotes: Record<string, string>;
   crashPercent: number;
   emergencyRuleText: string;
+  stressDropPct?: number;
+  stressCurveShape?: StressCurveShape;
+  stressUseReserve?: boolean;
+  stressReserveDeployPct?: 50 | 100;
+  stressAssetBetas?: StressAssetBetas;
+  stressHorizonMonths?: number | null;
+  stressActiveReplayId?: string | null;
+  stressNote?: string;
+  stressJobLossEnabled?: boolean;
+  stressJobLossMonths?: number;
+  stressJobLossIncomePct?: number;
+  stressJobLossLivingCost?: number;
+  stressCommitments?: Record<string, boolean>;
   projectionYears: number;
   baseReturn: number;
   projectionUseCustom: boolean;
   adjustInflation: boolean;
+  projInflationPct?: number;
+  projCapEmergencyFund?: boolean;
+  projGrowthModel?: ProjGrowthModel;
+  projReturnOverride?: number | null;
+  projSavingsDynamicPct?: number;
+  projShowReal?: boolean;
+  projSelectedYear?: number | null;
   customAlloc: Record<BlockId, number>;
+  customAllocTouched?: boolean;
   lockedBlocks: Record<BlockId, boolean>;
+  leverExtraSave?: number;
+  leverExtraYears?: number;
+  leverReturnDeltaPct?: number;
+  leverDynamicPct?: number;
+  leverOneTimeBoost?: number;
+  leverRankMetric?: LeverRankMetric;
+  leverRankHorizon?: LeverRankHorizon;
+  leverCompareSave?: LeverCompareSave;
+  leverCompareReturn?: LeverCompareReturn;
+  leverSnapshot?: LeverSnapshot | null;
+  allocSnapshotA?: Record<BlockId, number> | null;
+  allocMaxPainPct?: number;
+  allocImplementMode?: AllocImplementMode;
+  allocApplyUndoSnapshot?: {
+    wealthItems: WealthItem[];
+    planAlloc: Record<BlockId, number>;
+    startCapital: number;
+  } | null;
   moduleChecked: Record<string, boolean>;
   auditChecklist: Record<string, boolean>;
+  auditHistory?: AuditHistoryEntry[];
+  decisionLog?: DecisionLogEntry[];
   auditNotes: string;
+  challengeExtraSavings?: number;
+  savingsEscalationPct?: number;
+  actualHoldings?: Partial<Record<BlockId, number>>;
+  manifestSigned?: boolean;
+  manifestSignedDate?: string;
+  ipsMaxStockPct?: number;
+  ipsMaxCryptoPct?: number;
+  ipsRebalanceBandPct?: number;
+  ipsRebalanceCadence?: IpsRebalanceCadence;
+  ipsCoolDownHours?: IpsCoolDownHours;
+  ipsBrokerNote?: string;
+  kostenChallengeItems?: KostenChallengeItem[];
+  costPresets?: string;
+  costReturnBasis?: CostReturnBasis;
+  costCompareMode?: CostCompareMode;
+  costStartMode?: CostStartMode;
+  costShowReal?: boolean;
+  costShowTdDetails?: boolean;
+  costFeeUnit?: CostFeeUnit;
+  costSpreadPercent?: number;
+  costOrderFeeEuro?: number;
+  costTrackingDiff?: number;
+  costTdAdjustment?: number;
+  costDepotFeeAnnual?: number;
+  costOrderFeePercent?: number;
+  subscriptionsList?: SubscriptionItem[];
+  challengeEnabled?: boolean;
+  challengeSourceLabel?: 'beispiel' | 'inventar' | 'manuell';
+  switchCurrentValue?: number;
+  switchUnrealizedGain?: number;
+  switchOldFee?: number;
+  switchNewFee?: number;
+  switchExpectedReturn?: number;
+  switchFreeAllowance?: number;
+  switchHorizon?: number;
+  oppMode?: 'monthly' | 'once';
+  oppOnceAmount?: number;
+  orderCompassChecked?: Record<string, boolean>;
+  previousMonthlySavings?: number | null;
+  lifeEvents?: LifeEvent[];
+  lifeGoals?: LifeGoal[];
+  goalFundingMode?: GoalFundingMode;
+  goalSortBy?: GoalSortBy;
+  goalLinkedEventIds?: Record<string, string>;
+  sabbaticalMonthlyNeed?: number;
+  sabbaticalMonths?: number;
+  sabbaticalExtraInsurance?: number;
+  sabbaticalBufferPct?: number;
+  sabLivingMonthly?: number;
+  sabOneTimeTravel?: number;
+  sabInsuranceMode?: SabInsuranceMode;
+  sabInsuranceMonthly?: number;
+  sabInsuranceAllMonths?: boolean;
+  sabExistingSavings?: number;
+  sabMonthlyIncomeOffset?: number;
+  sabReturnRate?: number;
+  sabStartInYears?: number;
+  partTimeMonthlyNet?: number;
+  partTimeReductionPct?: number;
+  partTimeExtraSaveLoss?: number;
+  ptTargetPct?: number;
+  ptNetLossPct?: number;
+  ptStartAge?: number;
+  ptDurationYears?: number;
+  ptFundingSplitMode?: PtFundingSplitMode;
+  ptCustomHoursWeek?: number;
+  lifeShowRealValue?: boolean;
+  lifeSavingsDynamicPct?: number;
+  lifeChartZoom?: '10y' | 'full';
+  rentVsBuy?: RentVsBuyConfig;
+  buyToLet?: BuyToLetConfig;
+  retirementConfig?: RetirementConfig;
+  retireSpendingToday?: number;
+  retireBaristaIncome?: number;
+  retireSwrPct?: number;
+  retireUseInflation?: boolean;
+  retireInflationPct?: number;
+  retireIncludeHealthInsurance?: boolean;
+  retireHealthInsuranceMonthly?: number;
+  retireExitAge?: number;
+  retirePensionAge?: number;
+  retirePensionNetToday?: number;
+  retireOtherIncomeToday?: number;
+  retirePlanMode?: RetirePlanMode;
+  retireEndAge?: number;
+  retireCreditPensionInFire?: boolean;
+  bucketCashYears?: number;
+  bucketReserveYears?: number;
+  bucketRefillRule?: BucketRefillRule;
+  wdCapitalSource?: WdCapitalSource;
+  wdReturnSource?: WdReturnSource;
+  wdSwrPct?: number;
+  wdDurationYears?: WdDurationYears;
+  wdStrategy?: WdStrategy;
+  wdUseBuckets?: boolean;
+  wdUseInflation?: boolean;
+  wdSpendingSmile?: boolean;
+  wdCrashYear?: number;
+  wdCrashDropPct?: number;
+  wdChartView?: WdChartView;
+  wdShowReal?: boolean;
+  taxConfig?: TaxConfig;
+  taxFifoMode?: TaxFifoMode;
+  taxFifoSplitYears?: TaxFifoSplitYears;
+  taxFifoRemainingYears?: number;
+  taxFifoApplyAllowance?: boolean;
+  taxFifoAllowanceUsed?: number;
+  taxFifoUseFundament?: boolean;
+  taxFifoIncludeStartCapital?: boolean;
+  taxFifoKiStPct?: TaxKiStPct;
+  taxFifoStrategy?: TaxFifoStrategy;
+  fifoViewMode?: FifoViewMode;
+  fifoLotAssetType?: FifoLotAssetType;
+  fifoLots?: FifoLotItem[];
+  fifoCurrentPrice?: number;
+  fifoSellQty?: number;
+  fifoTransferOldestQty?: number;
+  fifoCryptoTaxRatePct?: number;
+  fifoMixMode?: FifoMixMode;
+  fifoMixEtfPct?: number;
+  fifoMixStockPct?: number;
+  fifoMixCryptoPct?: number;
+  fifoMixCryptoTaxFree?: boolean;
+  fifoMixOrder?: FifoMixOrder;
+  fifoMixIncludeCryptoInSale?: boolean;
+  taxBasiszins2026Migrated?: boolean;
+  vpInputMode?: VpInputMode;
+  vpUseFundamentEtf?: boolean;
+  vpEtfValue?: number;
+  vpTaxYearPreset?: VpTaxYearPreset;
+  vpBasiszinsPct?: number;
+  vpAnnualGainPct?: number;
+  vpDistributionsEuro?: number;
+  vpFundType?: VpFundType;
+  vpMonthlySavings?: number;
+  vpAllowanceTotal?: VpAllowanceTotal;
+  vpAllowanceUsed?: number;
+  fsaItems?: FsaAllocationItem[];
+  guenstIncome?: number;
+  cryptoPurchaseDate?: string;
+  cryptoGainEuro?: number;
+  kapChecklist?: Record<string, boolean>;
+  emergencyFolder?: EmergencyFolderEntry[];
+  legacyFolderEntries?: EmergencyFolderEntry[];
+  legacyConfig?: LegacyConfig;
+  legacySyncFundament?: boolean;
+  legacyDrawdownPct?: number;
+  legacyModelErbSt?: boolean;
+  legacyJuniorMonthly?: number;
+  legacyJuniorReturnMode?: LegacyJuniorReturnMode;
+  legacyOwnerName?: string;
+  legacyEmergencyDate?: string;
+  legacyFamilyLetterWhy?: string;
+  legacyFamilyLetterWishes?: string;
+  legacyFamilyLetterTrustedHelp?: string;
+  legacyPrintIncludeLetter?: boolean;
+  erbTransferMode?: ErbTransferMode;
+  erbRelation?: ErbRelationId;
+  erbBothParents?: boolean;
+  erbCustomAllowance?: number;
+  erbTransferAmount?: number;
+  erbCyclesCount?: ErbCyclesCount;
+  erbRecipients?: ErbRecipientItem[];
+  erbFamilyStatus?: ErbFamilyStatus;
+  erbChildrenCount?: ErbChildrenCount;
+  erbHasParents?: boolean;
+  erbParentsCount?: ErbParentsCount;
+  erbHasSiblings?: boolean;
+  erbAssetGainSharePct?: number;
+  erbEstateSource?: ErbEstateSource;
+  erbCustomEstateEuro?: number;
+  wealthItems?: WealthItem[];
+  portfolioState?: PortfolioState;
+  fundamentFreeTaxChecked?: boolean;
+  separateEmergencyChecked?: boolean;
+  reserveInterestDefault?: number;
+  snapshots?: WealthSnapshot[];
+  lastBackupDate?: string | null;
 }
+
+const DEFAULT_TAX_CONFIG: TaxConfig = {
+  fifoMonthly: 500,
+  fifoYears: 25,
+  fifoReturnPct: 7.0,
+  fifoWithdrawal: 50000,
+  splitYears: 10,
+  abgeltungPct: 26.375,
+  teilfreistellungPct: 30,
+  vorabDepotValue: 15000,
+  pauschbetrag: 1000,
+  usedPauschbetrag: 0,
+  basiszinsPct: 3.2,
+  kirchensteuerPct: 0,
+};
+
+const DEFAULT_LEGACY_CONFIG: LegacyConfig = {
+  startCapital: 30000,
+  monthlySavings: 500,
+  stage1Years: 30,
+  returnPct: 5.58,
+  adjustInflation: false,
+  relation: 'child',
+  customAllowance: 400000,
+  transferAmount: 500000,
+  cycles10y: 2,
+};
+
+const DEFAULT_LIFE_EVENTS: LifeEvent[] = [
+  {
+    id: 'ev-salary',
+    title: 'Gehaltssprung',
+    type: 'savingsDelta',
+    startAge: 30,
+    durationMonths: 0,
+    amount: 250,
+    enabled: true,
+  },
+  {
+    id: 'ev-sabbatical',
+    title: 'Sabbatical / Elternzeit',
+    type: 'pause',
+    startAge: 32,
+    durationMonths: 12,
+    amount: 0,
+    enabled: true,
+  },
+  {
+    id: 'ev-purchase',
+    title: 'Größere Anschaffung',
+    type: 'lumpSum',
+    startAge: 31,
+    durationMonths: 1,
+    amount: -25000,
+    enabled: true,
+  },
+];
+
+const DEFAULT_RENT_VS_BUY: RentVsBuyConfig = {
+  horizonYears: 25,
+  purchasePrice: 350000,
+  closingCostsPct: 11.57,
+  equity: 21000,
+  interestRatePct: 4.0,
+  repaymentRatePct: 2.0,
+  maintenanceMonthly: 109,
+  appreciationPct: 2.0,
+  monthlyRent: 1100,
+  rentIncreasePct: 2.0,
+  etfReturnPct: 7.0,
+  rvbState: 'NW',
+  rvbIncludeBroker: true,
+  rvbFixedYears: 10,
+  rvbFollowupRate: 4.5,
+  rvbExtraRepaymentPct: 0,
+  rvbIncludeTaxes: false,
+  rvbSellingCostPct: 3.57,
+  rvbAreaSqm: 90,
+  rvbMonthlyMaintenanceMode: 'sqm',
+  rvbReturnBasis: 'invested',
+  rvbShowRealValue: false,
+  rvbIncludeLandlordCosts: false,
+  rvbFromDepot: false,
+  rvbDepotGainSharePct: 35,
+  rvbFreeTaxAllowance: 0,
+  rvbTaxMix: {
+    etfPct: 67,
+    mixedFundPct: 0,
+    stockPct: 20,
+    cryptoTaxFreePct: 13,
+    metalTaxFreePct: 0,
+    churchTaxPct: 0,
+  },
+  rvbEnableGrannyFlat: false,
+  rvbElwAreaSqm: 55,
+  rvbElwTotalAreaSqm: 180,
+  rvbElwRentMonthly: 650,
+  rvbElwVacancyPct: 3,
+  rvbElwBuildingSharePct: 75,
+  rvbElwAfaPct: 2.0,
+  rvbElwPersonalTaxPct: 35,
+  rvbMatrixStepPct: 1,
+  rvbRenovationBudget: 0,
+  rvbPropertyTaxMonthly: 0,
+  rvbWegAdminMonthly: 0,
+  rvbEnableKfw: false,
+  rvbKfwProgram: '124',
+  rvbKfwAmount: 100000,
+  rvbKfwRate: 1.5,
+  rvbKfwFixedYears: 10,
+  rvbLoanType: 'fullPayoff',
+};
+
+const DEFAULT_RETIREMENT_CONFIG: RetirementConfig = {
+  desiredMonthlyExpenses: 2500,
+  baristaIncome: 1000,
+  swrPct: 3.5,
+  statutoryPensionToday: 1400,
+  retirementAge: 67,
+  inflationPct: 2.0,
+  bucket1Years: 2,
+  bucket2Years: 4,
+};
+
+const DEFAULT_KOSTEN_CHALLENGE: KostenChallengeItem[] = [
+  { id: 'abos', enabled: true, amount: 25 },
+  { id: 'telecom', enabled: true, amount: 35 },
+  { id: 'versicherungen', enabled: true, amount: 40 },
+  { id: 'alltag', enabled: false, amount: 0 },
+];
 
 const BLOCKS: readonly BlockMeta[] = [
   {
@@ -141,33 +718,33 @@ const BLOCKS: readonly BlockMeta[] = [
     color: '#e5dcd0',
     gradStart: '#efe7dd',
     gradEnd: '#d5cbbd',
-    expectedReturn: 2.0,
+    expectedReturn: 0.0,
     crashFactor: 0.0,
     isGrowth: false,
     isLiquid: true,
     role: 'Liquiditätsanker für unerwartete Ausgaben – schützt davor, im schlechtesten Moment verkaufen zu müssen.',
-    logic: '3 bis 6 Monatsausgaben auf einem separaten, täglich verfügbaren Konto halten. Keine Rendite-Optimierung auf Kosten der Sicherheit.',
+    logic: '3 bis 6 Monatsausgaben auf einem separaten, täglich verfügbaren Konto halten. Konservativ mit 0,0 % geplant – Zinsen sind ein Bonus gegen Inflation.',
     alternatives: 'Abgegrenzt von Girokonto-Rücklagen, Festgeld mit Bindefrist oder Geldmarkt-Strukturen für länger planbare Beträge.',
   },
   {
     id: 'reserve',
-    name: 'Kurzfrist-Reserve',
-    shortName: 'Reserve',
+    name: 'Investitions-Reserve',
+    shortName: 'Inv.-Reserve',
     color: '#a89b8d',
     gradStart: '#a89b8d',
     gradEnd: '#84786b',
-    expectedReturn: 2.8,
-    crashFactor: 0.05,
+    expectedReturn: 1.5,
+    crashFactor: 0.0,
     isGrowth: false,
     isLiquid: true,
-    role: 'Planbare Ausgaben der nächsten 1–3 Jahre (Umzug, Weiterbildung, Auto) oder ruhige Trockenpulver-Reserve.',
-    logic: 'Alles Geld, das absehbar bald gebraucht wird, gehört nicht in schwankende Aktienmärkte. Kurze Bindung hält Schwankungen minimal.',
-    alternatives: 'Abgegrenzt von langfristigen Anleihen mit Zinsänderungsrisiko oder volatilen Aktienbausteinen.',
+    role: 'Bewusst geparktes Kapital für geplante Anschaffungen oder Nachkäufe – getrennt vom unantastbaren Notgroschen.',
+    logic: 'Darf auf einem Tagesgeld- oder Geldmarktkonto Zinsen bringen. Standard: konservative 1,5 % (frei editierbar).',
+    alternatives: 'Abgegrenzt vom unantastbaren Notgroschen und von langfristig investierten Aktien-ETFs.',
   },
   {
-    id: 'weltEtf',
-    name: 'Welt-ETF Kern',
-    shortName: 'Welt-ETF',
+    id: 'etfs',
+    name: 'ETFs',
+    shortName: 'ETFs',
     color: '#e0937a',
     gradStart: '#e9a892',
     gradEnd: '#d47d63',
@@ -180,55 +757,55 @@ const BLOCKS: readonly BlockMeta[] = [
     alternatives: 'Abgegrenzt von konzentrierten Sektorwetten, aktivem Trading oder kurzfristiger Marktspekulation.',
   },
   {
-    id: 'cashflow',
-    name: 'Cashflow-Baustein',
-    shortName: 'Cashflow',
+    id: 'einzelaktien',
+    name: 'Einzelaktien',
+    shortName: 'Einzelaktien',
     color: '#c47a63',
     gradStart: '#c47a63',
     gradEnd: '#9c5944',
-    expectedReturn: 6.2,
-    crashFactor: 0.85,
+    expectedReturn: 7.5,
+    crashFactor: 1.15,
     isGrowth: true,
     isLiquid: false,
-    role: 'Planbare laufende Ausschüttungen für psychologische Ruhe und schrittweisen Aufbau eines passiven Einkommensstroms.',
-    logic: 'Qualitätsorientierte Ausschütter können in Seitwärts- oder Stressphasen die Haltedisziplin stärken – Fokus auf Substanz, nicht nur Renditehöhe.',
-    alternatives: 'Abgegrenzt von hochriskanten Hochzins-Konstrukten oder reinen Dividendenjäger-Modellen mit hoher Ausschüttungsquote.',
+    role: 'Gezielte Beteiligungen an einzelnen Unternehmen als bewusste Ergänzung zum breiten ETF-Kern.',
+    logic: 'Deutlich höhere Schwankungen als bei breiten ETFs – nur mit klarem Verständnis von Geschäftsmodell und Bilanz einsetzen.',
+    alternatives: 'Abgegrenzt von breiten Index-ETFs oder kurzfristiger Spekulation ohne Fundamentalanalyse.',
   },
   {
-    id: 'satelliten',
-    name: 'Wachstums-Satelliten',
-    shortName: 'Satelliten',
+    id: 'krypto',
+    name: 'Krypto (z. B. Bitcoin)',
+    shortName: 'Krypto',
     color: '#d4b37e',
     gradStart: '#dbc092',
     gradEnd: '#b69158',
-    expectedReturn: 8.5,
-    crashFactor: 1.25,
+    expectedReturn: 8.0,
+    crashFactor: 1.6,
     isGrowth: true,
     isLiquid: false,
-    role: 'Bewusst begrenzter Beimischungs-Bereich für höhere langfristige Überzeugungen und Lernpraxis.',
-    logic: 'Strenge Deckelung schützt das Gesamtdepot davor, dass einzelne Schwankungen den Gesamtplan gefährden. Erst nach stehendem Kern.',
+    role: 'Bewusst begrenzter Bereich für digitale Assets mit sehr hoher Volatilität.',
+    logic: 'Sehr starke Kursschwankungen – nur als kleiner, verkraftbarer Anteil nach stehendem Sicherheits- und ETF-Fundament.',
     alternatives: 'Abgegrenzt von Hebelprodukten, Daytrading oder unkontrollierten Trend-Käufen ohne Ausstiegsregel.',
   },
 ];
 
 const ALLOC_PRESETS: Record<
-  'konservativ' | 'weltEtf' | 'wachstum',
+  'konservativ' | 'etfs' | 'wachstum',
   { label: string; desc: string; alloc: Record<BlockId, number> }
 > = {
   konservativ: {
     label: 'Konservativ',
     desc: 'Mehr Ruhe & Liquidität',
-    alloc: { notgroschen: 20, reserve: 25, weltEtf: 35, cashflow: 15, satelliten: 5 },
+    alloc: { notgroschen: 20, reserve: 25, etfs: 35, einzelaktien: 15, krypto: 5 },
   },
-  weltEtf: {
-    label: 'Welt-ETF-Kern',
+  etfs: {
+    label: 'ETF-Kern',
     desc: 'Ausgewogene Basis',
-    alloc: { notgroschen: 15, reserve: 10, weltEtf: 50, cashflow: 15, satelliten: 10 },
+    alloc: { notgroschen: 15, reserve: 10, etfs: 50, einzelaktien: 15, krypto: 10 },
   },
   wachstum: {
     label: 'Wachstumsorientiert',
     desc: 'Langer Horizont',
-    alloc: { notgroschen: 10, reserve: 5, weltEtf: 55, cashflow: 12, satelliten: 18 },
+    alloc: { notgroschen: 10, reserve: 5, etfs: 55, einzelaktien: 15, krypto: 15 },
   },
 };
 
@@ -239,11 +816,11 @@ const MODULES_16: readonly PhaseChecklistItem[] = [
   { id: 'm4', phase: '01 Fundament & Neustart', title: 'Notgroschen-Ziel definieren', desc: '3–6 Monatsausgaben auf einem separaten Tagesgeldkonto verankern.' },
   { id: 'm5', phase: '02 Basics & ETF-Automatik', title: 'Mehrkonten-Struktur einrichten', desc: 'Gehalts-, Fixkosten-, Spaß- und Investmentkonto klar trennen.' },
   { id: 'm6', phase: '02 Basics & ETF-Automatik', title: 'Depot- & Broker-Ordnung prüfen', desc: 'Gebühren, Ausführungskosten und Freistellungsauftrag sauber hinterlegen.' },
-  { id: 'm7', phase: '02 Basics & ETF-Automatik', title: 'Welt-ETF-Kern definieren', desc: 'Breite Streuung, Kostenquote (TER) und Ausschüttungsart verstehen.' },
+  { id: 'm7', phase: '02 Basics & ETF-Automatik', title: 'ETF-Kern definieren', desc: 'Breite Streuung, Kostenquote (TER) und Ausschüttungsart verstehen.' },
   { id: 'm8', phase: '02 Basics & ETF-Automatik', title: 'Sparplan automatisieren', desc: 'Dauerauftrag direkt nach Gehaltseingang – kein manuelles Zögern.' },
   { id: 'm9', phase: '03 Einzelaktien-Filter', title: 'Geschäftsmodell-Filter anwenden', desc: 'Nur Strukturen prüfen, die in 3 klaren Sätzen verständlich sind.' },
-  { id: 'm10', phase: '03 Einzelaktien-Filter', title: 'Cashflow & Bilanz einordnen', desc: 'Verschuldung, Gewinnstabilität und Ausschüttungsfähigkeit bewerten.' },
-  { id: 'm11', phase: '03 Einzelaktien-Filter', title: 'Satelliten-Obergrenze festlegen', desc: 'Maximaler Depot-Anteil und Positionsgröße schriftlich deckeln.' },
+  { id: 'm10', phase: '03 Einzelaktien-Filter', title: 'Gewinn & Bilanz einordnen', desc: 'Verschuldung, Gewinnstabilität und Ausschüttungsfähigkeit bewerten.' },
+  { id: 'm11', phase: '03 Einzelaktien-Filter', title: 'Einzelaktien- & Krypto-Limit festlegen', desc: 'Maximaler Depot-Anteil und Positionsgröße schriftlich deckeln.' },
   { id: 'm12', phase: '03 Einzelaktien-Filter', title: 'Ruhige Ausführungsregeln definieren', desc: 'Feste Handelszeiten und Limit-Disziplin statt Börsen-News-Hektik.' },
   { id: 'm13', phase: '04 Absicherung & Freiheit', title: 'Crash- & Stresstest-Protokoll', desc: 'Schriftliche Regel für −15 %, −30 % und −50 % Marktphasen.' },
   { id: 'm14', phase: '04 Absicherung & Freiheit', title: 'Rebalancing-Rhythmus planen', desc: 'Ein- bis zweimal jährlich ruhig zur Zielallokation zurückführen.' },
@@ -251,30 +828,19 @@ const MODULES_16: readonly PhaseChecklistItem[] = [
   { id: 'm16', phase: '04 Absicherung & Freiheit', title: 'Freiheits- & Zielalter-Plan aktualisieren', desc: 'Entnahmemodell, Zielkapital und jährlichen Kassensturz terminieren.' },
 ];
 
-const AUDIT_PROTOCOL_ITEMS: readonly { id: string; cadence: string; label: string }[] = [
-  { id: 'q-savings', cadence: 'Quartal', label: 'Sparrate prüfen & bei Gehaltserhöhung anpassen' },
-  { id: 'q-emergency', cadence: 'Quartal', label: 'Notgroschen-Höhe gegen aktuelle Fixkosten checken' },
-  { id: 'y-alloc', cadence: 'Halbjahr / Jahr', label: 'Gewichtung der Bausteine prüfen & sanft nachführen' },
-  { id: 'y-tax', cadence: 'Jahr', label: 'Freistellungsauftrag & Jahresbilanz im Broker abgleichen' },
-];
+const AUDIT_PROTOCOL_ITEMS = AUDIT_PROTOCOL_ITEMS_8;
 
 const MANIFEST_PRINCIPLES: readonly { num: string; title: string; text: string }[] = [
   { num: '01', title: 'Zeit als Hebel', text: 'Geduld schlägt Hektik – echter Aufbau entsteht über Jahrzehnte statt Quartale.' },
   { num: '02', title: 'Fokus vor blinder Breite', text: 'Ein solider Kern gibt Ruhe, Ergänzungen folgen nur bei echtem Verständnis.' },
   { num: '03', title: 'Schwankungen aushalten', text: 'Rote Kurse sind der normale Preis am Markt, kein Grund für Panik.' },
   { num: '04', title: 'Kühler Kopf statt Schlagzeilen', text: 'Zahlen, Logik und klare Regeln entscheiden – nicht Eilmeldungen oder Bauchgefühl.' },
-  { num: '05', title: 'Werte für Generationen', text: 'Kein kurzfristiger Status, sondern Substanz und Wahlfreiheit für die Zeit nach uns.' },
-  { num: '06', title: 'Eigenverantwortung leben', text: 'Du bist der Architekt deines Plans – ruhig bleiben, wenn es unruhig wird.' },
-];
-
-const HISTORICAL_CRASHES: readonly { title: string; period: string; marketDropPct: number; note: string }[] = [
-  { title: 'Technologie-Blase', period: 'ca. 2000–2002', marketDropPct: 50, note: 'Breite Aktienmärkte verloren grob die Hälfte.' },
-  { title: 'Globale Finanzkrise', period: 'ca. 2008', marketDropPct: 55, note: 'Heftigster Rückgang der letzten Jahrzehnte.' },
-  { title: 'Pandemie-Einbruch', period: '2020', marketDropPct: 34, note: 'Sehr schneller Fall, ebenso rasche Erholung.' },
+  { num: '05', title: 'Werte für Generationen', text: 'Kein kurzfristiger Status, sondern Substanz und Wahlfreiheit für die nächste Generation.' },
+  { num: '06', title: 'Eigenverantwortung leben', text: 'Dein Plan gehört dir — du prüfst ihn mit Ruhe, trägst jede Entscheidung selbst und handelst nach deinen Regeln.' },
 ];
 
 const DEFAULT_STATE: DashboardState = {
-  updatedAt: new Date().toISOString().slice(0, 10),
+  updatedAt: getLocalTodayIso(),
   name: 'Alex',
   age: 26,
   targetAge: 52,
@@ -284,25 +850,342 @@ const DEFAULT_STATE: DashboardState = {
   startCapital: 30000,
   monthlySavings: 500,
   targetCapital: 500000,
-  planAlloc: { notgroschen: 15, reserve: 10, weltEtf: 50, cashflow: 15, satelliten: 10 },
+  planAlloc: { notgroschen: 15, reserve: 10, etfs: 50, einzelaktien: 15, krypto: 10 },
   entryDuration: '12',
   entryOnlyInvestable: true,
+  entrySourceMode: 'reserve',
+  entryCustomAmount: 15000,
+  entryIncludeMonthlySavings: false,
+  entryCadence: 'monthly',
+  entryCompletedTranches: {},
+  entryTrancheNotes: {},
+  entryReserveRate: 1.5,
+  entryShockScenario: 'calm',
+  entryStartMonth: getDefaultStartMonth('secondTradingDay'),
+  entryExecutionRule: 'secondTradingDay',
+  entryOrderFee: 0,
+  entryShowRealValue: false,
+  entryActiveGroups: ['etfs', 'einzelaktien', 'krypto'],
+  entryYAxisMode: 'detail',
+  entryTrackerFilter: 'next6',
+  entrySkippedTranches: {},
+  entryActualAmounts: {},
   parkReservePct: 20,
-  entryChecked: { 'p1-1': true, 'p1-2': true },
+  entryChecked: {},
   entryNotes: {},
   crashPercent: 30,
-  emergencyRuleText:
-    'Ich halte meinen automatisierten Sparplan ohne Unterbrechung weiter aufrecht, öffne mein Depot höchstens einmal im Monat und schichte erst ab −20 % / −30 % gemäß vorher festgelegter Tranchen ruhig aus meiner Reserve um.',
+  emergencyRuleText: '',
+  stressDropPct: 30,
+  stressCurveShape: 'u',
+  stressUseReserve: false,
+  stressReserveDeployPct: 50,
+  stressAssetBetas: { ...DEFAULT_STRESS_ASSET_BETAS },
+  stressHorizonMonths: null,
+  stressActiveReplayId: null,
+  stressNote: '',
+  stressJobLossEnabled: true,
+  stressJobLossMonths: 6,
+  stressJobLossIncomePct: 60,
+  stressJobLossLivingCost: 400,
+  stressCommitments: {
+    keepSavings: false,
+    monthlyCheck: false,
+    protectEmergency: false,
+    wait72h: false,
+  },
   projectionYears: 26,
-  baseReturn: 5.86,
+  baseReturn: 5.575,
   projectionUseCustom: false,
   adjustInflation: false,
-  customAlloc: { notgroschen: 15, reserve: 10, weltEtf: 50, cashflow: 15, satelliten: 10 },
-  lockedBlocks: { notgroschen: false, reserve: false, weltEtf: false, cashflow: false, satelliten: false },
-  moduleChecked: { m1: true, m2: true, m4: true },
-  auditChecklist: { 'q-savings': true },
+  projInflationPct: 2.0,
+  projCapEmergencyFund: false,
+  projGrowthModel: 'rebalanced',
+  projReturnOverride: null,
+  projSavingsDynamicPct: 0,
+  projShowReal: false,
+  projSelectedYear: null,
+  customAlloc: { notgroschen: 15, reserve: 10, etfs: 50, einzelaktien: 15, krypto: 10 },
+  customAllocTouched: false,
+  lockedBlocks: { notgroschen: false, reserve: false, etfs: false, einzelaktien: false, krypto: false },
+  leverExtraSave: 0,
+  leverExtraYears: 0,
+  leverReturnDeltaPct: 0,
+  leverDynamicPct: 0,
+  leverOneTimeBoost: 0,
+  leverRankMetric: 'value',
+  leverRankHorizon: 'plan',
+  leverCompareSave: 100,
+  leverCompareReturn: 1,
+  leverSnapshot: null,
+  allocSnapshotA: null,
+  allocMaxPainPct: 25,
+  allocImplementMode: 'dca',
+  allocApplyUndoSnapshot: null,
+  moduleChecked: {},
+  auditChecklist: {},
+  auditHistory: [],
+  decisionLog: [],
   auditNotes: '',
+  challengeExtraSavings: 0,
+  savingsEscalationPct: 0,
+  actualHoldings: {},
+  manifestSigned: false,
+  manifestSignedDate: '',
+  ipsMaxStockPct: 25,
+  ipsMaxCryptoPct: 5,
+  ipsRebalanceBandPct: 5,
+  ipsRebalanceCadence: 'yearly',
+  ipsCoolDownHours: 72,
+  ipsBrokerNote: '',
+  kostenChallengeItems: DEFAULT_KOSTEN_CHALLENGE,
+  costPresets: 'auswaerts',
+  costReturnBasis: 'invested',
+  costCompareMode: 'bank-fonds',
+  costStartMode: 'invested',
+  costShowReal: false,
+  costShowTdDetails: false,
+  costFeeUnit: 'percent',
+  costSpreadPercent: 0.05,
+  costOrderFeeEuro: 1.5,
+  costTrackingDiff: 0,
+  costTdAdjustment: 0,
+  costDepotFeeAnnual: 0,
+  costOrderFeePercent: 0,
+  subscriptionsList: [],
+  challengeEnabled: true,
+  challengeSourceLabel: 'beispiel',
+  switchCurrentValue: 15000,
+  switchUnrealizedGain: 4000,
+  switchOldFee: 1.7,
+  switchNewFee: 0.2,
+  switchExpectedReturn: 7.0,
+  switchFreeAllowance: 0,
+  switchHorizon: 20,
+  oppMode: 'monthly',
+  oppOnceAmount: 20000,
+  orderCompassChecked: {},
+  previousMonthlySavings: null,
+  lifeEvents: DEFAULT_LIFE_EVENTS,
+  lifeGoals: DEFAULT_LIFE_GOALS,
+  goalFundingMode: 'budget',
+  goalSortBy: 'priority',
+  goalLinkedEventIds: {},
+  sabbaticalMonthlyNeed: undefined,
+  sabbaticalMonths: 6,
+  sabbaticalExtraInsurance: 250,
+  sabbaticalBufferPct: 10,
+  sabLivingMonthly: 500,
+  sabOneTimeTravel: 2500,
+  sabInsuranceMode: 'voluntary',
+  sabInsuranceMonthly: 260,
+  sabInsuranceAllMonths: false,
+  sabExistingSavings: 0,
+  sabMonthlyIncomeOffset: 0,
+  sabReturnRate: 1.5,
+  sabStartInYears: 4,
+  partTimeReductionPct: 80,
+  partTimeExtraSaveLoss: 15,
+  ptTargetPct: 80,
+  ptNetLossPct: 15,
+  ptStartAge: undefined,
+  ptDurationYears: 0,
+  ptFundingSplitMode: 'savings',
+  ptCustomHoursWeek: 40,
+  lifeShowRealValue: false,
+  lifeSavingsDynamicPct: 0,
+  lifeChartZoom: 'full',
+  rentVsBuy: DEFAULT_RENT_VS_BUY,
+  buyToLet: DEFAULT_BUY_TO_LET,
+  retirementConfig: DEFAULT_RETIREMENT_CONFIG,
+  retireSpendingToday: 2500,
+  retireBaristaIncome: 1000,
+  retireSwrPct: 3.5,
+  retireUseInflation: true,
+  retireInflationPct: 2.0,
+  retireIncludeHealthInsurance: false,
+  retireHealthInsuranceMonthly: 250,
+  retireExitAge: 67,
+  retirePensionAge: 67,
+  retirePensionNetToday: 1400,
+  retireOtherIncomeToday: 0,
+  retirePlanMode: 'preserve',
+  retireEndAge: 95,
+  retireCreditPensionInFire: false,
+  bucketCashYears: 2,
+  bucketReserveYears: 4,
+  bucketRefillRule: 'upYear',
+  wdCapitalSource: 'target',
+  wdReturnSource: 'fundament',
+  wdSwrPct: 3.5,
+  wdDurationYears: 30,
+  wdStrategy: 'fixed',
+  wdUseBuckets: false,
+  wdUseInflation: true,
+  wdSpendingSmile: false,
+  wdCrashYear: 1,
+  wdCrashDropPct: 30,
+  wdChartView: 'timing',
+  wdShowReal: false,
+  taxConfig: DEFAULT_TAX_CONFIG,
+  taxFifoMode: 'gross',
+  taxFifoSplitYears: 10,
+  taxFifoRemainingYears: 15,
+  taxFifoApplyAllowance: false,
+  taxFifoAllowanceUsed: 0,
+  taxFifoUseFundament: false,
+  taxFifoIncludeStartCapital: false,
+  taxFifoKiStPct: 0,
+  taxFifoStrategy: 'multiEtf',
+  fifoViewMode: 'sparplan',
+  fifoLotAssetType: 'stock',
+  fifoLots: DEFAULT_STOCK_LOTS.map((it) => ({ ...it })),
+  fifoCurrentPrice: 260,
+  fifoSellQty: 22,
+  fifoTransferOldestQty: 0,
+  fifoCryptoTaxRatePct: 35,
+  fifoMixMode: 'single',
+  fifoMixEtfPct: 60,
+  fifoMixStockPct: 30,
+  fifoMixCryptoPct: 10,
+  fifoMixCryptoTaxFree: true,
+  fifoMixOrder: 'proportional',
+  fifoMixIncludeCryptoInSale: true,
+  taxBasiszins2026Migrated: true,
+  vpInputMode: 'fundament',
+  vpUseFundamentEtf: true,
+  vpEtfValue: 15000,
+  vpTaxYearPreset: '2026',
+  vpBasiszinsPct: 3.2,
+  vpAnnualGainPct: 7.0,
+  vpDistributionsEuro: 0,
+  vpFundType: 'equity',
+  vpMonthlySavings: 0,
+  vpAllowanceTotal: 1000,
+  vpAllowanceUsed: 0,
+  fsaItems: DEFAULT_FSA_ITEMS.map((it) => ({ ...it })),
+  guenstIncome: 18000,
+  cryptoPurchaseDate: getDefaultCryptoPurchaseDate(),
+  cryptoGainEuro: 850,
+  kapChecklist: {},
+  emergencyFolder: DEFAULT_EMERGENCY_FOLDER.map((it) => ({ ...it })),
+  legacyConfig: DEFAULT_LEGACY_CONFIG,
+  legacySyncFundament: true,
+  legacyDrawdownPct: 0,
+  legacyModelErbSt: false,
+  legacyJuniorMonthly: 100,
+  legacyJuniorReturnMode: 'world7',
+  legacyOwnerName: '',
+  legacyEmergencyDate: getLocalTodayIso(),
+  legacyFamilyLetterWhy: '',
+  legacyFamilyLetterWishes: '',
+  legacyFamilyLetterTrustedHelp: '',
+  legacyPrintIncludeLetter: true,
+  erbTransferMode: 'gift',
+  erbRelation: 'child',
+  erbBothParents: false,
+  erbCustomAllowance: 400000,
+  erbTransferAmount: 500000,
+  erbCyclesCount: 2,
+  erbRecipients: DEFAULT_ERB_RECIPIENTS.map((it) => ({ ...it })),
+  erbFamilyStatus: 'single',
+  erbChildrenCount: 0,
+  erbHasParents: true,
+  erbParentsCount: 2,
+  erbHasSiblings: true,
+  erbAssetGainSharePct: 40,
+  erbEstateSource: 'fundament',
+  erbCustomEstateEuro: 400000,
+  wealthItems: DEFAULT_WEALTH_ITEMS,
+  portfolioState: DEFAULT_PORTFOLIO_STATE,
+  fundamentFreeTaxChecked: false,
+  separateEmergencyChecked: false,
+  reserveInterestDefault: 1.5,
+  snapshots: [],
+  lastBackupDate: null,
 };
+
+type StartProfileId = 'einsteiger' | 'aufbau' | 'familie' | 'leer';
+
+const START_PROFILES: readonly {
+  id: StartProfileId;
+  label: string;
+  apply: () => Partial<DashboardState>;
+}[] = [
+  {
+    id: 'einsteiger',
+    label: 'Berufseinsteiger',
+    apply: () => ({
+      age: 23,
+      targetAge: 55,
+      monthlyNet: 2400,
+      monthlyFixed: 1250,
+      emergencyTargetMonths: 4,
+      monthlySavings: 350,
+      targetCapital: 400000,
+      startCapital: 8500,
+      wealthItems: [
+        { id: 'wi-notgroschen', name: 'Tagesgeld (Notgroschen)', group: 'notgroschen', amount: 4000, expectedReturn: 0.0, color: '#efe7dd', note: '' },
+        { id: 'wi-reserve', name: 'Investitions-Reserve', group: 'reserve', amount: 1000, expectedReturn: 1.5, color: '#a89b8d', note: '' },
+        { id: 'wi-etfs', name: 'ETFs', group: 'etfs', amount: 3500, expectedReturn: 7.0, color: '#e0937a', note: '' },
+      ],
+    }),
+  },
+  {
+    id: 'aufbau',
+    label: 'Aufbauphase',
+    apply: () => ({
+      age: 26,
+      targetAge: 52,
+      monthlyNet: 3000,
+      monthlyFixed: 1500,
+      emergencyTargetMonths: 6,
+      monthlySavings: 500,
+      targetCapital: 500000,
+      startCapital: 30000,
+      wealthItems: DEFAULT_WEALTH_ITEMS.map((it) => ({ ...it })),
+    }),
+  },
+  {
+    id: 'familie',
+    label: 'Familie',
+    apply: () => ({
+      age: 35,
+      targetAge: 60,
+      monthlyNet: 5200,
+      monthlyFixed: 3000,
+      emergencyTargetMonths: 6,
+      monthlySavings: 900,
+      targetCapital: 800000,
+      startCapital: 95000,
+      wealthItems: [
+        { id: 'wi-notgroschen', name: 'Tagesgeld (Notgroschen)', group: 'notgroschen', amount: 18000, expectedReturn: 0.0, color: '#efe7dd', note: '' },
+        { id: 'wi-reserve', name: 'Investitions-Reserve', group: 'reserve', amount: 12000, expectedReturn: 1.5, color: '#a89b8d', note: '' },
+        { id: 'wi-etfs', name: 'ETFs', group: 'etfs', amount: 50000, expectedReturn: 7.0, color: '#e0937a', note: '' },
+        { id: 'wi-einzelaktien', name: 'Einzelaktien', group: 'einzelaktien', amount: 10000, expectedReturn: 7.5, color: '#c47a63', note: '' },
+        { id: 'wi-krypto', name: 'Krypto (z. B. Bitcoin)', group: 'krypto', amount: 5000, expectedReturn: 8.0, color: '#d4b37e', note: '' },
+      ],
+    }),
+  },
+  {
+    id: 'leer',
+    label: 'Leer starten',
+    apply: () => ({
+      name: '',
+      age: 30,
+      targetAge: 60,
+      monthlyNet: 0,
+      monthlyFixed: 0,
+      emergencyTargetMonths: 3,
+      monthlySavings: 0,
+      targetCapital: 250000,
+      startCapital: 0,
+      wealthItems: [
+        { id: 'wi-notgroschen', name: 'Tagesgeld (Notgroschen)', group: 'notgroschen', amount: 0, expectedReturn: 0.0, color: '#efe7dd', note: '' },
+        { id: 'wi-etfs', name: 'ETFs', group: 'etfs', amount: 0, expectedReturn: 7.0, color: '#e0937a', note: '' },
+      ],
+    }),
+  },
+];
 
 const TABS: readonly {
   id: TabId;
@@ -352,10 +1235,68 @@ const formatPercent = (value: number, maxDec = 1, minDec = 0): string =>
     maximumFractionDigits: maxDec,
   }).format(value)} %`;
 
+const SHORT_MONTHS_DE = [
+  'Jan',
+  'Feb',
+  'Mär',
+  'Apr',
+  'Mai',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Dez',
+] as const;
+
+/** Kalender-Monat ab dem nächsten Monat (offset 0 = nächster Kalendermonat). */
+const getCalendarMonthLabel = (offsetFromNext: number): string => {
+  const now = new Date();
+  const d = new Date(now.getFullYear(), now.getMonth() + 1 + offsetFromNext, 1);
+  return `${SHORT_MONTHS_DE[d.getMonth()]} ${d.getFullYear()}`;
+};
+
 const formatDateDE = (iso: string): string => {
-  const parts = iso.split('-');
-  if (parts.length !== 3) return iso;
+  const safeIso = typeof iso === 'string' && /^\d{4}-\d{2}-\d{2}/.test(iso)
+    ? iso.slice(0, 10)
+    : getLocalTodayIso();
+  const parts = safeIso.split('-');
+  if (parts.length !== 3) return safeIso;
   return `${parts[2]}.${parts[1]}.${parts[0]}`;
+};
+
+const syncLifeEventsForNewAge = (
+  events: readonly LifeEvent[],
+  prevAge: number,
+  nextAge: number,
+  nextTargetAge: number
+): LifeEvent[] => {
+  const defaultOffsets: Record<string, number> = {
+    'ev-salary': 4,
+    'ev-purchase': 5,
+    'ev-sabbatical': 6,
+  };
+  const safeMaxAge = Math.max(nextAge, nextTargetAge);
+  return events.map((ev) => {
+    const defOff = defaultOffsets[ev.id];
+    if (
+      defOff !== undefined &&
+      (ev.startAge === 26 + defOff || ev.startAge === prevAge + defOff || ev.startAge < nextAge)
+    ) {
+      return {
+        ...ev,
+        startAge: clamp(nextAge + defOff, nextAge, safeMaxAge),
+      };
+    }
+    if (ev.startAge < nextAge) {
+      return {
+        ...ev,
+        startAge: clamp(nextAge, nextAge, safeMaxAge),
+      };
+    }
+    return ev;
+  });
 };
 
 const formatMonthsDuration = (months: number | null): string => {
@@ -411,26 +1352,65 @@ const calcCrashFactor = (alloc: Record<BlockId, number>): number => {
   return sumPct > 0 ? weighted / sumPct : 0;
 };
 
-/** Präzise effektive Monatsverzinsung: i_m = (1 + r)^(1/12) - 1 */
+/** Präzise effektive Monatsverzinsung mit optionaler jährlicher Sparraten-Dynamik */
 const calcFutureValue = (
   start: number,
   monthly: number,
   years: number,
   annualRatePct: number,
-  adjustInflation: boolean
+  adjustInflation: boolean,
+  escalationPct = 0
 ): { total: number; contributions: number; gain: number } => {
   const nominal = annualRatePct / 100;
   const effAnnual = adjustInflation
     ? (1 + nominal) / (1 + INFLATION_RATE) - 1
     : nominal;
   const monthlyRate = Math.pow(1 + effAnnual, 1 / 12) - 1;
+  const esc = Math.max(0, escalationPct) / 100;
   let bal = start;
   let contrib = start;
-  for (let m = 0; m < years * 12; m += 1) {
-    bal = bal * (1 + monthlyRate) + monthly;
-    contrib += monthly;
+  for (let y = 0; y < years; y += 1) {
+    const curMonthly = monthly * Math.pow(1 + esc, y);
+    for (let m = 0; m < 12; m += 1) {
+      bal = bal * (1 + monthlyRate) + curMonthly;
+      contrib += curMonthly;
+    }
   }
   return { total: bal, contributions: contrib, gain: bal - contrib };
+};
+
+/** Numerische Bisektion: erforderliche nominale Jahresrendite zum Erreichen von target. */
+const calcRequiredAnnualReturn = (
+  start: number,
+  monthly: number,
+  target: number,
+  years: number,
+  adjustInflation: boolean,
+  escalationPct = 0
+): { ratePct: number | null; alreadyFunded: boolean } => {
+  if (start >= target) return { ratePct: 0, alreadyFunded: true };
+  if (years <= 0) return { ratePct: null, alreadyFunded: false };
+  const zeroVal = calcFutureValue(start, monthly, years, 0, adjustInflation, escalationPct).total;
+  if (zeroVal >= target) return { ratePct: 0, alreadyFunded: true };
+  const maxRate = 30;
+  const highVal = calcFutureValue(
+    start,
+    monthly,
+    years,
+    maxRate,
+    adjustInflation,
+    escalationPct
+  ).total;
+  if (highVal < target) return { ratePct: null, alreadyFunded: false };
+  let lo = 0;
+  let hi = maxRate;
+  for (let i = 0; i < 60; i += 1) {
+    const mid = (lo + hi) / 2;
+    const val = calcFutureValue(start, monthly, years, mid, adjustInflation, escalationPct).total;
+    if (val >= target) hi = mid;
+    else lo = mid;
+  }
+  return { ratePct: hi, alreadyFunded: false };
 };
 
 const calcCrossoverYear = (
@@ -460,7 +1440,8 @@ const calcYearsToTargetExact = (
   monthly: number,
   target: number,
   annualRatePct: number,
-  adjustInflation: boolean
+  adjustInflation: boolean,
+  escalationPct = 0
 ): number | null => {
   if (start >= target) return 0;
   const nominal = annualRatePct / 100;
@@ -468,9 +1449,12 @@ const calcYearsToTargetExact = (
     ? (1 + nominal) / (1 + INFLATION_RATE) - 1
     : nominal;
   const monthlyRate = Math.pow(1 + effAnnual, 1 / 12) - 1;
+  const esc = Math.max(0, escalationPct) / 100;
   let bal = start;
   for (let m = 1; m <= 60 * 12; m += 1) {
-    bal = bal * (1 + monthlyRate) + monthly;
+    const yearIdx = Math.floor((m - 1) / 12);
+    const curMonthly = monthly * Math.pow(1 + esc, yearIdx);
+    bal = bal * (1 + monthlyRate) + curMonthly;
     if (bal >= target) return m / 12;
   }
   return null;
@@ -518,32 +1502,1822 @@ const rebalanceAlloc = (
   return next;
 };
 
+const migrateAllocNumbers = (
+  raw: Record<string, unknown> | undefined,
+  fallback: Record<BlockId, number>
+): Record<BlockId, number> => {
+  if (!raw || typeof raw !== 'object') return { ...fallback };
+  const hasNew = 'etfs' in raw || 'einzelaktien' in raw || 'krypto' in raw;
+  if (hasNew) {
+    return {
+      notgroschen: Number(raw.notgroschen ?? fallback.notgroschen) || 0,
+      reserve: Number(raw.reserve ?? fallback.reserve) || 0,
+      etfs: Number(raw.etfs ?? fallback.etfs) || 0,
+      einzelaktien: Number(raw.einzelaktien ?? fallback.einzelaktien) || 0,
+      krypto: Number(raw.krypto ?? fallback.krypto) || 0,
+    };
+  }
+  return {
+    notgroschen: Number(raw.notgroschen ?? fallback.notgroschen) || 0,
+    reserve: Number(raw.reserve ?? fallback.reserve) || 0,
+    etfs: Number(raw.weltEtf ?? fallback.etfs) || 0,
+    einzelaktien: Number(raw.cashflow ?? fallback.einzelaktien) || 0,
+    krypto: Number(raw.satelliten ?? fallback.krypto) || 0,
+  };
+};
+
+const migrateLockedRecord = (
+  raw: Record<string, unknown> | undefined,
+  fallback: Record<BlockId, boolean>
+): Record<BlockId, boolean> => {
+  if (!raw || typeof raw !== 'object') return { ...fallback };
+  return {
+    notgroschen: Boolean(raw.notgroschen ?? fallback.notgroschen),
+    reserve: Boolean(raw.reserve ?? fallback.reserve),
+    etfs: Boolean(raw.etfs ?? raw.weltEtf ?? fallback.etfs),
+    einzelaktien: Boolean(raw.einzelaktien ?? raw.cashflow ?? fallback.einzelaktien),
+    krypto: Boolean(raw.krypto ?? raw.satelliten ?? fallback.krypto),
+  };
+};
+
+const sanitizeLoadedState = (input: unknown): DashboardState => {
+  if (!input || typeof input !== 'object') return DEFAULT_STATE;
+  const parsed = input as Partial<DashboardState> & {
+    planAlloc?: Record<string, unknown>;
+    customAlloc?: Record<string, unknown>;
+    lockedBlocks?: Record<string, unknown>;
+    actualHoldings?: Record<string, unknown>;
+  };
+  const migratedPlanAlloc = migrateAllocNumbers(parsed.planAlloc, DEFAULT_STATE.planAlloc);
+  const migratedCustomAlloc = migrateAllocNumbers(parsed.customAlloc, DEFAULT_STATE.customAlloc);
+  const migratedLocked = migrateLockedRecord(parsed.lockedBlocks, DEFAULT_STATE.lockedBlocks);
+  const rawHoldings = parsed.actualHoldings;
+  const migratedHoldings: Partial<Record<BlockId, number>> = {};
+  if (rawHoldings && typeof rawHoldings === 'object') {
+    if (rawHoldings.notgroschen !== undefined) migratedHoldings.notgroschen = Number(rawHoldings.notgroschen) || 0;
+    if (rawHoldings.reserve !== undefined) migratedHoldings.reserve = Number(rawHoldings.reserve) || 0;
+    const e = rawHoldings.etfs ?? rawHoldings.weltEtf;
+    if (e !== undefined) migratedHoldings.etfs = Number(e) || 0;
+    const s = rawHoldings.einzelaktien ?? rawHoldings.cashflow;
+    if (s !== undefined) migratedHoldings.einzelaktien = Number(s) || 0;
+    const k = rawHoldings.krypto ?? rawHoldings.satelliten;
+    if (k !== undefined) migratedHoldings.krypto = Number(k) || 0;
+  }
+
+  const sanitizedPortfolio = sanitizePortfolioState(parsed.portfolioState);
+  const rawLoadedWealthItems: WealthItem[] =
+    Array.isArray(parsed.wealthItems) && parsed.wealthItems.length > 0
+      ? parsed.wealthItems
+          .filter(
+            (it): it is WealthItem =>
+              Boolean(it) &&
+              typeof it.id === 'string' &&
+              typeof it.name === 'string' &&
+              typeof it.amount === 'number' &&
+              Number.isFinite(it.amount)
+          )
+          .map((it) => migrateWealthItem(it))
+      : buildWealthItemsFromLegacy(
+          typeof parsed.startCapital === 'number' && Number.isFinite(parsed.startCapital)
+            ? parsed.startCapital
+            : DEFAULT_STATE.startCapital,
+          migratedPlanAlloc
+        );
+  const hasPortfolioSyncOnLoad =
+    sanitizedPortfolio.syncGroups.etfs ||
+    sanitizedPortfolio.syncGroups.einzelaktien ||
+    sanitizedPortfolio.syncGroups.krypto ||
+    sanitizedPortfolio.syncGroups.edelmetalle;
+  const effectiveLoadedWealthItems = hasPortfolioSyncOnLoad
+    ? applyPortfolioSyncToWealthItems(rawLoadedWealthItems, sanitizedPortfolio)
+    : rawLoadedWealthItems;
+  const syncedLoadedAgg = hasPortfolioSyncOnLoad
+    ? aggregateWealth(effectiveLoadedWealthItems)
+    : null;
+
+  const effectiveLoadedPlanAlloc = syncedLoadedAgg ? syncedLoadedAgg.planAlloc : migratedPlanAlloc;
+  const matchesLegacyCustomDefault =
+    migratedCustomAlloc.notgroschen === 15 &&
+    migratedCustomAlloc.reserve === 10 &&
+    migratedCustomAlloc.etfs === 50 &&
+    migratedCustomAlloc.einzelaktien === 15 &&
+    migratedCustomAlloc.krypto === 10;
+  const resolvedCustomAllocTouched =
+    typeof parsed.customAllocTouched === 'boolean'
+      ? parsed.customAllocTouched
+      : Boolean(parsed.customAlloc) && !matchesLegacyCustomDefault;
+  const resolvedCustomAlloc = resolvedCustomAllocTouched
+    ? migratedCustomAlloc
+    : { ...effectiveLoadedPlanAlloc };
+
+  return {
+    ...DEFAULT_STATE,
+    ...parsed,
+    startCapital: syncedLoadedAgg
+      ? Math.max(0, syncedLoadedAgg.grossAssets)
+      : typeof parsed.startCapital === 'number' && Number.isFinite(parsed.startCapital)
+        ? Math.max(0, parsed.startCapital)
+        : DEFAULT_STATE.startCapital,
+    planAlloc: effectiveLoadedPlanAlloc,
+    customAlloc: resolvedCustomAlloc,
+    customAllocTouched: resolvedCustomAllocTouched,
+    lockedBlocks: migratedLocked,
+    actualHoldings: migratedHoldings,
+    entryChecked: { ...DEFAULT_STATE.entryChecked, ...(parsed.entryChecked ?? {}) },
+    entryNotes: { ...DEFAULT_STATE.entryNotes, ...(parsed.entryNotes ?? {}) },
+    moduleChecked: { ...DEFAULT_STATE.moduleChecked, ...(parsed.moduleChecked ?? {}) },
+    auditChecklist: { ...DEFAULT_STATE.auditChecklist, ...(parsed.auditChecklist ?? {}) },
+    entryOnlyInvestable:
+      typeof parsed.entryOnlyInvestable === 'boolean'
+        ? parsed.entryOnlyInvestable
+        : DEFAULT_STATE.entryOnlyInvestable,
+    entryDuration:
+      parsed.entryDuration === 'sofort' ||
+      parsed.entryDuration === '3' ||
+      parsed.entryDuration === '6' ||
+      parsed.entryDuration === '12' ||
+      parsed.entryDuration === '24'
+        ? parsed.entryDuration
+        : DEFAULT_STATE.entryDuration,
+    entrySourceMode:
+      parsed.entrySourceMode === 'reserve' ||
+      parsed.entrySourceMode === 'custom' ||
+      parsed.entrySourceMode === 'withoutEmergency'
+        ? parsed.entrySourceMode
+        : Array.isArray(parsed.wealthItems) &&
+            parsed.wealthItems.some((it) => it && it.group === 'reserve' && (it.amount || 0) > 0)
+          ? 'reserve'
+          : 'custom',
+    entryCustomAmount:
+      typeof parsed.entryCustomAmount === 'number' && Number.isFinite(parsed.entryCustomAmount)
+        ? Math.max(0, parsed.entryCustomAmount)
+        : 15000,
+    entryIncludeMonthlySavings:
+      typeof parsed.entryIncludeMonthlySavings === 'boolean'
+        ? parsed.entryIncludeMonthlySavings
+        : false,
+    entryCadence:
+      parsed.entryCadence === 'monthly' ||
+      parsed.entryCadence === 'biweekly' ||
+      parsed.entryCadence === 'quarterly'
+        ? parsed.entryCadence
+        : 'monthly',
+    entryCompletedTranches:
+      parsed.entryCompletedTranches && typeof parsed.entryCompletedTranches === 'object'
+        ? { ...parsed.entryCompletedTranches }
+        : {},
+    entryTrancheNotes:
+      parsed.entryTrancheNotes && typeof parsed.entryTrancheNotes === 'object'
+        ? { ...parsed.entryTrancheNotes }
+        : {},
+    entryReserveRate:
+      typeof parsed.entryReserveRate === 'number' && Number.isFinite(parsed.entryReserveRate)
+        ? clamp(parsed.entryReserveRate, 0, 15)
+        : (() => {
+            const list = Array.isArray(parsed.wealthItems) ? parsed.wealthItems : DEFAULT_WEALTH_ITEMS;
+            const res = list.filter((it) => it && it.group === 'reserve' && (it.amount || 0) > 0);
+            const sum = res.reduce((s, it) => s + (it.amount || 0), 0);
+            if (sum <= 0) return 1.5;
+            const weighted = res.reduce(
+              (s, it) => s + (it.amount || 0) * (Number.isFinite(it.expectedReturn) ? it.expectedReturn : 1.5),
+              0
+            );
+            return Math.round((weighted / sum) * 10) / 10;
+          })(),
+    entryShockScenario:
+      parsed.entryShockScenario === 'calm' ||
+      parsed.entryShockScenario === 'crash20' ||
+      parsed.entryShockScenario === 'crash35' ||
+      parsed.entryShockScenario === 'drawdown'
+        ? parsed.entryShockScenario
+        : 'calm',
+    entryExecutionRule:
+      parsed.entryExecutionRule === 'secondTradingDay' ||
+      parsed.entryExecutionRule === 'day15' ||
+      parsed.entryExecutionRule === 'lastTradingDay'
+        ? parsed.entryExecutionRule
+        : 'secondTradingDay',
+    entryStartMonth:
+      typeof parsed.entryStartMonth === 'string' && /^\d{4}-\d{2}$/.test(parsed.entryStartMonth)
+        ? parsed.entryStartMonth
+        : getDefaultStartMonth('secondTradingDay'),
+    entryOrderFee:
+      typeof parsed.entryOrderFee === 'number' && Number.isFinite(parsed.entryOrderFee)
+        ? clamp(parsed.entryOrderFee, 0, 50)
+        : 0,
+    entryShowRealValue:
+      typeof parsed.entryShowRealValue === 'boolean' ? parsed.entryShowRealValue : false,
+    entryActiveGroups:
+      Array.isArray(parsed.entryActiveGroups) && parsed.entryActiveGroups.length > 0
+        ? parsed.entryActiveGroups.filter((g): g is string => typeof g === 'string')
+        : ['etfs', 'einzelaktien', 'krypto'],
+    entryYAxisMode:
+      parsed.entryYAxisMode === 'detail' || parsed.entryYAxisMode === 'zero'
+        ? parsed.entryYAxisMode
+        : 'detail',
+    entryTrackerFilter:
+      parsed.entryTrackerFilter === 'next6' ||
+      parsed.entryTrackerFilter === 'open' ||
+      parsed.entryTrackerFilter === 'all'
+        ? parsed.entryTrackerFilter
+        : 'next6',
+    entrySkippedTranches:
+      parsed.entrySkippedTranches && typeof parsed.entrySkippedTranches === 'object'
+        ? { ...parsed.entrySkippedTranches }
+        : {},
+    entryActualAmounts:
+      parsed.entryActualAmounts && typeof parsed.entryActualAmounts === 'object'
+        ? { ...parsed.entryActualAmounts }
+        : {},
+    stressDropPct:
+      typeof parsed.stressDropPct === 'number' && Number.isFinite(parsed.stressDropPct)
+        ? clamp(Math.round(parsed.stressDropPct * 10) / 10, 5, 65)
+        : typeof parsed.crashPercent === 'number' && Number.isFinite(parsed.crashPercent)
+          ? clamp(Math.round(parsed.crashPercent * 10) / 10, 5, 65)
+          : DEFAULT_STATE.stressDropPct ?? 30,
+    stressCurveShape:
+      parsed.stressCurveShape === 'v' ||
+      parsed.stressCurveShape === 'u' ||
+      parsed.stressCurveShape === 'l'
+        ? parsed.stressCurveShape
+        : 'u',
+    stressUseReserve:
+      typeof parsed.stressUseReserve === 'boolean' ? parsed.stressUseReserve : false,
+    stressReserveDeployPct:
+      parsed.stressReserveDeployPct === 100 ? 100 : 50,
+    stressAssetBetas:
+      parsed.stressAssetBetas && typeof parsed.stressAssetBetas === 'object'
+        ? {
+            reserve:
+              typeof parsed.stressAssetBetas.reserve === 'number' &&
+              Number.isFinite(parsed.stressAssetBetas.reserve)
+                ? clamp(parsed.stressAssetBetas.reserve, 0.0, 0.5)
+                : DEFAULT_STRESS_ASSET_BETAS.reserve,
+            etfs: 1.0,
+            einzelaktien:
+              typeof parsed.stressAssetBetas.einzelaktien === 'number' &&
+              Number.isFinite(parsed.stressAssetBetas.einzelaktien)
+                ? clamp(parsed.stressAssetBetas.einzelaktien, 0.8, 1.8)
+                : DEFAULT_STRESS_ASSET_BETAS.einzelaktien,
+            krypto:
+              typeof parsed.stressAssetBetas.krypto === 'number' &&
+              Number.isFinite(parsed.stressAssetBetas.krypto)
+                ? clamp(parsed.stressAssetBetas.krypto, 1.0, 2.5)
+                : DEFAULT_STRESS_ASSET_BETAS.krypto,
+          }
+        : { ...DEFAULT_STRESS_ASSET_BETAS },
+    stressHorizonMonths:
+      parsed.stressHorizonMonths === null
+        ? null
+        : typeof parsed.stressHorizonMonths === 'number' &&
+            Number.isFinite(parsed.stressHorizonMonths)
+          ? clamp(Math.round(parsed.stressHorizonMonths), 24, 120)
+          : null,
+    stressActiveReplayId:
+      typeof parsed.stressActiveReplayId === 'string' &&
+      parsed.stressActiveReplayId.length > 0
+        ? parsed.stressActiveReplayId
+        : null,
+    stressNote:
+      typeof parsed.stressNote === 'string'
+        ? parsed.stressNote
+        : typeof parsed.emergencyRuleText === 'string'
+          ? parsed.emergencyRuleText
+          : '',
+    stressJobLossEnabled:
+      typeof parsed.stressJobLossEnabled === 'boolean'
+        ? parsed.stressJobLossEnabled
+        : true,
+    stressJobLossMonths:
+      typeof parsed.stressJobLossMonths === 'number' &&
+      Number.isFinite(parsed.stressJobLossMonths)
+        ? clamp(Math.round(parsed.stressJobLossMonths), 1, 18)
+        : 6,
+    stressJobLossIncomePct:
+      typeof parsed.stressJobLossIncomePct === 'number' &&
+      Number.isFinite(parsed.stressJobLossIncomePct)
+        ? clamp(Math.round(parsed.stressJobLossIncomePct), 0, 100)
+        : 60,
+    stressJobLossLivingCost:
+      typeof parsed.stressJobLossLivingCost === 'number' &&
+      Number.isFinite(parsed.stressJobLossLivingCost)
+        ? clamp(Math.round(parsed.stressJobLossLivingCost), 0, 10000)
+        : 400,
+    stressCommitments:
+      parsed.stressCommitments && typeof parsed.stressCommitments === 'object'
+        ? {
+            keepSavings:
+              typeof parsed.stressCommitments.keepSavings === 'boolean'
+                ? parsed.stressCommitments.keepSavings
+                : false,
+            monthlyCheck:
+              typeof parsed.stressCommitments.monthlyCheck === 'boolean'
+                ? parsed.stressCommitments.monthlyCheck
+                : false,
+            protectEmergency:
+              typeof parsed.stressCommitments.protectEmergency === 'boolean'
+                ? parsed.stressCommitments.protectEmergency
+                : false,
+            wait72h:
+              typeof parsed.stressCommitments.wait72h === 'boolean'
+                ? parsed.stressCommitments.wait72h
+                : false,
+          }
+        : {
+            keepSavings: false,
+            monthlyCheck: false,
+            protectEmergency: false,
+            wait72h: false,
+          },
+    projectionUseCustom:
+      typeof parsed.projectionUseCustom === 'boolean'
+        ? parsed.projectionUseCustom
+        : false,
+    projInflationPct:
+      typeof parsed.projInflationPct === 'number' &&
+      Number.isFinite(parsed.projInflationPct)
+        ? clamp(parsed.projInflationPct, 0, 6)
+        : 2.0,
+    projCapEmergencyFund:
+      typeof parsed.projCapEmergencyFund === 'boolean'
+        ? parsed.projCapEmergencyFund
+        : false,
+    projGrowthModel:
+      parsed.projGrowthModel === 'drifting' || parsed.projGrowthModel === 'rebalanced'
+        ? parsed.projGrowthModel
+        : 'rebalanced',
+    projReturnOverride:
+      parsed.projReturnOverride === null
+        ? null
+        : typeof parsed.projReturnOverride === 'number' &&
+            Number.isFinite(parsed.projReturnOverride)
+          ? clamp(parsed.projReturnOverride, 0, 999)
+          : null,
+    projSavingsDynamicPct:
+      typeof parsed.projSavingsDynamicPct === 'number' &&
+      Number.isFinite(parsed.projSavingsDynamicPct)
+        ? clamp(parsed.projSavingsDynamicPct, 0, 5)
+        : typeof parsed.savingsEscalationPct === 'number' &&
+            Number.isFinite(parsed.savingsEscalationPct)
+          ? clamp(parsed.savingsEscalationPct, 0, 5)
+          : 0,
+    projShowReal:
+      typeof parsed.projShowReal === 'boolean'
+        ? parsed.projShowReal
+        : typeof parsed.adjustInflation === 'boolean'
+          ? parsed.adjustInflation
+          : false,
+    projSelectedYear:
+      parsed.projSelectedYear === null
+        ? null
+        : typeof parsed.projSelectedYear === 'number' &&
+            Number.isFinite(parsed.projSelectedYear)
+          ? Math.max(0, Math.round(parsed.projSelectedYear))
+          : null,
+    leverExtraSave:
+      typeof parsed.leverExtraSave === 'number' && Number.isFinite(parsed.leverExtraSave)
+        ? clamp(parsed.leverExtraSave, 0, 1000)
+        : 0,
+    leverExtraYears:
+      typeof parsed.leverExtraYears === 'number' && Number.isFinite(parsed.leverExtraYears)
+        ? clamp(Math.round(parsed.leverExtraYears), -5, 15)
+        : 0,
+    leverReturnDeltaPct:
+      typeof parsed.leverReturnDeltaPct === 'number' &&
+      Number.isFinite(parsed.leverReturnDeltaPct)
+        ? clamp(parsed.leverReturnDeltaPct, -99, 999)
+        : 0,
+    leverDynamicPct:
+      typeof parsed.leverDynamicPct === 'number' && Number.isFinite(parsed.leverDynamicPct)
+        ? clamp(parsed.leverDynamicPct, 0, 4)
+        : 0,
+    leverOneTimeBoost:
+      typeof parsed.leverOneTimeBoost === 'number' &&
+      Number.isFinite(parsed.leverOneTimeBoost)
+        ? clamp(parsed.leverOneTimeBoost, 0, 50000)
+        : 0,
+    leverRankMetric:
+      parsed.leverRankMetric === 'time' || parsed.leverRankMetric === 'value'
+        ? parsed.leverRankMetric
+        : 'value',
+    leverRankHorizon:
+      parsed.leverRankHorizon === 10 ||
+      parsed.leverRankHorizon === 'plan' ||
+      parsed.leverRankHorizon === 35
+        ? parsed.leverRankHorizon
+        : 'plan',
+    leverCompareSave:
+      parsed.leverCompareSave === 50 ||
+      parsed.leverCompareSave === 100 ||
+      parsed.leverCompareSave === 200 ||
+      parsed.leverCompareSave === 300
+        ? parsed.leverCompareSave
+        : 100,
+    leverCompareReturn:
+      parsed.leverCompareReturn === 0.5 ||
+      parsed.leverCompareReturn === 1 ||
+      parsed.leverCompareReturn === 2
+        ? parsed.leverCompareReturn
+        : 1,
+    leverSnapshot:
+      parsed.leverSnapshot &&
+      typeof parsed.leverSnapshot === 'object' &&
+      typeof parsed.leverSnapshot.monthlySavings === 'number' &&
+      Number.isFinite(parsed.leverSnapshot.monthlySavings) &&
+      typeof parsed.leverSnapshot.targetAge === 'number' &&
+      Number.isFinite(parsed.leverSnapshot.targetAge) &&
+      typeof parsed.leverSnapshot.projectionYears === 'number' &&
+      Number.isFinite(parsed.leverSnapshot.projectionYears) &&
+      typeof parsed.leverSnapshot.projectionUseCustom === 'boolean'
+        ? {
+            monthlySavings: Math.max(0, parsed.leverSnapshot.monthlySavings),
+            targetAge: clamp(Math.round(parsed.leverSnapshot.targetAge), 18, 100),
+            projectionYears: clamp(Math.round(parsed.leverSnapshot.projectionYears), 5, 45),
+            projectionUseCustom: parsed.leverSnapshot.projectionUseCustom,
+          }
+        : null,
+    allocSnapshotA:
+      parsed.allocSnapshotA && typeof parsed.allocSnapshotA === 'object'
+        ? migrateAllocNumbers(
+            parsed.allocSnapshotA as Record<string, unknown>,
+            DEFAULT_STATE.planAlloc
+          )
+        : null,
+    allocMaxPainPct:
+      typeof parsed.allocMaxPainPct === 'number' && Number.isFinite(parsed.allocMaxPainPct)
+        ? clamp(Math.round(parsed.allocMaxPainPct), 10, 45)
+        : 25,
+    allocImplementMode:
+      parsed.allocImplementMode === 'lump' || parsed.allocImplementMode === 'dca'
+        ? parsed.allocImplementMode
+        : 'dca',
+    allocApplyUndoSnapshot:
+      parsed.allocApplyUndoSnapshot &&
+      typeof parsed.allocApplyUndoSnapshot === 'object' &&
+      Array.isArray(parsed.allocApplyUndoSnapshot.wealthItems) &&
+      parsed.allocApplyUndoSnapshot.planAlloc &&
+      typeof parsed.allocApplyUndoSnapshot.startCapital === 'number' &&
+      Number.isFinite(parsed.allocApplyUndoSnapshot.startCapital)
+        ? {
+            wealthItems: parsed.allocApplyUndoSnapshot.wealthItems.map((it: WealthItem) =>
+              migrateWealthItem(it)
+            ),
+            planAlloc: migrateAllocNumbers(
+              parsed.allocApplyUndoSnapshot.planAlloc as Record<string, unknown>,
+              DEFAULT_STATE.planAlloc
+            ),
+            startCapital: Math.max(0, parsed.allocApplyUndoSnapshot.startCapital),
+          }
+        : null,
+    challengeExtraSavings:
+      typeof parsed.challengeExtraSavings === 'number' &&
+      Number.isFinite(parsed.challengeExtraSavings)
+        ? clamp(parsed.challengeExtraSavings, 0, 300)
+        : 0,
+    savingsEscalationPct:
+      typeof parsed.savingsEscalationPct === 'number' &&
+      Number.isFinite(parsed.savingsEscalationPct)
+        ? clamp(parsed.savingsEscalationPct, 0, 5)
+        : 0,
+    manifestSigned:
+      typeof parsed.manifestSigned === 'boolean' ? parsed.manifestSigned : false,
+    manifestSignedDate:
+      typeof parsed.manifestSignedDate === 'string' ? parsed.manifestSignedDate : '',
+    ipsMaxStockPct:
+      typeof parsed.ipsMaxStockPct === 'number' && Number.isFinite(parsed.ipsMaxStockPct)
+        ? clamp(Math.round(parsed.ipsMaxStockPct), 10, 50)
+        : 25,
+    ipsMaxCryptoPct:
+      typeof parsed.ipsMaxCryptoPct === 'number' && Number.isFinite(parsed.ipsMaxCryptoPct)
+        ? clamp(Math.round(parsed.ipsMaxCryptoPct), 0, 30)
+        : 5,
+    ipsRebalanceBandPct:
+      typeof parsed.ipsRebalanceBandPct === 'number' &&
+      Number.isFinite(parsed.ipsRebalanceBandPct)
+        ? clamp(Math.round(parsed.ipsRebalanceBandPct), 1, 25)
+        : 5,
+    ipsRebalanceCadence:
+      parsed.ipsRebalanceCadence === 'halfyear' || parsed.ipsRebalanceCadence === 'yearly'
+        ? parsed.ipsRebalanceCadence
+        : 'yearly',
+    ipsCoolDownHours:
+      parsed.ipsCoolDownHours === 24 || parsed.ipsCoolDownHours === 72
+        ? parsed.ipsCoolDownHours
+        : 72,
+    ipsBrokerNote:
+      typeof parsed.ipsBrokerNote === 'string' ? parsed.ipsBrokerNote : '',
+    auditHistory: sanitizeAuditHistory(parsed.auditHistory),
+    decisionLog: sanitizeDecisionLog(parsed.decisionLog),
+    kostenChallengeItems: Array.isArray(parsed.kostenChallengeItems)
+      ? DEFAULT_KOSTEN_CHALLENGE.map((def) => {
+          const found = parsed.kostenChallengeItems?.find((it) => it && it.id === def.id);
+          if (!found) return def;
+          return {
+            id: def.id,
+            enabled: typeof found.enabled === 'boolean' ? found.enabled : def.enabled,
+            amount:
+              typeof found.amount === 'number' && Number.isFinite(found.amount)
+                ? clamp(found.amount, 0, 250)
+                : def.amount,
+          };
+        })
+      : DEFAULT_KOSTEN_CHALLENGE,
+    costPresets:
+      typeof parsed.costPresets === 'string' ? parsed.costPresets : 'auswaerts',
+    costReturnBasis:
+      parsed.costReturnBasis === 'invested' ||
+      parsed.costReturnBasis === 'world7' ||
+      parsed.costReturnBasis === 'total' ||
+      parsed.costReturnBasis === 'manual'
+        ? parsed.costReturnBasis
+        : 'invested',
+    costCompareMode:
+      parsed.costCompareMode === 'bank-fonds' ||
+      parsed.costCompareMode === 'rentenpolice' ||
+      parsed.costCompareMode === 'vermoegensverwaltung' ||
+      parsed.costCompareMode === 'direktbank'
+        ? parsed.costCompareMode
+        : 'bank-fonds',
+    costStartMode:
+      parsed.costStartMode === 'invested' ||
+      parsed.costStartMode === 'total' ||
+      parsed.costStartMode === 'custom'
+        ? parsed.costStartMode
+        : 'invested',
+    costShowReal:
+      typeof parsed.costShowReal === 'boolean' ? parsed.costShowReal : false,
+    costShowTdDetails:
+      typeof parsed.costShowTdDetails === 'boolean' ? parsed.costShowTdDetails : false,
+    costFeeUnit:
+      parsed.costFeeUnit === 'euro' || parsed.costFeeUnit === 'percent'
+        ? parsed.costFeeUnit
+        : 'percent',
+    costSpreadPercent:
+      typeof parsed.costSpreadPercent === 'number' &&
+      Number.isFinite(parsed.costSpreadPercent)
+        ? clamp(parsed.costSpreadPercent, 0, 2)
+        : 0.05,
+    costOrderFeeEuro:
+      typeof parsed.costOrderFeeEuro === 'number' &&
+      Number.isFinite(parsed.costOrderFeeEuro)
+        ? clamp(parsed.costOrderFeeEuro, 0, 250)
+        : 1.5,
+    costTrackingDiff:
+      typeof parsed.costTrackingDiff === 'number' &&
+      Number.isFinite(parsed.costTrackingDiff)
+        ? clamp(parsed.costTrackingDiff, -0.5, 0.8)
+        : typeof parsed.costTdAdjustment === 'number' &&
+            Number.isFinite(parsed.costTdAdjustment)
+          ? clamp(parsed.costTdAdjustment, -0.5, 0.8)
+          : 0,
+    costTdAdjustment:
+      typeof parsed.costTdAdjustment === 'number' &&
+      Number.isFinite(parsed.costTdAdjustment)
+        ? clamp(parsed.costTdAdjustment, -0.5, 0.8)
+        : 0,
+    costDepotFeeAnnual:
+      typeof parsed.costDepotFeeAnnual === 'number' &&
+      Number.isFinite(parsed.costDepotFeeAnnual)
+        ? clamp(parsed.costDepotFeeAnnual, 0, 5000)
+        : 0,
+    costOrderFeePercent:
+      typeof parsed.costOrderFeePercent === 'number' &&
+      Number.isFinite(parsed.costOrderFeePercent)
+        ? clamp(parsed.costOrderFeePercent, 0, 5)
+        : 0,
+    subscriptionsList: Array.isArray(parsed.subscriptionsList)
+      ? parsed.subscriptionsList
+          .filter(
+            (sub): sub is SubscriptionItem =>
+              Boolean(sub) &&
+              typeof sub.id === 'string' &&
+              typeof sub.name === 'string' &&
+              typeof sub.amount === 'number' &&
+              Number.isFinite(sub.amount) &&
+              (sub.rhythm === 'monthly' ||
+                sub.rhythm === 'quarterly' ||
+                sub.rhythm === 'yearly') &&
+              (sub.category === 'Abos' ||
+                sub.category === 'Handy/Internet' ||
+                sub.category === 'Wohnen/Strom' ||
+                sub.category === 'Versicherung' ||
+                sub.category === 'Mobilität' ||
+                sub.category === 'Konto/Bank' ||
+                sub.category === 'Sonstiges') &&
+              (sub.status === 'keep' || sub.status === 'review')
+          )
+          .map((sub) => ({
+            ...sub,
+            billingCycle: sub.billingCycle ?? sub.rhythm,
+            noticePeriodMonths:
+              typeof sub.noticePeriodMonths === 'number' &&
+              Number.isFinite(sub.noticePeriodMonths)
+                ? sub.noticePeriodMonths
+                : 0,
+            annualReserveHint:
+              typeof sub.annualReserveHint === 'boolean'
+                ? sub.annualReserveHint
+                : sub.rhythm !== 'monthly',
+          }))
+      : [],
+    challengeEnabled:
+      typeof parsed.challengeEnabled === 'boolean' ? parsed.challengeEnabled : true,
+    challengeSourceLabel:
+      parsed.challengeSourceLabel === 'beispiel' ||
+      parsed.challengeSourceLabel === 'inventar' ||
+      parsed.challengeSourceLabel === 'manuell'
+        ? parsed.challengeSourceLabel
+        : 'beispiel',
+    switchCurrentValue:
+      typeof parsed.switchCurrentValue === 'number' &&
+      Number.isFinite(parsed.switchCurrentValue)
+        ? clamp(parsed.switchCurrentValue, 0, 10_000_000)
+        : 15000,
+    switchUnrealizedGain:
+      typeof parsed.switchUnrealizedGain === 'number' &&
+      Number.isFinite(parsed.switchUnrealizedGain)
+        ? clamp(parsed.switchUnrealizedGain, 0, 10_000_000)
+        : 4000,
+    switchOldFee:
+      typeof parsed.switchOldFee === 'number' && Number.isFinite(parsed.switchOldFee)
+        ? clamp(parsed.switchOldFee, 0, 5)
+        : 1.7,
+    switchNewFee:
+      typeof parsed.switchNewFee === 'number' && Number.isFinite(parsed.switchNewFee)
+        ? clamp(parsed.switchNewFee, 0, 3)
+        : 0.2,
+    switchExpectedReturn:
+      typeof parsed.switchExpectedReturn === 'number' &&
+      Number.isFinite(parsed.switchExpectedReturn)
+        ? clamp(parsed.switchExpectedReturn, 1, 12)
+        : 7.0,
+    switchFreeAllowance:
+      typeof parsed.switchFreeAllowance === 'number' &&
+      Number.isFinite(parsed.switchFreeAllowance)
+        ? clamp(parsed.switchFreeAllowance, 0, 2000)
+        : 0,
+    switchHorizon:
+      typeof parsed.switchHorizon === 'number' && Number.isFinite(parsed.switchHorizon)
+        ? clamp(parsed.switchHorizon, 5, 30)
+        : 20,
+    oppMode:
+      parsed.oppMode === 'monthly' || parsed.oppMode === 'once'
+        ? parsed.oppMode
+        : 'monthly',
+    oppOnceAmount:
+      typeof parsed.oppOnceAmount === 'number' && Number.isFinite(parsed.oppOnceAmount)
+        ? clamp(parsed.oppOnceAmount, 500, 50_000)
+        : 20000,
+    orderCompassChecked:
+      parsed.orderCompassChecked && typeof parsed.orderCompassChecked === 'object'
+        ? { ...parsed.orderCompassChecked }
+        : {},
+    previousMonthlySavings:
+      typeof parsed.previousMonthlySavings === 'number' &&
+      Number.isFinite(parsed.previousMonthlySavings)
+        ? parsed.previousMonthlySavings
+        : null,
+    lifeEvents: Array.isArray(parsed.lifeEvents)
+      ? parsed.lifeEvents
+          .filter(
+            (ev): ev is LifeEvent =>
+              Boolean(ev) &&
+              typeof ev.id === 'string' &&
+              typeof ev.title === 'string' &&
+              (ev.type === 'savingsDelta' || ev.type === 'pause' || ev.type === 'lumpSum') &&
+              typeof ev.startAge === 'number' &&
+              Number.isFinite(ev.startAge) &&
+              typeof ev.amount === 'number' &&
+              Number.isFinite(ev.amount) &&
+              (ev.durationMonths === undefined ||
+                ev.durationMonths === null ||
+                (typeof ev.durationMonths === 'number' &&
+                  Number.isFinite(ev.durationMonths))) &&
+              typeof ev.enabled === 'boolean'
+          )
+          .map((ev) => {
+            const rawDur =
+              typeof ev.durationMonths === 'number' && Number.isFinite(ev.durationMonths)
+                ? ev.durationMonths
+                : 0;
+            const isLegacySalary =
+              ev.type === 'savingsDelta' &&
+              (ev.id === 'ev-salary' || ev.title.toLowerCase().includes('gehaltssprung')) &&
+              rawDur <= 1;
+            return {
+              ...ev,
+              startMonth:
+                typeof ev.startMonth === 'number' && Number.isFinite(ev.startMonth)
+                  ? clamp(Math.round(ev.startMonth), 0, 11)
+                  : 0,
+              durationMonths:
+                isLegacySalary || (ev.type === 'savingsDelta' && rawDur <= 1)
+                  ? 0
+                  : Math.max(0, Math.round(rawDur)),
+              note: typeof ev.note === 'string' ? ev.note : undefined,
+              category: typeof ev.category === 'string' ? ev.category : undefined,
+            };
+          })
+      : DEFAULT_LIFE_EVENTS,
+    lifeShowRealValue:
+      typeof parsed.lifeShowRealValue === 'boolean' ? parsed.lifeShowRealValue : false,
+    lifeSavingsDynamicPct:
+      typeof parsed.lifeSavingsDynamicPct === 'number' &&
+      Number.isFinite(parsed.lifeSavingsDynamicPct)
+        ? clamp(parsed.lifeSavingsDynamicPct, 0, 5)
+        : 0,
+    lifeChartZoom: parsed.lifeChartZoom === '10y' ? '10y' : 'full',
+    lifeGoals: Array.isArray(parsed.lifeGoals)
+      ? parsed.lifeGoals.filter(
+          (g): g is LifeGoal =>
+            Boolean(g) &&
+            typeof g.id === 'string' &&
+            typeof g.name === 'string' &&
+            typeof g.targetEuro === 'number' &&
+            Number.isFinite(g.targetEuro) &&
+            typeof g.targetYear === 'number' &&
+            Number.isFinite(g.targetYear)
+        )
+      : DEFAULT_LIFE_GOALS,
+    goalFundingMode:
+      parsed.goalFundingMode === 'savings' || parsed.goalFundingMode === 'split'
+        ? parsed.goalFundingMode
+        : 'budget',
+    goalSortBy: parsed.goalSortBy === 'year' ? 'year' : 'priority',
+    goalLinkedEventIds:
+      parsed.goalLinkedEventIds &&
+      typeof parsed.goalLinkedEventIds === 'object' &&
+      !Array.isArray(parsed.goalLinkedEventIds)
+        ? (parsed.goalLinkedEventIds as Record<string, string>)
+        : {},
+    sabbaticalMonthlyNeed:
+      typeof parsed.sabbaticalMonthlyNeed === 'number' &&
+      Number.isFinite(parsed.sabbaticalMonthlyNeed)
+        ? Math.max(0, parsed.sabbaticalMonthlyNeed)
+        : undefined,
+    sabbaticalMonths:
+      typeof parsed.sabbaticalMonths === 'number' && Number.isFinite(parsed.sabbaticalMonths)
+        ? clamp(Math.round(parsed.sabbaticalMonths), 1, 24)
+        : 6,
+    sabbaticalExtraInsurance:
+      typeof parsed.sabbaticalExtraInsurance === 'number' &&
+      Number.isFinite(parsed.sabbaticalExtraInsurance)
+        ? Math.max(0, parsed.sabbaticalExtraInsurance)
+        : 250,
+    sabbaticalBufferPct:
+      typeof parsed.sabbaticalBufferPct === 'number' &&
+      Number.isFinite(parsed.sabbaticalBufferPct)
+        ? clamp(parsed.sabbaticalBufferPct, 0, 30)
+        : 10,
+    sabLivingMonthly:
+      typeof parsed.sabLivingMonthly === 'number' && Number.isFinite(parsed.sabLivingMonthly)
+        ? Math.max(0, parsed.sabLivingMonthly)
+        : 500,
+    sabOneTimeTravel:
+      typeof parsed.sabOneTimeTravel === 'number' && Number.isFinite(parsed.sabOneTimeTravel)
+        ? Math.max(0, parsed.sabOneTimeTravel)
+        : 2500,
+    sabInsuranceMode:
+      parsed.sabInsuranceMode === 'zeitwert' || parsed.sabInsuranceMode === 'oneMonth'
+        ? parsed.sabInsuranceMode
+        : 'voluntary',
+    sabInsuranceMonthly:
+      typeof parsed.sabInsuranceMonthly === 'number' &&
+      Number.isFinite(parsed.sabInsuranceMonthly)
+        ? Math.max(0, parsed.sabInsuranceMonthly)
+        : 260,
+    sabInsuranceAllMonths: parsed.sabInsuranceAllMonths === true,
+    sabExistingSavings:
+      typeof parsed.sabExistingSavings === 'number' && Number.isFinite(parsed.sabExistingSavings)
+        ? Math.max(0, parsed.sabExistingSavings)
+        : 0,
+    sabMonthlyIncomeOffset:
+      typeof parsed.sabMonthlyIncomeOffset === 'number' &&
+      Number.isFinite(parsed.sabMonthlyIncomeOffset)
+        ? Math.max(0, parsed.sabMonthlyIncomeOffset)
+        : 0,
+    sabReturnRate:
+      typeof parsed.sabReturnRate === 'number' && Number.isFinite(parsed.sabReturnRate)
+        ? clamp(parsed.sabReturnRate, 0, 8)
+        : 1.5,
+    sabStartInYears:
+      typeof parsed.sabStartInYears === 'number' && Number.isFinite(parsed.sabStartInYears)
+        ? clamp(Math.round(parsed.sabStartInYears), 0, 15)
+        : 4,
+    partTimeMonthlyNet:
+      typeof parsed.partTimeMonthlyNet === 'number' &&
+      Number.isFinite(parsed.partTimeMonthlyNet)
+        ? Math.max(0, parsed.partTimeMonthlyNet)
+        : undefined,
+    partTimeReductionPct:
+      typeof parsed.partTimeReductionPct === 'number' &&
+      Number.isFinite(parsed.partTimeReductionPct)
+        ? clamp(parsed.partTimeReductionPct, 50, 95)
+        : 80,
+    partTimeExtraSaveLoss:
+      typeof parsed.partTimeExtraSaveLoss === 'number' &&
+      Number.isFinite(parsed.partTimeExtraSaveLoss)
+        ? clamp(parsed.partTimeExtraSaveLoss, 0, 50)
+        : 15,
+    ptTargetPct:
+      typeof parsed.ptTargetPct === 'number' && Number.isFinite(parsed.ptTargetPct)
+        ? clamp(Math.round(parsed.ptTargetPct), 40, 99)
+        : 80,
+    ptNetLossPct:
+      typeof parsed.ptNetLossPct === 'number' && Number.isFinite(parsed.ptNetLossPct)
+        ? clamp(Math.round(parsed.ptNetLossPct), 5, 40)
+        : 15,
+    ptStartAge:
+      typeof parsed.ptStartAge === 'number' && Number.isFinite(parsed.ptStartAge)
+        ? Math.round(parsed.ptStartAge)
+        : undefined,
+    ptDurationYears:
+      typeof parsed.ptDurationYears === 'number' && Number.isFinite(parsed.ptDurationYears)
+        ? clamp(Math.round(parsed.ptDurationYears), 0, 30)
+        : 0,
+    ptFundingSplitMode:
+      parsed.ptFundingSplitMode === 'split' || parsed.ptFundingSplitMode === 'everyday'
+        ? parsed.ptFundingSplitMode
+        : 'savings',
+    ptCustomHoursWeek:
+      typeof parsed.ptCustomHoursWeek === 'number' && Number.isFinite(parsed.ptCustomHoursWeek)
+        ? clamp(parsed.ptCustomHoursWeek, 35, 42)
+        : 40,
+    rentVsBuy:
+      parsed.rentVsBuy && typeof parsed.rentVsBuy === 'object'
+        ? {
+            ...DEFAULT_RENT_VS_BUY,
+            ...parsed.rentVsBuy,
+            interestRatePct:
+              typeof parsed.rentVsBuy.interestRatePct === 'number' &&
+              Number.isFinite(parsed.rentVsBuy.interestRatePct) &&
+              Math.abs(parsed.rentVsBuy.interestRatePct - 3.5) > 0.001
+                ? parsed.rentVsBuy.interestRatePct
+                : DEFAULT_RENT_VS_BUY.interestRatePct,
+            etfReturnPct:
+              typeof parsed.rentVsBuy.etfReturnPct === 'number' &&
+              Number.isFinite(parsed.rentVsBuy.etfReturnPct) &&
+              Math.abs(parsed.rentVsBuy.etfReturnPct - 5.86) > 0.001
+                ? parsed.rentVsBuy.etfReturnPct
+                : DEFAULT_RENT_VS_BUY.etfReturnPct,
+            rvbState:
+              typeof parsed.rentVsBuy.rvbState === 'string'
+                ? parsed.rentVsBuy.rvbState
+                : DEFAULT_RENT_VS_BUY.rvbState,
+            rvbIncludeBroker:
+              typeof parsed.rentVsBuy.rvbIncludeBroker === 'boolean'
+                ? parsed.rentVsBuy.rvbIncludeBroker
+                : DEFAULT_RENT_VS_BUY.rvbIncludeBroker,
+            rvbFixedYears:
+              typeof parsed.rentVsBuy.rvbFixedYears === 'number' &&
+              Number.isFinite(parsed.rentVsBuy.rvbFixedYears)
+                ? parsed.rentVsBuy.rvbFixedYears
+                : DEFAULT_RENT_VS_BUY.rvbFixedYears,
+            rvbFollowupRate:
+              typeof parsed.rentVsBuy.rvbFollowupRate === 'number' &&
+              Number.isFinite(parsed.rentVsBuy.rvbFollowupRate)
+                ? parsed.rentVsBuy.rvbFollowupRate
+                : DEFAULT_RENT_VS_BUY.rvbFollowupRate,
+            rvbExtraRepaymentPct:
+              typeof parsed.rentVsBuy.rvbExtraRepaymentPct === 'number' &&
+              Number.isFinite(parsed.rentVsBuy.rvbExtraRepaymentPct)
+                ? clamp(parsed.rentVsBuy.rvbExtraRepaymentPct, 0, 5)
+                : DEFAULT_RENT_VS_BUY.rvbExtraRepaymentPct,
+            rvbIncludeTaxes:
+              typeof parsed.rentVsBuy.rvbIncludeTaxes === 'boolean'
+                ? parsed.rentVsBuy.rvbIncludeTaxes
+                : DEFAULT_RENT_VS_BUY.rvbIncludeTaxes,
+            rvbSellingCostPct:
+              typeof parsed.rentVsBuy.rvbSellingCostPct === 'number' &&
+              Number.isFinite(parsed.rentVsBuy.rvbSellingCostPct)
+                ? parsed.rentVsBuy.rvbSellingCostPct
+                : DEFAULT_RENT_VS_BUY.rvbSellingCostPct,
+            rvbAreaSqm:
+              typeof parsed.rentVsBuy.rvbAreaSqm === 'number' &&
+              Number.isFinite(parsed.rentVsBuy.rvbAreaSqm)
+                ? clamp(Math.round(parsed.rentVsBuy.rvbAreaSqm), 20, 500)
+                : DEFAULT_RENT_VS_BUY.rvbAreaSqm,
+            rvbMonthlyMaintenanceMode:
+              parsed.rentVsBuy.rvbMonthlyMaintenanceMode === 'manual' ||
+              parsed.rentVsBuy.rvbMonthlyMaintenanceMode === 'sqm' ||
+              parsed.rentVsBuy.rvbMonthlyMaintenanceMode === 'pct'
+                ? parsed.rentVsBuy.rvbMonthlyMaintenanceMode
+                : DEFAULT_RENT_VS_BUY.rvbMonthlyMaintenanceMode,
+            rvbReturnBasis:
+              parsed.rentVsBuy.rvbReturnBasis === 'invested' ||
+              parsed.rentVsBuy.rvbReturnBasis === 'world7' ||
+              parsed.rentVsBuy.rvbReturnBasis === 'total' ||
+              parsed.rentVsBuy.rvbReturnBasis === 'custom'
+                ? parsed.rentVsBuy.rvbReturnBasis
+                : DEFAULT_RENT_VS_BUY.rvbReturnBasis,
+            rvbShowRealValue:
+              typeof parsed.rentVsBuy.rvbShowRealValue === 'boolean'
+                ? parsed.rentVsBuy.rvbShowRealValue
+                : DEFAULT_RENT_VS_BUY.rvbShowRealValue,
+            rvbIncludeLandlordCosts:
+              typeof parsed.rentVsBuy.rvbIncludeLandlordCosts === 'boolean'
+                ? parsed.rentVsBuy.rvbIncludeLandlordCosts
+                : DEFAULT_RENT_VS_BUY.rvbIncludeLandlordCosts,
+            rvbFromDepot:
+              typeof parsed.rentVsBuy.rvbFromDepot === 'boolean'
+                ? parsed.rentVsBuy.rvbFromDepot
+                : false,
+            rvbDepotGainSharePct:
+              typeof parsed.rentVsBuy.rvbDepotGainSharePct === 'number' &&
+              Number.isFinite(parsed.rentVsBuy.rvbDepotGainSharePct)
+                ? clamp(parsed.rentVsBuy.rvbDepotGainSharePct, 0, 100)
+                : 35,
+            rvbFreeTaxAllowance:
+              typeof parsed.rentVsBuy.rvbFreeTaxAllowance === 'number' &&
+              Number.isFinite(parsed.rentVsBuy.rvbFreeTaxAllowance)
+                ? clamp(parsed.rentVsBuy.rvbFreeTaxAllowance, 0, 2000)
+                : 0,
+            rvbTaxMix:
+              parsed.rentVsBuy.rvbTaxMix && typeof parsed.rentVsBuy.rvbTaxMix === 'object'
+                ? {
+                    etfPct:
+                      typeof parsed.rentVsBuy.rvbTaxMix.etfPct === 'number' &&
+                      Number.isFinite(parsed.rentVsBuy.rvbTaxMix.etfPct)
+                        ? Math.max(0, parsed.rentVsBuy.rvbTaxMix.etfPct)
+                        : 67,
+                    mixedFundPct:
+                      typeof parsed.rentVsBuy.rvbTaxMix.mixedFundPct === 'number' &&
+                      Number.isFinite(parsed.rentVsBuy.rvbTaxMix.mixedFundPct)
+                        ? Math.max(0, parsed.rentVsBuy.rvbTaxMix.mixedFundPct)
+                        : 0,
+                    stockPct:
+                      typeof parsed.rentVsBuy.rvbTaxMix.stockPct === 'number' &&
+                      Number.isFinite(parsed.rentVsBuy.rvbTaxMix.stockPct)
+                        ? Math.max(0, parsed.rentVsBuy.rvbTaxMix.stockPct)
+                        : 20,
+                    cryptoTaxFreePct:
+                      typeof parsed.rentVsBuy.rvbTaxMix.cryptoTaxFreePct === 'number' &&
+                      Number.isFinite(parsed.rentVsBuy.rvbTaxMix.cryptoTaxFreePct)
+                        ? Math.max(0, parsed.rentVsBuy.rvbTaxMix.cryptoTaxFreePct)
+                        : 13,
+                    metalTaxFreePct:
+                      typeof parsed.rentVsBuy.rvbTaxMix.metalTaxFreePct === 'number' &&
+                      Number.isFinite(parsed.rentVsBuy.rvbTaxMix.metalTaxFreePct)
+                        ? Math.max(0, parsed.rentVsBuy.rvbTaxMix.metalTaxFreePct)
+                        : 0,
+                    churchTaxPct:
+                      parsed.rentVsBuy.rvbTaxMix.churchTaxPct === 8 ||
+                      parsed.rentVsBuy.rvbTaxMix.churchTaxPct === 9
+                        ? parsed.rentVsBuy.rvbTaxMix.churchTaxPct
+                        : 0,
+                  }
+                : DEFAULT_RENT_VS_BUY.rvbTaxMix,
+            rvbEnableGrannyFlat:
+              typeof parsed.rentVsBuy.rvbEnableGrannyFlat === 'boolean'
+                ? parsed.rentVsBuy.rvbEnableGrannyFlat
+                : false,
+            rvbElwAreaSqm:
+              typeof parsed.rentVsBuy.rvbElwAreaSqm === 'number' &&
+              Number.isFinite(parsed.rentVsBuy.rvbElwAreaSqm)
+                ? clamp(Math.round(parsed.rentVsBuy.rvbElwAreaSqm), 15, 400)
+                : 55,
+            rvbElwTotalAreaSqm:
+              typeof parsed.rentVsBuy.rvbElwTotalAreaSqm === 'number' &&
+              Number.isFinite(parsed.rentVsBuy.rvbElwTotalAreaSqm)
+                ? clamp(Math.round(parsed.rentVsBuy.rvbElwTotalAreaSqm), 50, 600)
+                : 180,
+            rvbElwRentMonthly:
+              typeof parsed.rentVsBuy.rvbElwRentMonthly === 'number' &&
+              Number.isFinite(parsed.rentVsBuy.rvbElwRentMonthly)
+                ? Math.max(0, parsed.rentVsBuy.rvbElwRentMonthly)
+                : 650,
+            rvbElwVacancyPct:
+              typeof parsed.rentVsBuy.rvbElwVacancyPct === 'number' &&
+              Number.isFinite(parsed.rentVsBuy.rvbElwVacancyPct)
+                ? clamp(parsed.rentVsBuy.rvbElwVacancyPct, 0, 30)
+                : 3,
+            rvbElwBuildingSharePct:
+              typeof parsed.rentVsBuy.rvbElwBuildingSharePct === 'number' &&
+              Number.isFinite(parsed.rentVsBuy.rvbElwBuildingSharePct)
+                ? clamp(parsed.rentVsBuy.rvbElwBuildingSharePct, 20, 95)
+                : 75,
+            rvbElwAfaPct:
+              typeof parsed.rentVsBuy.rvbElwAfaPct === 'number' &&
+              Number.isFinite(parsed.rentVsBuy.rvbElwAfaPct)
+                ? clamp(parsed.rentVsBuy.rvbElwAfaPct, 0, 10)
+                : 2.0,
+            rvbElwPersonalTaxPct:
+              typeof parsed.rentVsBuy.rvbElwPersonalTaxPct === 'number' &&
+              Number.isFinite(parsed.rentVsBuy.rvbElwPersonalTaxPct)
+                ? clamp(parsed.rentVsBuy.rvbElwPersonalTaxPct, 14, 45)
+                : 35,
+            rvbMatrixStepPct:
+              parsed.rentVsBuy.rvbMatrixStepPct === 2 ? 2 : 1,
+            rvbRenovationBudget:
+              typeof parsed.rentVsBuy.rvbRenovationBudget === 'number' &&
+              Number.isFinite(parsed.rentVsBuy.rvbRenovationBudget)
+                ? Math.max(0, parsed.rentVsBuy.rvbRenovationBudget)
+                : 0,
+            rvbPropertyTaxMonthly:
+              typeof parsed.rentVsBuy.rvbPropertyTaxMonthly === 'number' &&
+              Number.isFinite(parsed.rentVsBuy.rvbPropertyTaxMonthly)
+                ? Math.max(0, parsed.rentVsBuy.rvbPropertyTaxMonthly)
+                : 0,
+            rvbWegAdminMonthly:
+              typeof parsed.rentVsBuy.rvbWegAdminMonthly === 'number' &&
+              Number.isFinite(parsed.rentVsBuy.rvbWegAdminMonthly)
+                ? Math.max(0, parsed.rentVsBuy.rvbWegAdminMonthly)
+                : 0,
+            rvbEnableKfw: parsed.rentVsBuy.rvbEnableKfw === true,
+            rvbKfwProgram:
+              parsed.rentVsBuy.rvbKfwProgram === '297' ||
+              parsed.rentVsBuy.rvbKfwProgram === '300' ||
+              parsed.rentVsBuy.rvbKfwProgram === '308'
+                ? parsed.rentVsBuy.rvbKfwProgram
+                : '124',
+            rvbKfwAmount:
+              typeof parsed.rentVsBuy.rvbKfwAmount === 'number' &&
+              Number.isFinite(parsed.rentVsBuy.rvbKfwAmount)
+                ? Math.max(0, parsed.rentVsBuy.rvbKfwAmount)
+                : 100000,
+            rvbKfwRate:
+              typeof parsed.rentVsBuy.rvbKfwRate === 'number' &&
+              Number.isFinite(parsed.rentVsBuy.rvbKfwRate)
+                ? clamp(parsed.rentVsBuy.rvbKfwRate, 0, 8)
+                : 1.5,
+            rvbKfwFixedYears:
+              typeof parsed.rentVsBuy.rvbKfwFixedYears === 'number' &&
+              Number.isFinite(parsed.rentVsBuy.rvbKfwFixedYears)
+                ? clamp(Math.round(parsed.rentVsBuy.rvbKfwFixedYears), 5, 20)
+                : 10,
+            rvbLoanType:
+              parsed.rentVsBuy.rvbLoanType === 'constant' ? 'constant' : 'fullPayoff',
+          }
+        : DEFAULT_RENT_VS_BUY,
+    buyToLet:
+      parsed.buyToLet && typeof parsed.buyToLet === 'object'
+        ? {
+            ...DEFAULT_BUY_TO_LET,
+            ...parsed.buyToLet,
+            btlPurchasePrice:
+              typeof parsed.buyToLet.btlPurchasePrice === 'number' &&
+              Number.isFinite(parsed.buyToLet.btlPurchasePrice)
+                ? Math.max(0, parsed.buyToLet.btlPurchasePrice)
+                : DEFAULT_BUY_TO_LET.btlPurchasePrice,
+            btlAreaSqm:
+              typeof parsed.buyToLet.btlAreaSqm === 'number' &&
+              Number.isFinite(parsed.buyToLet.btlAreaSqm)
+                ? clamp(Math.round(parsed.buyToLet.btlAreaSqm), 15, 500)
+                : DEFAULT_BUY_TO_LET.btlAreaSqm,
+            btlEquity:
+              typeof parsed.buyToLet.btlEquity === 'number' &&
+              Number.isFinite(parsed.buyToLet.btlEquity)
+                ? Math.max(0, parsed.buyToLet.btlEquity)
+                : DEFAULT_BUY_TO_LET.btlEquity,
+            btlAfaPct:
+              parsed.buyToLet.btlAfaPct === 2.5 ||
+              parsed.buyToLet.btlAfaPct === 3.0 ||
+              parsed.buyToLet.btlAfaPct === 5.0
+                ? parsed.buyToLet.btlAfaPct
+                : 2.0,
+            btlAppreciationPct:
+              parsed.buyToLet.btlAppreciationPct === 0 || parsed.buyToLet.btlAppreciationPct === 2
+                ? parsed.buyToLet.btlAppreciationPct
+                : 1,
+            btlHorizonYears:
+              parsed.buyToLet.btlHorizonYears === 15 || parsed.buyToLet.btlHorizonYears === 20
+                ? parsed.buyToLet.btlHorizonYears
+                : 10,
+            btlIncludeNkInAfa:
+              typeof parsed.buyToLet.btlIncludeNkInAfa === 'boolean'
+                ? parsed.buyToLet.btlIncludeNkInAfa
+                : true,
+            btlIncludeExitTaxes:
+              typeof parsed.buyToLet.btlIncludeExitTaxes === 'boolean'
+                ? parsed.buyToLet.btlIncludeExitTaxes
+                : true,
+            btlSellingBrokerPct:
+              typeof parsed.buyToLet.btlSellingBrokerPct === 'number' &&
+              Number.isFinite(parsed.buyToLet.btlSellingBrokerPct)
+                ? clamp(parsed.buyToLet.btlSellingBrokerPct, 0, 7.14)
+                : 3.57,
+            btlIncludeBankCheck:
+              typeof parsed.buyToLet.btlIncludeBankCheck === 'boolean'
+                ? parsed.buyToLet.btlIncludeBankCheck
+                : true,
+          }
+        : DEFAULT_BUY_TO_LET,
+    retirementConfig:
+      parsed.retirementConfig && typeof parsed.retirementConfig === 'object'
+        ? { ...DEFAULT_RETIREMENT_CONFIG, ...parsed.retirementConfig }
+        : DEFAULT_RETIREMENT_CONFIG,
+    retireSpendingToday:
+      typeof parsed.retireSpendingToday === 'number' &&
+      Number.isFinite(parsed.retireSpendingToday)
+        ? clamp(Math.round(parsed.retireSpendingToday), 500, 25000)
+        : parsed.retirementConfig &&
+            typeof parsed.retirementConfig.desiredMonthlyExpenses === 'number' &&
+            Number.isFinite(parsed.retirementConfig.desiredMonthlyExpenses) &&
+            parsed.retirementConfig.desiredMonthlyExpenses !== 2500
+          ? clamp(Math.round(parsed.retirementConfig.desiredMonthlyExpenses), 500, 25000)
+          : (() => {
+              const net =
+                typeof parsed.monthlyNet === 'number' && Number.isFinite(parsed.monthlyNet)
+                  ? parsed.monthlyNet
+                  : DEFAULT_STATE.monthlyNet;
+              const sav =
+                typeof parsed.monthlySavings === 'number' && Number.isFinite(parsed.monthlySavings)
+                  ? parsed.monthlySavings
+                  : DEFAULT_STATE.monthlySavings;
+              const derived = Math.round(net - sav);
+              return derived >= 500 ? clamp(derived, 500, 25000) : 2500;
+            })(),
+    retireBaristaIncome:
+      typeof parsed.retireBaristaIncome === 'number' &&
+      Number.isFinite(parsed.retireBaristaIncome)
+        ? clamp(Math.round(parsed.retireBaristaIncome), 0, 10000)
+        : parsed.retirementConfig &&
+            typeof parsed.retirementConfig.baristaIncome === 'number' &&
+            Number.isFinite(parsed.retirementConfig.baristaIncome)
+          ? clamp(Math.round(parsed.retirementConfig.baristaIncome), 0, 10000)
+          : 1000,
+    retireSwrPct:
+      typeof parsed.retireSwrPct === 'number' && Number.isFinite(parsed.retireSwrPct)
+        ? clamp(Math.round(parsed.retireSwrPct * 10) / 10, 2.5, 5.0)
+        : parsed.retirementConfig &&
+            typeof parsed.retirementConfig.swrPct === 'number' &&
+            Number.isFinite(parsed.retirementConfig.swrPct)
+          ? clamp(Math.round(parsed.retirementConfig.swrPct * 10) / 10, 2.5, 5.0)
+          : 3.5,
+    retireUseInflation:
+      typeof parsed.retireUseInflation === 'boolean' ? parsed.retireUseInflation : true,
+    retireInflationPct:
+      typeof parsed.retireInflationPct === 'number' &&
+      Number.isFinite(parsed.retireInflationPct)
+        ? clamp(Math.round(parsed.retireInflationPct * 10) / 10, 0, 6)
+        : parsed.retirementConfig &&
+            typeof parsed.retirementConfig.inflationPct === 'number' &&
+            Number.isFinite(parsed.retirementConfig.inflationPct)
+          ? clamp(Math.round(parsed.retirementConfig.inflationPct * 10) / 10, 0, 6)
+          : 2.0,
+    retireIncludeHealthInsurance:
+      typeof parsed.retireIncludeHealthInsurance === 'boolean'
+        ? parsed.retireIncludeHealthInsurance
+        : false,
+    retireHealthInsuranceMonthly:
+      typeof parsed.retireHealthInsuranceMonthly === 'number' &&
+      Number.isFinite(parsed.retireHealthInsuranceMonthly)
+        ? clamp(Math.round(parsed.retireHealthInsuranceMonthly), 0, 2500)
+        : 250,
+    retirePensionAge:
+      typeof parsed.retirePensionAge === 'number' &&
+      Number.isFinite(parsed.retirePensionAge)
+        ? clamp(Math.round(parsed.retirePensionAge), 63, 69)
+        : 67,
+    retireExitAge:
+      typeof parsed.retireExitAge === 'number' && Number.isFinite(parsed.retireExitAge)
+        ? clamp(Math.round(parsed.retireExitAge), 25, 69)
+        : parsed.retirementConfig &&
+            typeof parsed.retirementConfig.retirementAge === 'number' &&
+            Number.isFinite(parsed.retirementConfig.retirementAge)
+          ? clamp(Math.round(parsed.retirementConfig.retirementAge), 25, 69)
+          : 67,
+    retirePensionNetToday:
+      typeof parsed.retirePensionNetToday === 'number' &&
+      Number.isFinite(parsed.retirePensionNetToday)
+        ? clamp(Math.round(parsed.retirePensionNetToday), 0, 15000)
+        : parsed.retirementConfig &&
+            typeof parsed.retirementConfig.statutoryPensionToday === 'number' &&
+            Number.isFinite(parsed.retirementConfig.statutoryPensionToday)
+          ? clamp(Math.round(parsed.retirementConfig.statutoryPensionToday), 0, 15000)
+          : 1400,
+    retireOtherIncomeToday:
+      typeof parsed.retireOtherIncomeToday === 'number' &&
+      Number.isFinite(parsed.retireOtherIncomeToday)
+        ? clamp(Math.round(parsed.retireOtherIncomeToday), 0, 15000)
+        : 0,
+    retirePlanMode:
+      parsed.retirePlanMode === 'deplete' || parsed.retirePlanMode === 'preserve'
+        ? parsed.retirePlanMode
+        : 'preserve',
+    retireEndAge:
+      typeof parsed.retireEndAge === 'number' && Number.isFinite(parsed.retireEndAge)
+        ? clamp(Math.round(parsed.retireEndAge), 85, 100)
+        : 95,
+    retireCreditPensionInFire:
+      typeof parsed.retireCreditPensionInFire === 'boolean'
+        ? parsed.retireCreditPensionInFire
+        : false,
+    bucketCashYears:
+      typeof parsed.bucketCashYears === 'number' &&
+      Number.isFinite(parsed.bucketCashYears)
+        ? clamp(Math.round(parsed.bucketCashYears), 0, 4)
+        : parsed.retirementConfig &&
+            typeof parsed.retirementConfig.bucket1Years === 'number' &&
+            Number.isFinite(parsed.retirementConfig.bucket1Years)
+          ? clamp(Math.round(parsed.retirementConfig.bucket1Years), 0, 4)
+          : 2,
+    bucketReserveYears:
+      typeof parsed.bucketReserveYears === 'number' &&
+      Number.isFinite(parsed.bucketReserveYears)
+        ? clamp(Math.round(parsed.bucketReserveYears), 0, 6)
+        : parsed.retirementConfig &&
+            typeof parsed.retirementConfig.bucket2Years === 'number' &&
+            Number.isFinite(parsed.retirementConfig.bucket2Years)
+          ? clamp(Math.round(parsed.retirementConfig.bucket2Years), 0, 6)
+          : 4,
+    bucketRefillRule:
+      parsed.bucketRefillRule === 'upYear' ||
+      parsed.bucketRefillRule === 'annual' ||
+      parsed.bucketRefillRule === 'depleted'
+        ? parsed.bucketRefillRule
+        : 'upYear',
+    wdCapitalSource:
+      parsed.wdCapitalSource === 'target' ||
+      parsed.wdCapitalSource === 'fullFire' ||
+      parsed.wdCapitalSource === 'gapCapital'
+        ? parsed.wdCapitalSource
+        : 'target',
+    wdReturnSource:
+      parsed.wdReturnSource === 'fundament' ||
+      parsed.wdReturnSource === 'world7' ||
+      parsed.wdReturnSource === 'cautious5'
+        ? parsed.wdReturnSource
+        : 'fundament',
+    wdSwrPct:
+      typeof parsed.wdSwrPct === 'number' && Number.isFinite(parsed.wdSwrPct)
+        ? clamp(Math.round(parsed.wdSwrPct * 10) / 10, 2.5, 6.0)
+        : typeof parsed.retireSwrPct === 'number' &&
+            Number.isFinite(parsed.retireSwrPct)
+          ? clamp(Math.round(parsed.retireSwrPct * 10) / 10, 2.5, 6.0)
+          : 3.5,
+    wdDurationYears:
+      parsed.wdDurationYears === 20 ||
+      parsed.wdDurationYears === 30 ||
+      parsed.wdDurationYears === 40 ||
+      parsed.wdDurationYears === 50
+        ? parsed.wdDurationYears
+        : 30,
+    wdStrategy:
+      parsed.wdStrategy === 'fixed' ||
+      parsed.wdStrategy === 'guardrails' ||
+      parsed.wdStrategy === 'vpw'
+        ? parsed.wdStrategy
+        : 'fixed',
+    wdUseBuckets:
+      typeof parsed.wdUseBuckets === 'boolean' ? parsed.wdUseBuckets : false,
+    wdUseInflation:
+      typeof parsed.wdUseInflation === 'boolean' ? parsed.wdUseInflation : true,
+    wdSpendingSmile:
+      typeof parsed.wdSpendingSmile === 'boolean'
+        ? parsed.wdSpendingSmile
+        : false,
+    wdCrashYear:
+      typeof parsed.wdCrashYear === 'number' &&
+      Number.isFinite(parsed.wdCrashYear)
+        ? clamp(Math.round(parsed.wdCrashYear), 1, 48)
+        : 1,
+    wdCrashDropPct:
+      parsed.wdCrashDropPct === 20 ||
+      parsed.wdCrashDropPct === 30 ||
+      parsed.wdCrashDropPct === 40
+        ? parsed.wdCrashDropPct
+        : 30,
+    wdChartView:
+      parsed.wdChartView === 'timing' ||
+      parsed.wdChartView === 'strategies' ||
+      parsed.wdChartView === 'payouts'
+        ? parsed.wdChartView
+        : 'timing',
+    wdShowReal:
+      typeof parsed.wdShowReal === 'boolean' ? parsed.wdShowReal : false,
+    taxConfig: (() => {
+      const rawTax =
+        parsed.taxConfig && typeof parsed.taxConfig === 'object'
+          ? parsed.taxConfig
+          : undefined;
+      const splitVal: TaxFifoSplitYears =
+        rawTax?.splitYears === 0 ||
+        rawTax?.splitYears === 3 ||
+        rawTax?.splitYears === 5 ||
+        rawTax?.splitYears === 7 ||
+        rawTax?.splitYears === 10
+          ? rawTax.splitYears
+          : parsed.taxFifoSplitYears === 0 ||
+              parsed.taxFifoSplitYears === 3 ||
+              parsed.taxFifoSplitYears === 5 ||
+              parsed.taxFifoSplitYears === 7 ||
+              parsed.taxFifoSplitYears === 10
+            ? parsed.taxFifoSplitYears
+            : DEFAULT_TAX_CONFIG.splitYears;
+      const kistVal: TaxKiStPct =
+        rawTax?.kirchensteuerPct === 0 ||
+        rawTax?.kirchensteuerPct === 8 ||
+        rawTax?.kirchensteuerPct === 9
+          ? rawTax.kirchensteuerPct
+          : parsed.taxFifoKiStPct === 0 ||
+              parsed.taxFifoKiStPct === 8 ||
+              parsed.taxFifoKiStPct === 9
+            ? parsed.taxFifoKiStPct
+            : 0;
+      const rawBasiszins =
+        typeof rawTax?.basiszinsPct === 'number' && Number.isFinite(rawTax.basiszinsPct)
+          ? rawTax.basiszinsPct
+          : DEFAULT_TAX_CONFIG.basiszinsPct;
+      const migratedBasiszins =
+        !parsed.taxBasiszins2026Migrated && Math.abs(rawBasiszins - 2.5) < 0.001
+          ? 3.2
+          : clamp(rawBasiszins, 0.5, 4.5);
+      return {
+        fifoMonthly:
+          typeof rawTax?.fifoMonthly === 'number' && Number.isFinite(rawTax.fifoMonthly)
+            ? clamp(Math.round(rawTax.fifoMonthly), 0, 50_000)
+            : DEFAULT_TAX_CONFIG.fifoMonthly,
+        fifoYears:
+          typeof rawTax?.fifoYears === 'number' && Number.isFinite(rawTax.fifoYears)
+            ? clamp(Math.round(rawTax.fifoYears), 10, 40)
+            : DEFAULT_TAX_CONFIG.fifoYears,
+        fifoReturnPct:
+          typeof rawTax?.fifoReturnPct === 'number' && Number.isFinite(rawTax.fifoReturnPct)
+            ? clamp(Math.round(rawTax.fifoReturnPct * 10) / 10, 2.0, 10.0)
+            : DEFAULT_TAX_CONFIG.fifoReturnPct,
+        fifoWithdrawal:
+          typeof rawTax?.fifoWithdrawal === 'number' && Number.isFinite(rawTax.fifoWithdrawal)
+            ? clamp(Math.round(rawTax.fifoWithdrawal), 0, 10_000_000)
+            : DEFAULT_TAX_CONFIG.fifoWithdrawal,
+        splitYears: splitVal,
+        abgeltungPct:
+          typeof rawTax?.abgeltungPct === 'number' && Number.isFinite(rawTax.abgeltungPct)
+            ? clamp(rawTax.abgeltungPct, 0, 45)
+            : DEFAULT_TAX_CONFIG.abgeltungPct,
+        teilfreistellungPct:
+          rawTax?.teilfreistellungPct === 0 ||
+          rawTax?.teilfreistellungPct === 15 ||
+          rawTax?.teilfreistellungPct === 30
+            ? rawTax.teilfreistellungPct
+            : DEFAULT_TAX_CONFIG.teilfreistellungPct,
+        vorabDepotValue:
+          typeof rawTax?.vorabDepotValue === 'number' && Number.isFinite(rawTax.vorabDepotValue)
+            ? clamp(Math.round(rawTax.vorabDepotValue), 0, 10_000_000)
+            : DEFAULT_TAX_CONFIG.vorabDepotValue,
+        pauschbetrag:
+          rawTax?.pauschbetrag === 2000 ? 2000 : 1000,
+        usedPauschbetrag:
+          typeof rawTax?.usedPauschbetrag === 'number' && Number.isFinite(rawTax.usedPauschbetrag)
+            ? clamp(Math.round(rawTax.usedPauschbetrag), 0, 10_000)
+            : 0,
+        basiszinsPct: migratedBasiszins,
+        kirchensteuerPct: kistVal,
+      };
+    })(),
+    taxFifoMode: parsed.taxFifoMode === 'net' ? 'net' : 'gross',
+    taxFifoSplitYears:
+      parsed.taxFifoSplitYears === 0 ||
+      parsed.taxFifoSplitYears === 3 ||
+      parsed.taxFifoSplitYears === 5 ||
+      parsed.taxFifoSplitYears === 7 ||
+      parsed.taxFifoSplitYears === 10
+        ? parsed.taxFifoSplitYears
+        : parsed.taxConfig?.splitYears === 0 ||
+            parsed.taxConfig?.splitYears === 3 ||
+            parsed.taxConfig?.splitYears === 5 ||
+            parsed.taxConfig?.splitYears === 7 ||
+            parsed.taxConfig?.splitYears === 10
+          ? parsed.taxConfig.splitYears
+          : 10,
+    taxFifoRemainingYears:
+      typeof parsed.taxFifoRemainingYears === 'number' &&
+      Number.isFinite(parsed.taxFifoRemainingYears)
+        ? clamp(Math.round(parsed.taxFifoRemainingYears), 5, 30)
+        : 15,
+    taxFifoApplyAllowance:
+      typeof parsed.taxFifoApplyAllowance === 'boolean'
+        ? parsed.taxFifoApplyAllowance
+        : false,
+    taxFifoAllowanceUsed:
+      typeof parsed.taxFifoAllowanceUsed === 'number' &&
+      Number.isFinite(parsed.taxFifoAllowanceUsed)
+        ? clamp(Math.round(parsed.taxFifoAllowanceUsed), 0, 10_000)
+        : typeof parsed.taxConfig?.usedPauschbetrag === 'number' &&
+            Number.isFinite(parsed.taxConfig.usedPauschbetrag)
+          ? clamp(Math.round(parsed.taxConfig.usedPauschbetrag), 0, 10_000)
+          : 0,
+    taxFifoUseFundament:
+      typeof parsed.taxFifoUseFundament === 'boolean'
+        ? parsed.taxFifoUseFundament
+        : false,
+    taxFifoIncludeStartCapital:
+      typeof parsed.taxFifoIncludeStartCapital === 'boolean'
+        ? parsed.taxFifoIncludeStartCapital
+        : false,
+    taxFifoKiStPct:
+      parsed.taxFifoKiStPct === 0 ||
+      parsed.taxFifoKiStPct === 8 ||
+      parsed.taxFifoKiStPct === 9
+        ? parsed.taxFifoKiStPct
+        : parsed.taxConfig?.kirchensteuerPct === 8 ||
+            parsed.taxConfig?.kirchensteuerPct === 9
+          ? parsed.taxConfig.kirchensteuerPct
+          : 0,
+    taxFifoStrategy:
+      parsed.taxFifoStrategy === 'transfer' ? 'transfer' : 'multiEtf',
+    fifoViewMode: parsed.fifoViewMode === 'lots' ? 'lots' : 'sparplan',
+    fifoLotAssetType:
+      parsed.fifoLotAssetType === 'etf' || parsed.fifoLotAssetType === 'crypto'
+        ? parsed.fifoLotAssetType
+        : 'stock',
+    fifoLots: sanitizeFifoLots(parsed.fifoLots),
+    fifoCurrentPrice:
+      typeof parsed.fifoCurrentPrice === 'number' &&
+      Number.isFinite(parsed.fifoCurrentPrice)
+        ? clamp(Math.round(parsed.fifoCurrentPrice * 100) / 100, 0, 10_000_000)
+        : 260,
+    fifoSellQty:
+      typeof parsed.fifoSellQty === 'number' && Number.isFinite(parsed.fifoSellQty)
+        ? clamp(Math.round(parsed.fifoSellQty * 10_000) / 10_000, 0, 10_000_000)
+        : 22,
+    fifoTransferOldestQty:
+      typeof parsed.fifoTransferOldestQty === 'number' &&
+      Number.isFinite(parsed.fifoTransferOldestQty)
+        ? clamp(
+            Math.round(parsed.fifoTransferOldestQty * 10_000) / 10_000,
+            0,
+            10_000_000
+          )
+        : 0,
+    fifoCryptoTaxRatePct:
+      typeof parsed.fifoCryptoTaxRatePct === 'number' &&
+      Number.isFinite(parsed.fifoCryptoTaxRatePct)
+        ? clamp(Math.round(parsed.fifoCryptoTaxRatePct), 0, 50)
+        : 35,
+    fifoMixMode: parsed.fifoMixMode === 'mix' ? 'mix' : 'single',
+    fifoMixEtfPct:
+      typeof parsed.fifoMixEtfPct === 'number' &&
+      Number.isFinite(parsed.fifoMixEtfPct)
+        ? clamp(Math.round(parsed.fifoMixEtfPct), 0, 100)
+        : 60,
+    fifoMixStockPct:
+      typeof parsed.fifoMixStockPct === 'number' &&
+      Number.isFinite(parsed.fifoMixStockPct)
+        ? clamp(Math.round(parsed.fifoMixStockPct), 0, 100)
+        : 30,
+    fifoMixCryptoPct:
+      typeof parsed.fifoMixCryptoPct === 'number' &&
+      Number.isFinite(parsed.fifoMixCryptoPct)
+        ? clamp(Math.round(parsed.fifoMixCryptoPct), 0, 100)
+        : 10,
+    fifoMixCryptoTaxFree:
+      typeof parsed.fifoMixCryptoTaxFree === 'boolean'
+        ? parsed.fifoMixCryptoTaxFree
+        : true,
+    fifoMixOrder:
+      parsed.fifoMixOrder === 'taxOptimal' ? 'taxOptimal' : 'proportional',
+    fifoMixIncludeCryptoInSale:
+      typeof parsed.fifoMixIncludeCryptoInSale === 'boolean'
+        ? parsed.fifoMixIncludeCryptoInSale
+        : true,
+    taxBasiszins2026Migrated: true,
+    vpInputMode: parsed.vpInputMode === 'manual' ? 'manual' : 'fundament',
+    vpUseFundamentEtf:
+      typeof parsed.vpUseFundamentEtf === 'boolean'
+        ? parsed.vpUseFundamentEtf
+        : true,
+    vpEtfValue:
+      typeof parsed.vpEtfValue === 'number' && Number.isFinite(parsed.vpEtfValue)
+        ? clamp(Math.round(parsed.vpEtfValue), 0, 10_000_000)
+        : 15000,
+    vpTaxYearPreset:
+      parsed.vpTaxYearPreset === '2027custom' ? '2027custom' : '2026',
+    vpBasiszinsPct:
+      typeof parsed.vpBasiszinsPct === 'number' &&
+      Number.isFinite(parsed.vpBasiszinsPct)
+        ? clamp(Math.round(parsed.vpBasiszinsPct * 100) / 100, 0, 5.5)
+        : 3.2,
+    vpAnnualGainPct:
+      typeof parsed.vpAnnualGainPct === 'number' &&
+      Number.isFinite(parsed.vpAnnualGainPct)
+        ? clamp(Math.round(parsed.vpAnnualGainPct * 10) / 10, -10, 20)
+        : 7.0,
+    vpDistributionsEuro:
+      typeof parsed.vpDistributionsEuro === 'number' &&
+      Number.isFinite(parsed.vpDistributionsEuro)
+        ? clamp(Math.round(parsed.vpDistributionsEuro), 0, 1_000_000)
+        : 0,
+    vpFundType:
+      parsed.vpFundType === 'mixed' || parsed.vpFundType === 'bond'
+        ? parsed.vpFundType
+        : 'equity',
+    vpMonthlySavings:
+      typeof parsed.vpMonthlySavings === 'number' &&
+      Number.isFinite(parsed.vpMonthlySavings)
+        ? clamp(Math.round(parsed.vpMonthlySavings), 0, 100_000)
+        : 0,
+    vpAllowanceTotal:
+      parsed.vpAllowanceTotal === 1000 || parsed.vpAllowanceTotal === 2000
+        ? parsed.vpAllowanceTotal
+        : parsed.taxConfig?.pauschbetrag === 2000
+          ? 2000
+          : 1000,
+    vpAllowanceUsed:
+      typeof parsed.vpAllowanceUsed === 'number' &&
+      Number.isFinite(parsed.vpAllowanceUsed)
+        ? clamp(Math.round(parsed.vpAllowanceUsed), 0, 10_000)
+        : typeof parsed.taxConfig?.usedPauschbetrag === 'number' &&
+            Number.isFinite(parsed.taxConfig.usedPauschbetrag)
+          ? clamp(Math.round(parsed.taxConfig.usedPauschbetrag), 0, 10_000)
+          : 0,
+    fsaItems: Array.isArray(parsed.fsaItems)
+      ? DEFAULT_FSA_ITEMS.map((def) => {
+          const found = parsed.fsaItems?.find((it) => it && it.id === def.id);
+          if (
+            !found ||
+            typeof found.amount !== 'number' ||
+            !Number.isFinite(found.amount)
+          ) {
+            return { ...def };
+          }
+          return {
+            id: def.id,
+            amount: clamp(Math.round(found.amount), 0, 10_000),
+          };
+        })
+      : DEFAULT_FSA_ITEMS.map((it) => ({ ...it })),
+    guenstIncome:
+      typeof parsed.guenstIncome === 'number' &&
+      Number.isFinite(parsed.guenstIncome)
+        ? clamp(Math.round(parsed.guenstIncome), 0, 500_000)
+        : 18000,
+    cryptoPurchaseDate:
+      typeof parsed.cryptoPurchaseDate === 'string' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(parsed.cryptoPurchaseDate)
+        ? parsed.cryptoPurchaseDate
+        : getDefaultCryptoPurchaseDate(),
+    cryptoGainEuro:
+      typeof parsed.cryptoGainEuro === 'number' &&
+      Number.isFinite(parsed.cryptoGainEuro)
+        ? clamp(Math.round(parsed.cryptoGainEuro), 0, 10_000_000)
+        : 850,
+    kapChecklist:
+      parsed.kapChecklist &&
+      typeof parsed.kapChecklist === 'object' &&
+      !Array.isArray(parsed.kapChecklist)
+        ? Object.fromEntries(
+            Object.entries(parsed.kapChecklist).map(([k, v]) => [k, Boolean(v)])
+          )
+        : {},
+    emergencyFolder: migrateEmergencyFolder(
+      parsed.emergencyFolder,
+      parsed.legacyFolderEntries
+    ),
+    legacyConfig: (() => {
+      const rawLeg =
+        parsed.legacyConfig && typeof parsed.legacyConfig === 'object'
+          ? parsed.legacyConfig
+          : undefined;
+      const rawRet =
+        typeof rawLeg?.returnPct === 'number' && Number.isFinite(rawLeg.returnPct)
+          ? rawLeg.returnPct
+          : DEFAULT_LEGACY_CONFIG.returnPct;
+      const migratedRet =
+        parsed.legacySyncFundament !== false && Math.abs(rawRet - 5.86) < 0.01
+          ? DEFAULT_LEGACY_CONFIG.returnPct
+          : clamp(rawRet, 0.5, 12);
+      return {
+        startCapital:
+          typeof rawLeg?.startCapital === 'number' &&
+          Number.isFinite(rawLeg.startCapital)
+            ? Math.max(0, Math.round(rawLeg.startCapital))
+            : DEFAULT_LEGACY_CONFIG.startCapital,
+        monthlySavings:
+          typeof rawLeg?.monthlySavings === 'number' &&
+          Number.isFinite(rawLeg.monthlySavings)
+            ? Math.max(0, Math.round(rawLeg.monthlySavings))
+            : DEFAULT_LEGACY_CONFIG.monthlySavings,
+        stage1Years:
+          typeof rawLeg?.stage1Years === 'number' &&
+          Number.isFinite(rawLeg.stage1Years)
+            ? clamp(Math.round(rawLeg.stage1Years), 20, 40)
+            : DEFAULT_LEGACY_CONFIG.stage1Years,
+        returnPct: migratedRet,
+        adjustInflation:
+          typeof rawLeg?.adjustInflation === 'boolean'
+            ? rawLeg.adjustInflation
+            : DEFAULT_LEGACY_CONFIG.adjustInflation,
+        relation:
+          rawLeg?.relation === 'spouse' ||
+          rawLeg?.relation === 'child' ||
+          rawLeg?.relation === 'grandchild' ||
+          rawLeg?.relation === 'other'
+            ? rawLeg.relation
+            : DEFAULT_LEGACY_CONFIG.relation,
+        customAllowance:
+          typeof rawLeg?.customAllowance === 'number' &&
+          Number.isFinite(rawLeg.customAllowance)
+            ? Math.max(0, Math.round(rawLeg.customAllowance))
+            : DEFAULT_LEGACY_CONFIG.customAllowance,
+        transferAmount:
+          typeof rawLeg?.transferAmount === 'number' &&
+          Number.isFinite(rawLeg.transferAmount)
+            ? clamp(Math.round(rawLeg.transferAmount), 0, 50_000_000)
+            : DEFAULT_LEGACY_CONFIG.transferAmount,
+        cycles10y:
+          rawLeg?.cycles10y === 1 ||
+          rawLeg?.cycles10y === 2 ||
+          rawLeg?.cycles10y === 3
+            ? rawLeg.cycles10y
+            : DEFAULT_LEGACY_CONFIG.cycles10y,
+      };
+    })(),
+    legacySyncFundament:
+      typeof parsed.legacySyncFundament === 'boolean'
+        ? parsed.legacySyncFundament
+        : true,
+    legacyDrawdownPct:
+      typeof parsed.legacyDrawdownPct === 'number' &&
+      Number.isFinite(parsed.legacyDrawdownPct)
+        ? clamp(Math.round(parsed.legacyDrawdownPct * 10) / 10, 0, 3.5)
+        : 0,
+    legacyModelErbSt:
+      typeof parsed.legacyModelErbSt === 'boolean' ? parsed.legacyModelErbSt : false,
+    legacyJuniorMonthly:
+      typeof parsed.legacyJuniorMonthly === 'number' &&
+      Number.isFinite(parsed.legacyJuniorMonthly)
+        ? clamp(Math.round(parsed.legacyJuniorMonthly), 0, 10_000)
+        : 100,
+    legacyJuniorReturnMode:
+      parsed.legacyJuniorReturnMode === 'fundament' ? 'fundament' : 'world7',
+    legacyOwnerName:
+      typeof parsed.legacyOwnerName === 'string' ? parsed.legacyOwnerName : '',
+    legacyEmergencyDate:
+      typeof parsed.legacyEmergencyDate === 'string' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(parsed.legacyEmergencyDate)
+        ? parsed.legacyEmergencyDate
+        : getLocalTodayIso(),
+    legacyFamilyLetterWhy:
+      typeof parsed.legacyFamilyLetterWhy === 'string'
+        ? parsed.legacyFamilyLetterWhy
+        : '',
+    legacyFamilyLetterWishes:
+      typeof parsed.legacyFamilyLetterWishes === 'string'
+        ? parsed.legacyFamilyLetterWishes
+        : '',
+    legacyFamilyLetterTrustedHelp:
+      typeof parsed.legacyFamilyLetterTrustedHelp === 'string'
+        ? parsed.legacyFamilyLetterTrustedHelp
+        : '',
+    legacyPrintIncludeLetter:
+      typeof parsed.legacyPrintIncludeLetter === 'boolean'
+        ? parsed.legacyPrintIncludeLetter
+        : true,
+    erbTransferMode:
+      parsed.erbTransferMode === 'inherit' ? 'inherit' : 'gift',
+    erbRelation:
+      parsed.erbRelation === 'spouse' ||
+      parsed.erbRelation === 'child' ||
+      parsed.erbRelation === 'grandchild' ||
+      parsed.erbRelation === 'grandchildOrphan' ||
+      parsed.erbRelation === 'parents' ||
+      parsed.erbRelation === 'sibling' ||
+      parsed.erbRelation === 'unmarried'
+        ? parsed.erbRelation
+        : parsed.legacyConfig?.relation === 'spouse'
+          ? 'spouse'
+          : parsed.legacyConfig?.relation === 'grandchild'
+            ? 'grandchild'
+            : parsed.legacyConfig?.relation === 'other'
+              ? 'sibling'
+              : 'child',
+    erbBothParents:
+      typeof parsed.erbBothParents === 'boolean' ? parsed.erbBothParents : false,
+    erbCustomAllowance:
+      typeof parsed.erbCustomAllowance === 'number' &&
+      Number.isFinite(parsed.erbCustomAllowance)
+        ? Math.max(0, Math.min(50_000_000, Math.round(parsed.erbCustomAllowance)))
+        : typeof parsed.legacyConfig?.customAllowance === 'number' &&
+            Number.isFinite(parsed.legacyConfig.customAllowance)
+          ? Math.max(0, Math.round(parsed.legacyConfig.customAllowance))
+          : 400000,
+    erbTransferAmount:
+      typeof parsed.erbTransferAmount === 'number' &&
+      Number.isFinite(parsed.erbTransferAmount)
+        ? clamp(Math.round(parsed.erbTransferAmount), 0, 50_000_000)
+        : typeof parsed.legacyConfig?.transferAmount === 'number' &&
+            Number.isFinite(parsed.legacyConfig.transferAmount)
+          ? clamp(Math.round(parsed.legacyConfig.transferAmount), 0, 50_000_000)
+          : 500000,
+    erbCyclesCount:
+      parsed.erbCyclesCount === 1 ||
+      parsed.erbCyclesCount === 2 ||
+      parsed.erbCyclesCount === 3 ||
+      parsed.erbCyclesCount === 4
+        ? parsed.erbCyclesCount
+        : parsed.legacyConfig?.cycles10y === 1 ||
+            parsed.legacyConfig?.cycles10y === 2 ||
+            parsed.legacyConfig?.cycles10y === 3
+          ? parsed.legacyConfig.cycles10y
+          : 2,
+    erbRecipients: sanitizeErbRecipients(parsed.erbRecipients),
+    erbFamilyStatus:
+      parsed.erbFamilyStatus === 'marriedGuetertrennung' ||
+      parsed.erbFamilyStatus === 'marriedZugewinn' ||
+      parsed.erbFamilyStatus === 'single'
+        ? parsed.erbFamilyStatus
+        : parsed.vpAllowanceTotal === 2000 ||
+            parsed.taxConfig?.pauschbetrag === 2000
+          ? 'marriedZugewinn'
+          : 'single',
+    erbChildrenCount:
+      parsed.erbChildrenCount === 0 ||
+      parsed.erbChildrenCount === 1 ||
+      parsed.erbChildrenCount === 2 ||
+      parsed.erbChildrenCount === 3 ||
+      parsed.erbChildrenCount === 4
+        ? parsed.erbChildrenCount
+        : 0,
+    erbHasParents:
+      typeof parsed.erbHasParents === 'boolean' ? parsed.erbHasParents : true,
+    erbParentsCount: parsed.erbParentsCount === 1 ? 1 : 2,
+    erbHasSiblings:
+      typeof parsed.erbHasSiblings === 'boolean' ? parsed.erbHasSiblings : true,
+    erbAssetGainSharePct:
+      typeof parsed.erbAssetGainSharePct === 'number' &&
+      Number.isFinite(parsed.erbAssetGainSharePct)
+        ? clamp(Math.round(parsed.erbAssetGainSharePct), 0, 90)
+        : 40,
+    erbEstateSource:
+      parsed.erbEstateSource === 'stage1' || parsed.erbEstateSource === 'custom'
+        ? parsed.erbEstateSource
+        : 'fundament',
+    erbCustomEstateEuro:
+      typeof parsed.erbCustomEstateEuro === 'number' &&
+      Number.isFinite(parsed.erbCustomEstateEuro)
+        ? clamp(Math.round(parsed.erbCustomEstateEuro), 0, 50_000_000)
+        : 400000,
+    wealthItems: effectiveLoadedWealthItems,
+    fundamentFreeTaxChecked:
+      typeof parsed.fundamentFreeTaxChecked === 'boolean'
+        ? parsed.fundamentFreeTaxChecked
+        : false,
+    separateEmergencyChecked:
+      typeof parsed.separateEmergencyChecked === 'boolean'
+        ? parsed.separateEmergencyChecked
+        : false,
+    reserveInterestDefault:
+      typeof parsed.reserveInterestDefault === 'number' &&
+      Number.isFinite(parsed.reserveInterestDefault)
+        ? parsed.reserveInterestDefault
+        : 1.5,
+    lastBackupDate:
+      typeof parsed.lastBackupDate === 'string' && parsed.lastBackupDate.length >= 10
+        ? parsed.lastBackupDate
+        : null,
+    snapshots: Array.isArray(parsed.snapshots)
+      ? parsed.snapshots
+          .filter(
+            (s): s is WealthSnapshot =>
+              Boolean(s) &&
+              typeof s.date === 'string' &&
+              typeof s.netWorth === 'number' &&
+              Number.isFinite(s.netWorth) &&
+              typeof s.grossAssets === 'number' &&
+              Number.isFinite(s.grossAssets) &&
+              typeof s.debts === 'number' &&
+              Number.isFinite(s.debts) &&
+              typeof s.monthlySavings === 'number' &&
+              Number.isFinite(s.monthlySavings)
+          )
+          .map((s) => ({
+            date: s.date,
+            netWorth: s.netWorth,
+            grossAssets: s.grossAssets,
+            debts: s.debts,
+            monthlySavings: s.monthlySavings,
+            ...(typeof s.portfolioValueEuro === 'number' &&
+            Number.isFinite(s.portfolioValueEuro) &&
+            s.portfolioValueEuro >= 0
+              ? { portfolioValueEuro: s.portfolioValueEuro }
+              : {}),
+            ...(typeof s.portfolioCostBasisEuro === 'number' &&
+            Number.isFinite(s.portfolioCostBasisEuro) &&
+            s.portfolioCostBasisEuro >= 0
+              ? { portfolioCostBasisEuro: s.portfolioCostBasisEuro }
+              : {}),
+          }))
+      : [],
+    portfolioState: sanitizedPortfolio,
+  };
+};
+
 const loadInitialState = (): DashboardState => {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_STATE;
-    const parsed = JSON.parse(raw) as Partial<DashboardState>;
-    return {
-      ...DEFAULT_STATE,
-      ...parsed,
-      planAlloc: { ...DEFAULT_STATE.planAlloc, ...(parsed.planAlloc ?? {}) },
-      customAlloc: { ...DEFAULT_STATE.customAlloc, ...(parsed.customAlloc ?? {}) },
-      lockedBlocks: { ...DEFAULT_STATE.lockedBlocks, ...(parsed.lockedBlocks ?? {}) },
-      entryChecked: { ...DEFAULT_STATE.entryChecked, ...(parsed.entryChecked ?? {}) },
-      entryNotes: { ...DEFAULT_STATE.entryNotes, ...(parsed.entryNotes ?? {}) },
-      moduleChecked: { ...DEFAULT_STATE.moduleChecked, ...(parsed.moduleChecked ?? {}) },
-      auditChecklist: { ...DEFAULT_STATE.auditChecklist, ...(parsed.auditChecklist ?? {}) },
-      entryOnlyInvestable:
-        typeof parsed.entryOnlyInvestable === 'boolean'
-          ? parsed.entryOnlyInvestable
-          : DEFAULT_STATE.entryOnlyInvestable,
-      projectionUseCustom:
-        typeof parsed.projectionUseCustom === 'boolean'
-          ? parsed.projectionUseCustom
-          : false,
-    };
+    return sanitizeLoadedState(JSON.parse(raw));
   } catch {
     return DEFAULT_STATE;
+  }
+};
+
+const loadGuideDismissed = (): boolean => {
+  try {
+    return window.localStorage.getItem(GUIDE_DISMISSED_KEY) === '1';
+  } catch {
+    return false;
   }
 };
 
@@ -563,6 +3337,8 @@ interface UnitNumberInputProps {
   max?: number;
   step?: number;
   accent?: boolean;
+  thousands?: boolean;
+  tooltip?: { title: string; text: string };
   onChange: (val: number) => void;
 }
 
@@ -574,33 +3350,90 @@ const UnitNumberInput: React.FC<UnitNumberInputProps> = ({
   max,
   step,
   accent = false,
+  thousands = false,
+  tooltip,
   onChange,
-}) => (
-  <label className="block min-w-0">
-    <span className="wb-print-muted block text-[11px] font-medium text-[#efe7dd]/75 truncate">
-      {label}
-    </span>
-    <div className="relative mt-1.5">
-      <input
-        type="number"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className={`wb-unit-input min-h-[44px] w-full rounded-xl border border-white/15 bg-[#0b0b0b] pl-3 pr-10 text-sm font-medium tabular-nums outline-none transition-all hover:border-white/25 focus:border-[#e0937a] focus:ring-2 focus:ring-[#e0937a]/25 ${
-          accent ? 'text-[#e0937a] font-semibold' : 'text-[#efe7dd]'
-        }`}
-      />
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-[11px] font-semibold text-[#efe7dd]/65 wb-print-muted"
-      >
-        {unit}
+}) => {
+  const [isFocused, setIsFocused] = useState(false);
+  const [draft, setDraft] = useState('');
+
+  const formattedDisplay = Number.isFinite(value)
+    ? new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 }).format(Math.round(value))
+    : '0';
+
+  return (
+    <label className="block min-w-0">
+      <span className="wb-print-muted flex items-center gap-1.5 text-[11px] font-medium text-[#efe7dd]/75">
+        <span className="truncate">{label}</span>
+        {tooltip && <InfoTooltip title={tooltip.title} text={tooltip.text} />}
       </span>
-    </div>
-  </label>
-);
+      <div className="relative mt-1.5">
+        {thousands ? (
+          <input
+            type="text"
+            inputMode="numeric"
+            value={formattedDisplay}
+            onChange={(e) => {
+              const digits = e.target.value.replace(/[^\d]/g, '');
+              const num = digits === '' ? 0 : Number(digits);
+              if (Number.isFinite(num)) {
+                onChange(max !== undefined ? Math.min(max, num) : num);
+              }
+            }}
+            onBlur={() => {
+              if (min !== undefined && value < min) onChange(min);
+            }}
+            className={`wb-unit-input min-h-[44px] w-full rounded-xl border border-white/15 bg-[#0b0b0b] pl-3 pr-10 text-sm font-medium tabular-nums outline-none transition-all hover:border-white/25 focus:border-[#e0937a] focus:ring-2 focus:ring-[#e0937a]/25 ${
+              accent ? 'text-[#e0937a] font-semibold' : 'text-[#efe7dd]'
+            }`}
+          />
+        ) : (
+          <input
+            type="number"
+            min={min}
+            max={max}
+            step={step}
+            value={isFocused ? draft : String(value)}
+            onFocus={() => {
+              setIsFocused(true);
+              setDraft(String(value));
+            }}
+            onChange={(e) => {
+              const rawStr = e.target.value;
+              setDraft(rawStr);
+              if (rawStr.trim() === '') return;
+              const num = Number(rawStr);
+              if (!Number.isFinite(num)) return;
+              if (min !== undefined && num < min) return;
+              if (max !== undefined && num > max) return;
+              onChange(num);
+            }}
+            onBlur={() => {
+              setIsFocused(false);
+              const trimmed = draft.trim();
+              if (trimmed === '') return;
+              const num = Number(trimmed);
+              if (!Number.isFinite(num)) return;
+              let clamped = num;
+              if (min !== undefined) clamped = Math.max(min, clamped);
+              if (max !== undefined) clamped = Math.min(max, clamped);
+              if (clamped !== value) onChange(clamped);
+            }}
+            className={`wb-unit-input min-h-[44px] w-full rounded-xl border border-white/15 bg-[#0b0b0b] pl-3 pr-10 text-sm font-medium tabular-nums outline-none transition-all hover:border-white/25 focus:border-[#e0937a] focus:ring-2 focus:ring-[#e0937a]/25 ${
+              accent ? 'text-[#e0937a] font-semibold' : 'text-[#efe7dd]'
+            }`}
+          />
+        )}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-[11px] font-semibold text-[#efe7dd]/65 wb-print-muted"
+        >
+          {unit}
+        </span>
+      </div>
+    </label>
+  );
+};
 
 interface LockedSectionOverlayProps {
   isUnlocked: boolean;
@@ -671,67 +3504,15 @@ const LockedSectionOverlay: React.FC<LockedSectionOverlayProps> = ({
   );
 };
 
-interface StyledCheckboxProps {
-  checked: boolean;
-  onChange: () => void;
-  label: React.ReactNode;
-  badge?: string;
-}
-
-const StyledCheckbox: React.FC<StyledCheckboxProps> = ({
-  checked,
-  onChange,
-  label,
-  badge,
-}) => (
-  <button
-    type="button"
-    role="checkbox"
-    aria-checked={checked}
-    onClick={onChange}
-    className={`flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left text-xs sm:text-sm transition cursor-pointer ${
-      checked
-        ? 'border-[#e0937a]/45 bg-[#e0937a]/[0.08]'
-        : 'border-white/10 bg-[#0b0b0b]/80 hover:border-[#e0937a]/35'
-    }`}
-  >
-    <span className="flex items-center gap-3 min-w-0">
-      <span
-        className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded border transition ${
-          checked
-            ? 'border-[#e0937a] bg-[#e0937a] text-[#111111]'
-            : 'border-[#e0937a]/40 bg-[#141414]'
-        }`}
-      >
-        {checked && <Check className="h-3 w-3 stroke-[3]" />}
-      </span>
-      <span
-        className={
-          checked
-            ? 'text-neutral-400 line-through'
-            : 'wb-print-ink text-[#efe7dd]'
-        }
-      >
-        {label}
-      </span>
-    </span>
-    {badge && (
-      <span className="shrink-0 rounded-full border border-white/10 bg-[#161616] px-2 py-0.5 text-[10px] font-medium text-[#efe7dd]/65 whitespace-nowrap">
-        {badge}
-      </span>
-    )}
-  </button>
-);
-
 const DeltaBadge: React.FC<{ text: string; tone?: 'pos' | 'neg' | 'neutral' }> = ({
   text,
   tone = 'neutral',
 }) => {
   const cls =
     tone === 'pos'
-      ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
+      ? STATUS_POSITIVE.pill
       : tone === 'neg'
-        ? 'border-amber-400/30 bg-amber-500/10 text-amber-200'
+        ? STATUS_CAUTION.pill
         : 'border-white/15 bg-white/[0.06] text-[#efe7dd]/75';
   return (
     <span
@@ -753,17 +3534,89 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
   const [codeInput, setCodeInput] = useState<string>('');
   const [codeError, setCodeError] = useState<string>('');
   const [activeTab, setActiveTab] = useState<TabId>('fundament');
-  const [selectedBlockId, setSelectedBlockId] = useState<BlockId>('weltEtf');
+  const [immoMode, setImmoMode] = useState<'eigenheim' | 'kapitalanlage'>('eigenheim');
+  const [selectedBlockId, setSelectedBlockId] = useState<BlockId>('etfs');
+  const [selectedWealthItemId, setSelectedWealthItemId] = useState<string>('');
+  const [wealthViewMode, setWealthViewMode] = useState<'euro' | 'percent'>('euro');
+  const [isGuideDismissed, setIsGuideDismissed] = useState<boolean>(loadGuideDismissed);
+  const [pendingProfileId, setPendingProfileId] = useState<StartProfileId | null>(null);
+  const [applyPlanMessage, setApplyPlanMessage] = useState<string | null>(null);
+  const [profileUndoState, setProfileUndoState] = useState<DashboardState | null>(null);
+  const [profileToast, setProfileToast] = useState<string>('');
+  const [isNameHighlighted, setIsNameHighlighted] = useState<boolean>(false);
+  const [isWealthHighlighted, setIsWealthHighlighted] = useState<boolean>(false);
   const [hoveredDonutId, setHoveredDonutId] = useState<BlockId | null>(null);
-  const [openEntryPhase, setOpenEntryPhase] = useState<string>('p1');
-  const [hoveredEntryMonth, setHoveredEntryMonth] = useState<number | null>(null);
-  const [scrubYear, setScrubYear] = useState<number | null>(null);
+  const [isMobileNavOpen, setIsMobileNavOpen] = useState<boolean>(false);
+  const [isStartProfileOpenMobile, setIsStartProfileOpenMobile] = useState<boolean>(false);
+  const [isPlanBasisOpenMobile, setIsPlanBasisOpenMobile] = useState<boolean>(false);
+  const [isChallengeOpenMobile, setIsChallengeOpenMobile] = useState<boolean>(false);
+  const [activeFundamentZone, setActiveFundamentZone] = useState<string>('fundament-zone-1');
+  const [mobileZoneMetaByTab, setMobileZoneMetaByTab] = useState<
+    Record<string, { activeIndex: number; totalZones: number; showAll: boolean }>
+  >({});
+
+  useEffect(() => {
+    const handleZoneState = (ev: Event) => {
+      const detail = (ev as CustomEvent<MobileZoneStateDetail>).detail;
+      if (!detail || !detail.tabKey) return;
+      setMobileZoneMetaByTab((prev) => {
+        const cur = prev[detail.tabKey];
+        if (
+          cur &&
+          cur.activeIndex === detail.activeIndex &&
+          cur.totalZones === detail.totalZones &&
+          cur.showAll === detail.showAll
+        ) {
+          return prev;
+        }
+        return {
+          ...prev,
+          [detail.tabKey]: {
+            activeIndex: detail.activeIndex,
+            totalZones: detail.totalZones,
+            showAll: detail.showAll,
+          },
+        };
+      });
+    };
+    window.addEventListener('yc:mobile-zone-state', handleZoneState);
+    return () => window.removeEventListener('yc:mobile-zone-state', handleZoneState);
+  }, []);
   const [confirmReset, setConfirmReset] = useState<boolean>(false);
+  const [requestedTrackerSubTab, setRequestedTrackerSubTab] = useState<{
+    tab: PortfolioSubTabId;
+    nonce: number;
+  }>({ tab: 'positions', nonce: 0 });
   const [logoError, setLogoError] = useState<boolean>(false);
-  const [headerHeight, setHeaderHeight] = useState<number>(61);
+  const [headerHeight, setHeaderHeight] = useState<number>(72);
+  const [isScrolled, setIsScrolled] = useState<boolean>(false);
+  const [scrollProgress, setScrollProgress] = useState<number>(0);
   const headerRef = useRef<HTMLElement | null>(null);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
+  const wealthCardRef = useRef<HTMLDivElement | null>(null);
   const resetTimerRef = useRef<number | null>(null);
+  const nameHighlightTimerRef = useRef<number | null>(null);
+  const wealthHighlightTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const handleScroll = () => {
+      const y = window.scrollY;
+      setIsScrolled((prev) => (y > 60 ? true : y < 15 ? false : prev));
+      const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+      if (maxScroll <= 0) {
+        setScrollProgress(0);
+      } else {
+        setScrollProgress(Math.min(1, Math.max(0, y / maxScroll)));
+      }
+    };
+    handleScroll();
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    window.addEventListener('resize', handleScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('resize', handleScroll);
+    };
+  }, []);
 
   useEffect(() => {
     const el = headerRef.current;
@@ -795,8 +3648,23 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
       if (resetTimerRef.current !== null) {
         window.clearTimeout(resetTimerRef.current);
       }
+      if (nameHighlightTimerRef.current !== null) {
+        window.clearTimeout(nameHighlightTimerRef.current);
+      }
+      if (wealthHighlightTimerRef.current !== null) {
+        window.clearTimeout(wealthHighlightTimerRef.current);
+      }
     };
   }, []);
+
+  useEffect(() => {
+    if (!isMobileNavOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsMobileNavOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isMobileNavOpen]);
 
   const updateState = <K extends keyof DashboardState>(
     key: K,
@@ -805,12 +3673,47 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
     setState((prev) => ({
       ...prev,
       [key]: value,
-      updatedAt: new Date().toISOString().slice(0, 10),
+      updatedAt: getLocalTodayIso(),
     }));
+  };
+
+  const scrollToTabStart = () => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    window.requestAnimationFrame(() => {
+      const el = document.getElementById('dashboard-tab-start');
+      if (!el) return;
+      const isMobileBarVisible = window.innerWidth < 1024;
+      const offset = isMobileBarVisible ? 72 : headerHeight + 18;
+      const targetY = Math.max(
+        0,
+        Math.round(el.getBoundingClientRect().top + window.scrollY - offset)
+      );
+      window.scrollTo({ top: targetY, behavior: 'smooth' });
+    });
+  };
+
+  const handleSelectTab = (nextTab: TabId, opts?: { zoneId?: string; skipScroll?: boolean }) => {
+    setActiveTab(nextTab);
+    if (opts?.zoneId) {
+      activateMobileZone(opts.zoneId, { tabKey: nextTab });
+    } else {
+      resetMobileZone(nextTab);
+    }
+    if (!opts?.skipScroll) {
+      scrollToTabStart();
+    }
   };
 
   const handleFocusNameInput = () => {
     setActiveTab('fundament');
+    activateMobileZone('fundament-zone-1', { tabKey: 'fundament' });
+    setIsNameHighlighted(true);
+    if (nameHighlightTimerRef.current !== null) {
+      window.clearTimeout(nameHighlightTimerRef.current);
+    }
+    nameHighlightTimerRef.current = window.setTimeout(() => {
+      setIsNameHighlighted(false);
+    }, 1500);
     window.requestAnimationFrame(() => {
       setTimeout(() => {
         nameInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -859,7 +3762,10 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
       setIsPdfLockModalOpen(true);
       return;
     }
-    window.print();
+    printWithTitle(
+      buildExportFileBaseName('Finanz-Dossier', state.name, state.updatedAt),
+      'dossier'
+    );
   };
 
   const handleResetClick = () => {
@@ -871,10 +3777,233 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
     }
     const fresh: DashboardState = {
       ...DEFAULT_STATE,
-      updatedAt: new Date().toISOString().slice(0, 10),
+      planAlloc: { ...DEFAULT_STATE.planAlloc },
+      customAlloc: { ...DEFAULT_STATE.planAlloc },
+      customAllocTouched: false,
+      lockedBlocks: { ...DEFAULT_STATE.lockedBlocks },
+      entryChecked: {},
+      entryNotes: {},
+      entryCompletedTranches: {},
+      entryTrancheNotes: {},
+      entrySourceMode: 'reserve',
+      entryCustomAmount: 15000,
+      entryIncludeMonthlySavings: false,
+      entryCadence: 'monthly',
+      entryReserveRate: 1.5,
+      entryShockScenario: 'calm',
+      entryStartMonth: getDefaultStartMonth('secondTradingDay'),
+      entryExecutionRule: 'secondTradingDay',
+      entryOrderFee: 0,
+      entryShowRealValue: false,
+      entryActiveGroups: ['etfs', 'einzelaktien', 'krypto'],
+      entryYAxisMode: 'detail',
+      entryTrackerFilter: 'next6',
+      entrySkippedTranches: {},
+      entryActualAmounts: {},
+      stressDropPct: 30,
+      stressCurveShape: 'u',
+      stressUseReserve: false,
+      stressReserveDeployPct: 50,
+      stressAssetBetas: { ...DEFAULT_STRESS_ASSET_BETAS },
+      stressHorizonMonths: null,
+      stressActiveReplayId: null,
+      emergencyRuleText: '',
+      stressNote: '',
+      stressJobLossEnabled: true,
+      stressJobLossMonths: 6,
+      stressJobLossIncomePct: 60,
+      stressJobLossLivingCost: 400,
+      stressCommitments: {
+        keepSavings: false,
+        monthlyCheck: false,
+        protectEmergency: false,
+        wait72h: false,
+      },
+      moduleChecked: { ...DEFAULT_STATE.moduleChecked },
+      auditChecklist: { ...DEFAULT_STATE.auditChecklist },
+      actualHoldings: {},
+      orderCompassChecked: {},
+      kostenChallengeItems: DEFAULT_KOSTEN_CHALLENGE.map((it) => ({ ...it })),
+      costPresets: 'auswaerts',
+      costReturnBasis: 'invested',
+      costCompareMode: 'bank-fonds',
+      costStartMode: 'invested',
+      costShowReal: false,
+      costShowTdDetails: false,
+      costFeeUnit: 'percent',
+      costSpreadPercent: 0.05,
+      costOrderFeeEuro: 1.5,
+      costTrackingDiff: 0,
+      costTdAdjustment: 0,
+      costDepotFeeAnnual: 0,
+      costOrderFeePercent: 0,
+      subscriptionsList: [],
+      challengeEnabled: true,
+      challengeSourceLabel: 'beispiel',
+      switchCurrentValue: 15000,
+      switchUnrealizedGain: 4000,
+      switchOldFee: 1.7,
+      switchNewFee: 0.2,
+      switchExpectedReturn: 7.0,
+      switchFreeAllowance: 0,
+      switchHorizon: 20,
+      oppMode: 'monthly',
+      oppOnceAmount: 20000,
+      lifeEvents: DEFAULT_LIFE_EVENTS.map((ev) => ({ ...ev })),
+      lifeGoals: DEFAULT_LIFE_GOALS.map((g) => ({ ...g })),
+      goalFundingMode: 'budget',
+      goalSortBy: 'priority',
+      goalLinkedEventIds: {},
+      sabbaticalMonthlyNeed: undefined,
+      sabbaticalMonths: 6,
+      sabbaticalBufferPct: 10,
+      sabLivingMonthly: 500,
+      sabOneTimeTravel: 2500,
+      sabInsuranceMode: 'voluntary',
+      sabInsuranceMonthly: 260,
+      sabInsuranceAllMonths: false,
+      sabExistingSavings: 0,
+      sabMonthlyIncomeOffset: 0,
+      sabReturnRate: 1.5,
+      sabStartInYears: 4,
+      partTimeMonthlyNet: undefined,
+      ptTargetPct: 80,
+      ptNetLossPct: 15,
+      ptStartAge: undefined,
+      ptDurationYears: 0,
+      ptFundingSplitMode: 'savings',
+      ptCustomHoursWeek: 40,
+      lifeShowRealValue: false,
+      lifeSavingsDynamicPct: 0,
+      rentVsBuy: { ...DEFAULT_RENT_VS_BUY },
+      buyToLet: { ...DEFAULT_BUY_TO_LET },
+      retirementConfig: { ...DEFAULT_RETIREMENT_CONFIG },
+      retireSpendingToday: 2500,
+      retireBaristaIncome: 1000,
+      retireSwrPct: 3.5,
+      retireUseInflation: true,
+      retireInflationPct: 2.0,
+      retireIncludeHealthInsurance: false,
+      retireHealthInsuranceMonthly: 250,
+      retireExitAge: 67,
+      retirePensionAge: 67,
+      retirePensionNetToday: 1400,
+      retireOtherIncomeToday: 0,
+      retirePlanMode: 'preserve',
+      retireEndAge: 95,
+      retireCreditPensionInFire: false,
+      bucketCashYears: 2,
+      bucketReserveYears: 4,
+      bucketRefillRule: 'upYear',
+      wdCapitalSource: 'target',
+      wdReturnSource: 'fundament',
+      wdSwrPct: 3.5,
+      wdDurationYears: 30,
+      wdStrategy: 'fixed',
+      wdUseBuckets: false,
+      wdUseInflation: true,
+      wdSpendingSmile: false,
+      wdCrashYear: 1,
+      wdCrashDropPct: 30,
+      wdChartView: 'timing',
+      wdShowReal: false,
+      taxConfig: { ...DEFAULT_TAX_CONFIG },
+      taxFifoMode: 'gross',
+      taxFifoSplitYears: 10,
+      taxFifoRemainingYears: 15,
+      taxFifoApplyAllowance: false,
+      taxFifoAllowanceUsed: 0,
+      taxFifoUseFundament: false,
+      taxFifoIncludeStartCapital: false,
+      taxFifoKiStPct: 0,
+      taxFifoStrategy: 'multiEtf',
+      fifoViewMode: 'sparplan',
+      fifoLotAssetType: 'stock',
+      fifoLots: DEFAULT_STOCK_LOTS.map((it) => ({ ...it })),
+      fifoCurrentPrice: 260,
+      fifoSellQty: 22,
+      fifoTransferOldestQty: 0,
+      fifoCryptoTaxRatePct: 35,
+      fifoMixMode: 'single',
+      fifoMixEtfPct: 60,
+      fifoMixStockPct: 30,
+      fifoMixCryptoPct: 10,
+      fifoMixCryptoTaxFree: true,
+      fifoMixOrder: 'proportional',
+      fifoMixIncludeCryptoInSale: true,
+      taxBasiszins2026Migrated: true,
+      vpInputMode: 'fundament',
+      vpUseFundamentEtf: true,
+      vpEtfValue: 15000,
+      vpTaxYearPreset: '2026',
+      vpBasiszinsPct: 3.2,
+      vpAnnualGainPct: 7.0,
+      vpDistributionsEuro: 0,
+      vpFundType: 'equity',
+      vpMonthlySavings: 0,
+      vpAllowanceTotal: 1000,
+      vpAllowanceUsed: 0,
+      fsaItems: DEFAULT_FSA_ITEMS.map((it) => ({ ...it })),
+      guenstIncome: 18000,
+      cryptoPurchaseDate: getDefaultCryptoPurchaseDate(),
+      cryptoGainEuro: 850,
+      kapChecklist: {},
+      emergencyFolder: DEFAULT_EMERGENCY_FOLDER.map((it) => ({ ...it })),
+      legacyConfig: { ...DEFAULT_LEGACY_CONFIG },
+      legacySyncFundament: true,
+      legacyDrawdownPct: 0,
+      legacyModelErbSt: false,
+      legacyJuniorMonthly: 100,
+      legacyJuniorReturnMode: 'world7',
+      legacyOwnerName: '',
+      legacyEmergencyDate: getLocalTodayIso(),
+      legacyFamilyLetterWhy: '',
+      legacyFamilyLetterWishes: '',
+      legacyFamilyLetterTrustedHelp: '',
+      legacyPrintIncludeLetter: true,
+      erbTransferMode: 'gift',
+      erbRelation: 'child',
+      erbBothParents: false,
+      erbCustomAllowance: 400000,
+      erbTransferAmount: 500000,
+      erbCyclesCount: 2,
+      erbRecipients: DEFAULT_ERB_RECIPIENTS.map((it) => ({ ...it })),
+      erbFamilyStatus: 'single',
+      erbChildrenCount: 0,
+      erbHasParents: true,
+      erbParentsCount: 2,
+      erbHasSiblings: true,
+      erbAssetGainSharePct: 40,
+      erbEstateSource: 'fundament',
+      erbCustomEstateEuro: 400000,
+      wealthItems: DEFAULT_WEALTH_ITEMS.map((it) => ({ ...it })),
+      portfolioState: createFreshPortfolioState(),
+      fundamentFreeTaxChecked: false,
+      separateEmergencyChecked: false,
+      reserveInterestDefault: 1.5,
+      snapshots: [],
+      lastBackupDate: null,
+      previousMonthlySavings: null,
+      challengeExtraSavings: 0,
+      savingsEscalationPct: 0,
+      manifestSigned: false,
+      manifestSignedDate: '',
+      ipsMaxStockPct: 25,
+      ipsMaxCryptoPct: 5,
+      ipsRebalanceBandPct: 5,
+      ipsRebalanceCadence: 'yearly',
+      ipsCoolDownHours: 72,
+      ipsBrokerNote: '',
+      auditHistory: [],
+      decisionLog: [],
+      updatedAt: getLocalTodayIso(),
     };
     setState(fresh);
+    setSelectedWealthItemId('');
     setConfirmReset(false);
+    setPendingProfileId(null);
+    setProfileUndoState(null);
+    setProfileToast('');
     try {
       window.localStorage.removeItem(STORAGE_KEY);
     } catch {
@@ -882,41 +4011,585 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
     }
   };
 
+  const handleDismissGuide = () => {
+    setIsGuideDismissed(true);
+    try {
+      window.localStorage.setItem(GUIDE_DISMISSED_KEY, '1');
+    } catch {
+      // optional
+    }
+  };
+
+  const handleShowGuide = () => {
+    setIsGuideDismissed(false);
+    if (!TAB_GUIDES[activeTab]) setActiveTab('fundament');
+    try {
+      window.localStorage.removeItem(GUIDE_DISMISSED_KEY);
+    } catch {
+      // optional
+    }
+  };
+
+  const applyStartProfileNow = (profileId: StartProfileId) => {
+    const profile = START_PROFILES.find((p) => p.id === profileId);
+    if (!profile) return;
+    setProfileUndoState(state);
+    const patch = profile.apply();
+    const nextItems = (patch.wealthItems ?? DEFAULT_WEALTH_ITEMS).map((it) => ({ ...it }));
+    const nextAgg = aggregateWealth(nextItems);
+    setState((prev) => {
+      const nextAge = patch.age ?? prev.age;
+      const nextTargetAge = Math.max(nextAge + 1, patch.targetAge ?? prev.targetAge);
+      const nextEvents = syncLifeEventsForNewAge(
+        prev.lifeEvents ?? DEFAULT_LIFE_EVENTS,
+        prev.age,
+        nextAge,
+        nextTargetAge
+      );
+      return {
+        ...prev,
+        ...patch,
+        age: nextAge,
+        targetAge: nextTargetAge,
+        projectionUseCustom: false,
+        projectionYears: clamp(nextTargetAge - nextAge, 1, 60),
+        lifeEvents: nextEvents,
+        wealthItems: nextItems,
+        startCapital: Math.max(0, nextAgg.grossAssets),
+        planAlloc: nextAgg.planAlloc,
+        updatedAt: getLocalTodayIso(),
+      };
+    });
+    setSelectedWealthItemId('');
+    setPendingProfileId(null);
+    setProfileToast(`Profil „${profile.label}“ geladen.`);
+  };
+
+  const handleStartProfileClick = (profileId: StartProfileId) => {
+    const isModifiedFromDefault =
+      state.monthlyNet !== DEFAULT_STATE.monthlyNet ||
+      state.monthlyFixed !== DEFAULT_STATE.monthlyFixed ||
+      state.monthlySavings !== DEFAULT_STATE.monthlySavings ||
+      state.age !== DEFAULT_STATE.age ||
+      Math.round(wealthAgg.grossAssets) !== DEFAULT_STATE.startCapital ||
+      wealthAgg.totalDebts > 0;
+    if (isModifiedFromDefault) {
+      setPendingProfileId(profileId);
+      setProfileToast('');
+    } else {
+      applyStartProfileNow(profileId);
+    }
+  };
+
+  const handleUndoProfile = () => {
+    if (!profileUndoState) return;
+    setState(profileUndoState);
+    setProfileUndoState(null);
+    setProfileToast('');
+  };
+
+  const handleSaveSnapshot = (snap: WealthSnapshot) => {
+    setState((prev) => {
+      const port = prev.portfolioState ?? DEFAULT_PORTFOLIO_STATE;
+      const portAgg = aggregatePortfolio(port);
+      const enrichedSnap: WealthSnapshot = {
+        ...snap,
+        ...(port.positions.length > 0 && snap.portfolioValueEuro === undefined
+          ? {
+              portfolioValueEuro: Math.round(portAgg.totalValueEuro * 100) / 100,
+              portfolioCostBasisEuro:
+                Math.round(portAgg.totalCostBasisEuro * 100) / 100,
+            }
+          : {}),
+      };
+      const existing = Array.isArray(prev.snapshots) ? prev.snapshots : [];
+      const filtered = existing.filter((s) => s.date !== enrichedSnap.date);
+      const next = [...filtered, enrichedSnap].sort((a, b) =>
+        a.date.localeCompare(b.date)
+      );
+      return {
+        ...prev,
+        snapshots: next,
+        updatedAt: getLocalTodayIso(),
+      };
+    });
+  };
+
+  const handleDeleteSnapshot = (date: string) => {
+    setState((prev) => ({
+      ...prev,
+      snapshots: (prev.snapshots ?? []).filter((s) => s.date !== date),
+    }));
+  };
+
+  const handleExportBackup = () => {
+    const todayIso = getLocalTodayIso();
+    const nextState: DashboardState = {
+      ...state,
+      lastBackupDate: todayIso,
+    };
+    const payload = {
+      app: 'yagibasan-finanz-dashboard',
+      version: 2,
+      exportedAt: new Date().toISOString(),
+      state: nextState,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `yagibasan-finanz-dashboard-${todayIso}.json`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    setState((prev) => ({ ...prev, lastBackupDate: todayIso }));
+  };
+
+  const handleImportBackup = (rawJson: string): { ok: boolean; message: string } => {
+    try {
+      const parsed = JSON.parse(rawJson) as unknown;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return { ok: false, message: 'Ungültige JSON-Datei: kein gültiges Backup-Objekt gefunden.' };
+      }
+      const wrapper = parsed as { app?: unknown; state?: unknown };
+      const candidate =
+        wrapper.app === 'yagibasan-finanz-dashboard' &&
+        wrapper.state &&
+        typeof wrapper.state === 'object'
+          ? wrapper.state
+          : parsed;
+      const candObj = candidate as Record<string, unknown>;
+      const hasValidFields =
+        typeof candObj.monthlyNet === 'number' ||
+        typeof candObj.monthlySavings === 'number' ||
+        Array.isArray(candObj.wealthItems) ||
+        Boolean(candObj.portfolioState && typeof candObj.portfolioState === 'object');
+      if (!hasValidFields) {
+        return {
+          ok: false,
+          message: 'Datei entspricht nicht dem Finanz-Dashboard-Format. Keine Daten verändert.',
+        };
+      }
+      const nextState = sanitizeLoadedState(candidate);
+      setState(nextState);
+      setSelectedWealthItemId('');
+      return { ok: true, message: 'Backup erfolgreich geladen und geprüft.' };
+    } catch {
+      return { ok: false, message: 'Datei konnte nicht gelesen werden (ungültiges JSON).' };
+    }
+  };
+
+  const handleFocusWealthGroup = (group?: WealthGroup) => {
+    activateMobileZone('fundament-zone-3', { tabKey: 'fundament' });
+    if (group) {
+      const match = wealthItemsList.find((it) => it.group === group);
+      if (match) setSelectedWealthItemId(match.id);
+    }
+    setIsWealthHighlighted(true);
+    if (wealthHighlightTimerRef.current !== null) {
+      window.clearTimeout(wealthHighlightTimerRef.current);
+    }
+    wealthHighlightTimerRef.current = window.setTimeout(() => {
+      setIsWealthHighlighted(false);
+    }, 1500);
+    window.requestAnimationFrame(() => {
+      window.setTimeout(() => {
+        wealthCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 40);
+    });
+  };
+
+  // --- Live-Brücke aus wealthItems (Single Source of Truth für alle 12 Tabs) ---
+  const rawWealthItemsList = state.wealthItems ?? DEFAULT_WEALTH_ITEMS;
+  const activePortfolioState = state.portfolioState ?? DEFAULT_PORTFOLIO_STATE;
+  const portfolioAgg = useMemo(
+    () => aggregatePortfolio(activePortfolioState),
+    [activePortfolioState]
+  );
+  const portfolioXRay = useMemo(
+    () => computePortfolioXRay(activePortfolioState),
+    [activePortfolioState]
+  );
+  const hasExplicitTrackerEtfTd = useMemo(
+    () =>
+      activePortfolioState.positions.some((p) => {
+        const cat = getCatalogAssetById(p.catalogId);
+        return (
+          typeof p.overrideTdPct === 'number' || typeof cat?.tdPct === 'number'
+        );
+      }),
+    [activePortfolioState.positions]
+  );
+  const hasTrackerKnownCostBasis = portfolioAgg.totalCostBasisEuro > 0;
+  const wealthItemsList = useMemo(
+    () => applyPortfolioSyncToWealthItems(rawWealthItemsList, activePortfolioState),
+    [rawWealthItemsList, activePortfolioState]
+  );
+  const syncTickerById = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const pos of activePortfolioState.positions) {
+      const asset = getCatalogAssetById(pos.catalogId);
+      const ticker = asset?.ticker ?? pos.customTicker;
+      if (!ticker) continue;
+      const mergeKey = asset ? `cat-${asset.id}` : `pos-${pos.id}`;
+      map[`wi-sync-item-${pos.wealthGroup}-${mergeKey}`] = ticker;
+    }
+    return map;
+  }, [activePortfolioState.positions]);
+  const wealthAgg = useMemo(
+    () => aggregateWealth(wealthItemsList),
+    [wealthItemsList]
+  );
+  const fundamentCashInterestEstEuro = useMemo(() => {
+    return wealthItemsList
+      .filter((it) => it.group === 'notgroschen' || it.group === 'reserve')
+      .reduce((sum, it) => {
+        const amt = Math.max(0, it.amount || 0);
+        const ratePct = Number.isFinite(it.expectedReturn)
+          ? Math.max(0, it.expectedReturn)
+          : 0;
+        return sum + amt * (ratePct / 100);
+      }, 0);
+  }, [wealthItemsList]);
+
+  const fundamentTaxMix = useMemo(() => {
+    const activeChurchTax: 0 | 8 | 9 =
+      state.taxFifoKiStPct === 8 || state.taxFifoKiStPct === 9
+        ? state.taxFifoKiStPct
+        : state.taxConfig?.kirchensteuerPct === 8 ||
+            state.taxConfig?.kirchensteuerPct === 9
+          ? state.taxConfig.kirchensteuerPct
+          : 0;
+    const invSum =
+      (wealthAgg.etfsPct || 0) +
+      (wealthAgg.einzelaktienPct || 0) +
+      (wealthAgg.kryptoPct || 0) +
+      (wealthAgg.edelmetallePct || 0);
+    if (invSum <= 0) {
+      return {
+        etfPct: 67,
+        mixedFundPct: 0,
+        stockPct: 20,
+        cryptoTaxFreePct: 13,
+        metalTaxFreePct: 0,
+        churchTaxPct: activeChurchTax,
+      };
+    }
+    const etfPct = Math.round(((wealthAgg.etfsPct || 0) / invSum) * 100);
+    const stockPct = Math.round(((wealthAgg.einzelaktienPct || 0) / invSum) * 100);
+    const metalTaxFreePct = Math.round(
+      ((wealthAgg.edelmetallePct || 0) / invSum) * 100
+    );
+    const cryptoTaxFreePct = Math.max(
+      0,
+      100 - etfPct - stockPct - metalTaxFreePct
+    );
+    return {
+      etfPct,
+      mixedFundPct: 0,
+      stockPct,
+      cryptoTaxFreePct,
+      metalTaxFreePct,
+      churchTaxPct: activeChurchTax,
+    };
+  }, [
+    wealthAgg.etfsPct,
+    wealthAgg.einzelaktienPct,
+    wealthAgg.kryptoPct,
+    wealthAgg.edelmetallePct,
+    state.taxFifoKiStPct,
+    state.taxConfig?.kirchensteuerPct,
+  ]);
+
+  const handleWealthItemsChange = (nextItems: WealthItem[]) => {
+    const syncedNext = applyPortfolioSyncToWealthItems(
+      nextItems,
+      state.portfolioState ?? DEFAULT_PORTFOLIO_STATE
+    );
+    const nextAgg = aggregateWealth(syncedNext);
+    setState((prev) => ({
+      ...prev,
+      wealthItems: syncedNext,
+      startCapital: Math.max(0, nextAgg.grossAssets),
+      planAlloc: nextAgg.planAlloc,
+      updatedAt: getLocalTodayIso(),
+    }));
+  };
+
+  const handlePortfolioChange = (
+    nextPortfolio: PortfolioState,
+    opts?: { recordSnapshot?: boolean; enableSyncGroup?: PortfolioSyncGroup }
+  ) => {
+    const todayIso = getLocalTodayIso();
+    setState((prev) => {
+      const prevPort = prev.portfolioState ?? DEFAULT_PORTFOLIO_STATE;
+      const currentWealth = prev.wealthItems ?? DEFAULT_WEALTH_ITEMS;
+
+      const reconciled = reconcileAutoSyncPortfolio(
+        prevPort,
+        nextPortfolio,
+        currentWealth,
+        opts?.enableSyncGroup
+          ? { forceEnableGroup: opts.enableSyncGroup }
+          : undefined
+      );
+      const effectivePortfolio = reconciled.portfolioState;
+      const nextWealthItems = reconciled.wealthItems;
+      const nextAgg = aggregateWealth(nextWealthItems);
+      const nextPortAgg = aggregatePortfolio(effectivePortfolio);
+
+      let nextSnapshots = prev.snapshots ?? [];
+      if (opts?.recordSnapshot) {
+        const snap: WealthSnapshot = {
+          date: todayIso,
+          netWorth: nextAgg.netWorth,
+          grossAssets: nextAgg.grossAssets,
+          debts: nextAgg.totalDebts,
+          monthlySavings: prev.monthlySavings,
+          ...(effectivePortfolio.positions.length > 0
+            ? {
+                portfolioValueEuro:
+                  Math.round(nextPortAgg.totalValueEuro * 100) / 100,
+                portfolioCostBasisEuro:
+                  Math.round(nextPortAgg.totalCostBasisEuro * 100) / 100,
+              }
+            : {}),
+        };
+        const existing = Array.isArray(prev.snapshots) ? prev.snapshots : [];
+        nextSnapshots = [
+          ...existing.filter((s) => s.date !== snap.date),
+          snap,
+        ].sort((a, b) => a.date.localeCompare(b.date));
+      }
+
+      const shouldSyncTotals =
+        reconciled.hasActiveSync || prevPort.preSyncBackupWealthItems !== null;
+
+      return {
+        ...prev,
+        portfolioState: effectivePortfolio,
+        wealthItems: nextWealthItems,
+        startCapital: shouldSyncTotals
+          ? Math.max(0, nextAgg.grossAssets)
+          : prev.startCapital,
+        planAlloc: shouldSyncTotals ? nextAgg.planAlloc : prev.planAlloc,
+        snapshots: nextSnapshots,
+        updatedAt: todayIso,
+      };
+    });
+  };
+
+  const handleTogglePortfolioSyncGroup = (group: PortfolioSyncGroup) => {
+    const todayIso = getLocalTodayIso();
+    setState((prev) => {
+      const prevPort = prev.portfolioState ?? DEFAULT_PORTFOLIO_STATE;
+      const currentWealth = prev.wealthItems ?? DEFAULT_WEALTH_ITEMS;
+      const turningOn = !prevPort.syncGroups[group];
+      const nextSyncGroups = {
+        ...prevPort.syncGroups,
+        [group]: turningOn,
+      };
+      const nextPaused: Partial<Record<PortfolioSyncGroup, boolean>> = {
+        ...(prevPort.syncPausedGroups ?? {}),
+      };
+      if (turningOn) {
+        delete nextPaused[group];
+      } else {
+        nextPaused[group] = true;
+      }
+
+      const anyStillOn =
+        nextSyncGroups.etfs ||
+        nextSyncGroups.einzelaktien ||
+        nextSyncGroups.krypto ||
+        nextSyncGroups.edelmetalle;
+
+      const backupWealthItems =
+        turningOn && prevPort.preSyncBackupWealthItems === null
+          ? currentWealth
+              .filter((it) => !it.id.startsWith('wi-sync-'))
+              .map((it) => ({ ...it }))
+          : anyStillOn
+            ? prevPort.preSyncBackupWealthItems
+            : null;
+
+      let baseWealth = currentWealth;
+      if (!turningOn && prevPort.preSyncBackupWealthItems) {
+        if (!anyStillOn) {
+          baseWealth = prevPort.preSyncBackupWealthItems.map((it) => ({ ...it }));
+        } else {
+          const restoredForGroup = prevPort.preSyncBackupWealthItems
+            .filter((it) => it.group === group && !it.id.startsWith('wi-sync-'))
+            .map((it) => ({ ...it }));
+          const withoutSyncStub = currentWealth.filter(
+            (it) =>
+              it.id !== `wi-sync-${group}` &&
+              !it.id.startsWith(`wi-sync-item-${group}-`)
+          );
+          baseWealth = [...withoutSyncStub, ...restoredForGroup];
+        }
+      }
+
+      const nextPort: PortfolioState = {
+        ...prevPort,
+        syncGroups: nextSyncGroups,
+        syncPausedGroups:
+          Object.keys(nextPaused).length > 0 ? nextPaused : undefined,
+        preSyncBackupWealthItems: backupWealthItems,
+      };
+
+      const nextWealthItems = anyStillOn
+        ? applyPortfolioSyncToWealthItems(baseWealth, nextPort)
+        : baseWealth;
+      const nextAgg = aggregateWealth(nextWealthItems);
+
+      return {
+        ...prev,
+        portfolioState: nextPort,
+        wealthItems: nextWealthItems,
+        startCapital: Math.max(0, nextAgg.grossAssets),
+        planAlloc: nextAgg.planAlloc,
+        updatedAt: todayIso,
+      };
+    });
+  };
+
+  const handleUndoPortfolioSync = () => {
+    const todayIso = getLocalTodayIso();
+    setState((prev) => {
+      const prevPort = prev.portfolioState ?? DEFAULT_PORTFOLIO_STATE;
+      const prevAgg = aggregatePortfolio(prevPort);
+      const restoredWealth = prevPort.preSyncBackupWealthItems
+        ? prevPort.preSyncBackupWealthItems.map((it) => ({ ...it }))
+        : (prev.wealthItems ?? DEFAULT_WEALTH_ITEMS).filter(
+            (it) => !it.id.startsWith('wi-sync-')
+          );
+      const safeWealth =
+        restoredWealth.length > 0
+          ? restoredWealth
+          : DEFAULT_WEALTH_ITEMS.map((it) => ({ ...it }));
+      const nextAgg = aggregateWealth(safeWealth);
+      const pausedNonEmpty: Partial<Record<PortfolioSyncGroup, boolean>> = {};
+      if (prevAgg.byGroup.etfs > 0) pausedNonEmpty.etfs = true;
+      if (prevAgg.byGroup.einzelaktien > 0) pausedNonEmpty.einzelaktien = true;
+      if (prevAgg.byGroup.krypto > 0) pausedNonEmpty.krypto = true;
+      if (prevAgg.byGroup.edelmetalle > 0) pausedNonEmpty.edelmetalle = true;
+
+      const nextPort: PortfolioState = {
+        ...prevPort,
+        syncGroups: {
+          etfs: false,
+          einzelaktien: false,
+          krypto: false,
+          edelmetalle: false,
+        },
+        syncPausedGroups:
+          Object.keys(pausedNonEmpty).length > 0 ? pausedNonEmpty : undefined,
+        preSyncBackupWealthItems: null,
+      };
+      return {
+        ...prev,
+        portfolioState: nextPort,
+        wealthItems: safeWealth,
+        startCapital: Math.max(0, nextAgg.grossAssets),
+        planAlloc: nextAgg.planAlloc,
+        updatedAt: todayIso,
+      };
+    });
+  };
+
+  const handleScrollToPortfolioTracker = () => {
+    activateMobileZone('fundament-zone-2', { tabKey: 'fundament' });
+    window.requestAnimationFrame(() => {
+      window.setTimeout(() => {
+        const el = document.getElementById('fundament-portfolio-tracker');
+        if (el) {
+          const offset = window.innerWidth < 1024 ? 76 : 96;
+          const top = el.getBoundingClientRect().top + window.scrollY - offset;
+          window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+        }
+      }, 40);
+    });
+  };
+
+  const handleJumpToTrackerXRay = () => {
+    setActiveTab('fundament');
+    activateMobileZone('fundament-zone-2', { tabKey: 'fundament' });
+    setRequestedTrackerSubTab((prev) => ({
+      tab: 'xray',
+      nonce: prev.nonce + 1,
+    }));
+    window.setTimeout(() => {
+      const el = document.getElementById('fundament-portfolio-tracker');
+      if (el) {
+        const offset = window.innerWidth < 1024 ? 132 : 96;
+        const top = el.getBoundingClientRect().top + window.scrollY - offset;
+        window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+      }
+    }, 80);
+  };
+
+  const handleScaledStartCapitalChange = (nextTotal: number) => {
+    const safeTarget = Math.max(0, Math.round(nextTotal || 0));
+    const currentGross = wealthAgg.grossAssets;
+    const positive = wealthItemsList.filter((i) => i.group !== 'schuld');
+    let nextItems: WealthItem[];
+    if (currentGross > 0) {
+      const ratio = safeTarget / currentGross;
+      nextItems = wealthItemsList.map((it) =>
+        it.group === 'schuld'
+          ? it
+          : { ...it, amount: Math.round(Math.max(0, it.amount) * ratio) }
+      );
+    } else if (positive.length > 0) {
+      const perItem = Math.round(safeTarget / positive.length);
+      nextItems = wealthItemsList.map((it) =>
+        it.group === 'schuld' ? it : { ...it, amount: perItem }
+      );
+    } else {
+      nextItems = wealthItemsList;
+    }
+    handleWealthItemsChange(nextItems);
+  };
+
   // --- Abgeleitete Kennzahlen (Tab 01 · Fundament) ---
-  const displayName = state.name.trim() || 'Alex';
-  const isPersonalProfile = state.name.trim() !== '' && state.name.trim() !== 'Alex';
+  const cleanName = state.name.trim();
+  const displayName = cleanName;
+  const showEnterNameCta = cleanName === '' || (!isUnlocked && cleanName === 'Alex');
   const targetProgressPct =
     state.targetCapital > 0
-      ? clamp((state.startCapital / state.targetCapital) * 100, 0, 100)
+      ? clamp((wealthAgg.grossAssets / state.targetCapital) * 100, 0, 100)
       : 100;
-  const targetRemainingEuro = Math.max(0, state.targetCapital - state.startCapital);
+  const targetRemainingEuro = Math.max(0, state.targetCapital - wealthAgg.grossAssets);
 
   const planTotalPct = useMemo(
     () => BLOCKS.reduce((sum, b) => sum + (state.planAlloc[b.id] ?? 0), 0),
     [state.planAlloc]
   );
-  const weightedPlanReturn = useMemo(
-    () => calcWeightedReturn(state.planAlloc),
-    [state.planAlloc]
-  );
+  const weightedPlanReturn = wealthAgg.weightedPlanReturn;
   const savingsRatePct =
     state.monthlyNet > 0
       ? clamp((state.monthlySavings / state.monthlyNet) * 100, 0, 100)
       : 0;
   const emergencyTargetEuro = state.monthlyFixed * state.emergencyTargetMonths;
-  const currentNotgroschenEuro =
-    (state.startCapital * (state.planAlloc.notgroschen ?? 0)) /
-    Math.max(1, planTotalPct);
-  const currentReserveEuro =
-    (state.startCapital * (state.planAlloc.reserve ?? 0)) /
-    Math.max(1, planTotalPct);
-  const liquidityCapitalEuro = currentNotgroschenEuro + currentReserveEuro;
-  const investedCapitalEuro = Math.max(0, state.startCapital - liquidityCapitalEuro);
+  const currentNotgroschenEuro = wealthAgg.currentNotgroschenEuro;
+  const currentReserveEuro = wealthAgg.currentReserveEuro;
+  const liquidityCapitalEuro = wealthAgg.liquidityCapitalEuro;
+  const investedCapitalEuro = wealthAgg.investedCapitalEuro;
   const emergencyProgressPct =
     emergencyTargetEuro > 0
       ? clamp((currentNotgroschenEuro / emergencyTargetEuro) * 100, 0, 100)
       : 100;
   const emergencyGapEuro = Math.max(0, emergencyTargetEuro - currentNotgroschenEuro);
+  const emergencyFillMonths =
+    emergencyGapEuro <= 0
+      ? 0
+      : state.monthlySavings > 0
+        ? Math.ceil(emergencyGapEuro / state.monthlySavings)
+        : null;
   const crossoverYear = useMemo(
     () =>
       calcCrossoverYear(
@@ -926,6 +4599,69 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
       ),
     [state.startCapital, state.monthlySavings, weightedPlanReturn]
   );
+
+  // Split-Bar 3 Töpfe: Notgroschen vs. Investitions-Reserve vs. Investiert (Tab 01)
+  const splitDenom =
+    wealthAgg.grossAssets > 0 ? wealthAgg.grossAssets : Math.max(1, planTotalPct);
+  const notgroschenSplitPct =
+    wealthAgg.grossAssets > 0
+      ? clamp((currentNotgroschenEuro / splitDenom) * 100, 0, 100)
+      : clamp(((state.planAlloc.notgroschen ?? 0) / splitDenom) * 100, 0, 100);
+  const reserveSplitPct =
+    wealthAgg.grossAssets > 0
+      ? clamp((currentReserveEuro / splitDenom) * 100, 0, 100 - notgroschenSplitPct)
+      : clamp(((state.planAlloc.reserve ?? 0) / splitDenom) * 100, 0, 100 - notgroschenSplitPct);
+  const growthSplitPct = Math.max(0, 100 - notgroschenSplitPct - reserveSplitPct);
+  // Real-Rendite per Fisher-Formel (2 % Inflation)
+  const realPlanReturnPct =
+    ((1 + weightedPlanReturn / 100) / (1 + INFLATION_RATE) - 1) * 100;
+
+  // 100-Euro-Challenge Hebel (Tab 01)
+  const challengeExtra = clamp(state.challengeExtraSavings ?? 0, 0, 300);
+  const challengeCalc = useMemo(() => {
+    const baseRate = Math.max(0.1, weightedPlanReturn);
+    const calc = (extra: number) => {
+      const mTotal = state.monthlySavings + extra;
+      const goalYrs = calcYearsToTargetExact(
+        state.startCapital,
+        mTotal,
+        state.targetCapital,
+        baseRate,
+        state.adjustInflation
+      );
+      const emMonths =
+        emergencyGapEuro <= 0
+          ? 0
+          : mTotal > 0
+            ? Math.ceil(emergencyGapEuro / mTotal)
+            : null;
+      return { goalYrs, emMonths };
+    };
+    const base = calc(0);
+    const boosted = calc(challengeExtra);
+    const ref100 = calc(100);
+    const monthsSavedGoal =
+      base.goalYrs !== null && boosted.goalYrs !== null
+        ? Math.max(0, Math.round((base.goalYrs - boosted.goalYrs) * 12))
+        : null;
+    const monthsSavedGoal100 =
+      base.goalYrs !== null && ref100.goalYrs !== null
+        ? Math.max(0, Math.round((base.goalYrs - ref100.goalYrs) * 12))
+        : null;
+    const monthsSavedEm =
+      base.emMonths !== null && boosted.emMonths !== null
+        ? Math.max(0, base.emMonths - boosted.emMonths)
+        : null;
+    return { base, boosted, monthsSavedGoal, monthsSavedGoal100, monthsSavedEm };
+  }, [
+    state.startCapital,
+    state.monthlySavings,
+    state.targetCapital,
+    state.adjustInflation,
+    weightedPlanReturn,
+    emergencyGapEuro,
+    challengeExtra,
+  ]);
 
   // --- Donut SVG-Segmente ---
   const donutSegments = useMemo(() => {
@@ -957,223 +4693,24 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
   const activeDonutSeg =
     donutSegments.find((s) => s.block.id === activeDonutId) ?? donutSegments[2];
 
-  // --- Tab 02: Einstiegs-Tranchen & Ausführungs-Matrix ---
-  const entryMonthsCount =
-    state.entryDuration === 'sofort' ? 1 : Number(state.entryDuration);
-  const entryBaseCapital = state.entryOnlyInvestable
-    ? Math.max(0, state.startCapital - currentNotgroschenEuro)
-    : state.startCapital;
-  const deployableCapital =
-    entryBaseCapital * (1 - clamp(state.parkReservePct, 0, 60) / 100);
-  const parkedReserveCapital = entryBaseCapital - deployableCapital;
-  const monthlyTrancheEuro = deployableCapital / entryMonthsCount;
-
-  const entrySeries = useMemo(() => {
-    const totalBars = Math.max(entryMonthsCount, 1);
-    const items: {
-      month: number;
-      invested: number;
-      waiting: number;
-      tranche: number;
-      investedPct: number;
-    }[] = [];
-    for (let m = 1; m <= totalBars; m += 1) {
-      const invested = Math.min(deployableCapital, monthlyTrancheEuro * m);
-      const waiting = Math.max(0, entryBaseCapital - invested);
-      const investedPct = entryBaseCapital > 0 ? (invested / entryBaseCapital) * 100 : 100;
-      items.push({ month: m, invested, waiting, tranche: monthlyTrancheEuro, investedPct });
-    }
-    return items;
-  }, [entryMonthsCount, deployableCapital, monthlyTrancheEuro, entryBaseCapital]);
-
-  const entryMatrixRows = useMemo(() => {
-    if (entrySeries.length <= 5) return entrySeries;
-    const picks = new Set<number>([
-      1,
-      2,
-      Math.ceil(entrySeries.length * 0.5),
-      Math.ceil(entrySeries.length * 0.75),
-      entrySeries.length,
-    ]);
-    return entrySeries.filter((row) => picks.has(row.month));
-  }, [entrySeries]);
-
-  const trancheBreakdown = useMemo(() => {
-    const targetBlocks = state.entryOnlyInvestable
-      ? BLOCKS.filter((b) => b.isGrowth)
-      : BLOCKS.filter((b) => b.id !== 'notgroschen');
-    const sumPct = targetBlocks.reduce((acc, b) => acc + (state.planAlloc[b.id] ?? 0), 0);
-    return targetBlocks.map((block) => {
-      const rawPct = state.planAlloc[block.id] ?? 0;
-      const sharePct = sumPct > 0 ? (rawPct / sumPct) * 100 : 0;
-      return {
-        block,
-        sharePct,
-        amountPerTranche: (monthlyTrancheEuro * sharePct) / 100,
-      };
-    });
-  }, [state.entryOnlyInvestable, state.planAlloc, monthlyTrancheEuro]);
-
-  const entryPhases = useMemo(
-    () => [
-      {
-        id: 'p1',
-        title: 'Phase 1 · Vorbereitung & Kontentrennung',
-        window: 'Woche 1–2',
-        steps: [
-          { id: 'p1-1', label: 'Tagesgeld-/Notgroschenkonto sauber vom Girokonto trennen' },
-          { id: 'p1-2', label: 'Freistellungsauftrag und Depot-Einstellungen prüfen' },
-          { id: 'p1-3', label: 'Feste Ausführungszeit (z. B. 15:30–17:00 Uhr) festlegen' },
-        ],
-      },
-      {
-        id: 'p2',
-        title: 'Phase 2 · Kern-Aufbau in Tranchen',
-        window:
-          state.entryDuration === 'sofort'
-            ? 'Monat 1 (Einmal)'
-            : `Monat 1–${Math.max(1, Math.ceil(entryMonthsCount / 2))}`,
-        steps: [
-          {
-            id: 'p2-1',
-            label: `Erste Tranche (${formatEuro(monthlyTrancheEuro)}) ruhig nach Plan umsetzen`,
-          },
-          { id: 'p2-2', label: 'Monatlichen Sparplan direkt nach Gehaltseingang aktivieren' },
-          { id: 'p2-3', label: 'Kurse zwischen den Terminen bewusst ausblenden' },
-        ],
-      },
-      {
-        id: 'p3',
-        title: 'Phase 3 · Abschluss & Routine',
-        window:
-          state.entryDuration === 'sofort'
-            ? 'Ab Monat 2'
-            : `Monat ${Math.min(entryMonthsCount, Math.ceil(entryMonthsCount / 2) + 1)}–${entryMonthsCount}`,
-        steps: [
-          { id: 'p3-1', label: 'Verbleibende Tranchen ohne Timing-Experimente abschließen' },
-          {
-            id: 'p3-2',
-            label: `Parkposition / Reserve (${formatEuro(parkedReserveCapital)}) unberührt lassen`,
-          },
-          { id: 'p3-3', label: 'Halbjährlichen Review-Termin im Kalender eintragen' },
-        ],
-      },
-    ],
-    [entryMonthsCount, monthlyTrancheEuro, parkedReserveCapital, state.entryDuration]
-  );
-
-  const totalEntrySteps = entryPhases.reduce((acc, p) => acc + p.steps.length, 0);
-  const doneEntrySteps = entryPhases.reduce(
-    (acc, p) => acc + p.steps.filter((s) => state.entryChecked[s.id]).length,
-    0
-  );
-  const entryProgressPct =
-    totalEntrySteps > 0 ? Math.round((doneEntrySteps / totalEntrySteps) * 100) : 0;
-
-  // --- Tab 03: Stresstest ---
-  const portfolioCrashFactor = useMemo(
-    () => calcCrashFactor(state.planAlloc),
-    [state.planAlloc]
-  );
-  const blockStressEffects = useMemo(() => {
-    const denom = Math.max(1, planTotalPct);
-    return BLOCKS.map((block) => {
-      const pct = state.planAlloc[block.id] ?? 0;
-      const startVal = (state.startCapital * pct) / denom;
-      const dropPct = clamp(state.crashPercent * block.crashFactor, 0, 95);
-      const dropEuro = startVal * (dropPct / 100);
-      return { block, startVal, dropPct, dropEuro };
-    });
-  }, [state.planAlloc, state.startCapital, state.crashPercent, planTotalPct]);
-
-  const maxBlockDropEuro = Math.max(1, ...blockStressEffects.map((e) => e.dropEuro));
-  const bookValueDropEuro = blockStressEffects.reduce((s, e) => s + e.dropEuro, 0);
-  const effectiveDropPct =
-    state.startCapital > 0
-      ? clamp((bookValueDropEuro / state.startCapital) * 100, 0, 95)
-      : 0;
-  const troughCapital = Math.max(0, state.startCapital - bookValueDropEuro);
-  const untouchedLiquidity = liquidityCapitalEuro;
-  const dropInNetMonths =
-    state.monthlyNet > 0 ? bookValueDropEuro / state.monthlyNet : 0;
-
-  const recoveryMonthsWithSavings = useMemo(() => {
-    if (bookValueDropEuro <= 0) return 0;
-    const monthlyRate = Math.pow(1 + weightedPlanReturn / 100, 1 / 12) - 1;
-    let bal = troughCapital;
-    for (let m = 1; m <= 480; m += 1) {
-      bal = bal * (1 + monthlyRate) + state.monthlySavings;
-      if (bal >= state.startCapital) return m;
-    }
-    return null;
-  }, [bookValueDropEuro, troughCapital, weightedPlanReturn, state.monthlySavings, state.startCapital]);
-
-  const recoveryMonthsReturnOnly = useMemo(() => {
-    if (bookValueDropEuro <= 0) return 0;
-    if (weightedPlanReturn <= 0 || troughCapital <= 0) return null;
-    const monthlyRate = Math.pow(1 + weightedPlanReturn / 100, 1 / 12) - 1;
-    const months = Math.ceil(
-      Math.log(state.startCapital / troughCapital) / Math.log(1 + monthlyRate)
-    );
-    return months <= 480 ? months : null;
-  }, [bookValueDropEuro, troughCapital, weightedPlanReturn, state.startCapital]);
-
-  // --- Tab 04: Projektion (synced mit Tab 1 als Default) ---
-  const syncedYears = clamp(state.targetAge - state.age, 5, 40);
-  const syncedReturn = clamp(Math.round(weightedPlanReturn * 100) / 100, 3, 10);
+  // --- Tab 06: Projektion (exakt synchronisiert mit Fundament als Default) ---
+  const syncedYears = clamp(Math.max(1, state.targetAge - state.age), 1, 60);
+  const syncedReturn = weightedPlanReturn;
   const activeProjYears = state.projectionUseCustom
-    ? clamp(state.projectionYears, 5, 40)
+    ? clamp(state.projectionYears, 1, 60)
     : syncedYears;
-  const activeBaseReturn = state.projectionUseCustom
-    ? clamp(state.baseReturn, 3, 10)
-    : syncedReturn;
+  const activeBaseReturn =
+    typeof state.projReturnOverride === 'number' && Number.isFinite(state.projReturnOverride)
+      ? clamp(state.projReturnOverride, 0, 999)
+      : state.projectionUseCustom
+        ? clamp(state.baseReturn, 0, 999)
+        : syncedReturn;
+  const activeSavingsEscalation = clamp(
+    state.projSavingsDynamicPct ?? state.savingsEscalationPct ?? 0,
+    0,
+    5
+  );
 
-  const projectionSeries = useMemo(() => {
-    const lowRate = Math.max(0.5, activeBaseReturn - 2);
-    const highRate = activeBaseReturn + 2;
-    const effRate = (r: number) =>
-      state.adjustInflation ? (1 + r / 100) / (1 + INFLATION_RATE) - 1 : r / 100;
-
-    const mLow = Math.pow(1 + effRate(lowRate), 1 / 12) - 1;
-    const mMid = Math.pow(1 + effRate(activeBaseReturn), 1 / 12) - 1;
-    const mHigh = Math.pow(1 + effRate(highRate), 1 / 12) - 1;
-
-    let bLow = state.startCapital;
-    let bMid = state.startCapital;
-    let bHigh = state.startCapital;
-    let contrib = state.startCapital;
-
-    const pts = [{ year: 0, low: bLow, mid: bMid, high: bHigh, contrib }];
-    for (let y = 1; y <= activeProjYears; y += 1) {
-      for (let m = 0; m < 12; m += 1) {
-        bLow = bLow * (1 + mLow) + state.monthlySavings;
-        bMid = bMid * (1 + mMid) + state.monthlySavings;
-        bHigh = bHigh * (1 + mHigh) + state.monthlySavings;
-        contrib += state.monthlySavings;
-      }
-      pts.push({ year: y, low: bLow, mid: bMid, high: bHigh, contrib });
-    }
-    return pts;
-  }, [
-    state.startCapital,
-    state.monthlySavings,
-    activeProjYears,
-    activeBaseReturn,
-    state.adjustInflation,
-  ]);
-
-  const projLast = projectionSeries[projectionSeries.length - 1];
-  const rawProjMax = useMemo(() => {
-    let maxV = Math.max(1000, state.targetCapital * 1.05);
-    for (const p of projectionSeries) {
-      if (p.high > maxV) maxV = p.high;
-    }
-    return maxV;
-  }, [projectionSeries, state.targetCapital]);
-  const niceProjAxis = useMemo(() => getNiceYAxis(rawProjMax), [rawProjMax]);
-
-  const projTargetHitYear =
-    projectionSeries.find((p) => p.mid >= state.targetCapital)?.year ?? null;
   const extendedTargetHitExact = useMemo(
     () =>
       calcYearsToTargetExact(
@@ -1181,7 +4718,8 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
         state.monthlySavings,
         state.targetCapital,
         activeBaseReturn,
-        state.adjustInflation
+        state.adjustInflation,
+        activeSavingsEscalation
       ),
     [
       state.startCapital,
@@ -1189,87 +4727,11 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
       state.targetCapital,
       activeBaseReturn,
       state.adjustInflation,
+      activeSavingsEscalation,
     ]
   );
   const extendedTargetHitYear =
     extendedTargetHitExact === null ? null : Math.ceil(extendedTargetHitExact);
-
-  // Wealth Roadmap Meilensteine (Tab 4)
-  const roadmapMilestones = useMemo(() => {
-    const halfway = Math.round(state.targetCapital / 2);
-    const baseDefs: { key: string; label: string; target?: number; yearOverride?: number | null; amountHint?: string }[] = [
-      { key: 'm50k', label: '50.000 €', target: 50000 },
-      { key: 'm100k', label: '100.000 €', target: 100000 },
-      {
-        key: 'half',
-        label: 'Halbzeit',
-        target: halfway > 100000 && halfway !== state.targetCapital ? halfway : undefined,
-        amountHint: formatEuro(halfway),
-      },
-      {
-        key: 'cross',
-        label: 'Crossover',
-        yearOverride: calcCrossoverYear(state.startCapital, state.monthlySavings, activeBaseReturn),
-        amountHint: 'Ertrag > Sparrate',
-      },
-      {
-        key: 'goal',
-        label: 'Zielkapital',
-        target: state.targetCapital,
-        amountHint: formatEuro(state.targetCapital),
-      },
-    ];
-
-    const resolved = baseDefs
-      .filter((d) => d.target !== undefined || d.yearOverride !== undefined)
-      .map((d) => {
-        const yrsExact =
-          d.yearOverride !== undefined
-            ? d.yearOverride
-            : calcYearsToTargetExact(
-                state.startCapital,
-                state.monthlySavings,
-                d.target as number,
-                activeBaseReturn,
-                state.adjustInflation
-              );
-        const yrs = yrsExact === null ? null : Math.ceil(yrsExact);
-        const reached = yrs === 0;
-        return {
-          key: d.key,
-          label: d.label,
-          sublabel: d.amountHint ?? (d.target ? formatEuro(d.target) : ''),
-          years: yrs,
-          age: yrs === null ? null : state.age + yrs,
-          reached,
-        };
-      });
-
-    return resolved.sort((a, b) => {
-      if (a.years === null && b.years === null) return 0;
-      if (a.years === null) return 1;
-      if (b.years === null) return -1;
-      return a.years - b.years;
-    });
-  }, [
-    state.startCapital,
-    state.monthlySavings,
-    state.targetCapital,
-    state.age,
-    activeBaseReturn,
-    state.adjustInflation,
-  ]);
-
-  const activeScrubPoint =
-    scrubYear !== null
-      ? projectionSeries.find((p) => p.year === scrubYear) ?? projLast
-      : projLast;
-  const projGain = Math.max(0, projLast.mid - projLast.contrib);
-  const projContribShare =
-    projLast.mid > 0 ? clamp((projLast.contrib / projLast.mid) * 100, 0, 100) : 100;
-  const projGainShare = Math.max(0, 100 - projContribShare);
-  const withdrawal35Monthly = (projLast.mid * 0.035) / 12;
-  const withdrawal40Monthly = (projLast.mid * 0.04) / 12;
 
   // --- Tab 05: Stellschrauben Vergleich + Dual-Line Chart ---
   const customTotalPct = useMemo(
@@ -1289,11 +4751,17 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
   const customNotgroschenEuro =
     (state.startCapital * (state.customAlloc.notgroschen ?? 0)) /
     Math.max(1, customTotalPct);
-  const customSatelliteShare = state.customAlloc.satelliten ?? 0;
+  const customSatelliteShare = state.customAlloc.krypto ?? 0;
   const customReserveShare = BLOCKS.filter((b) => b.isLiquid).reduce(
     (s, b) => s + (state.customAlloc[b.id] ?? 0),
     0
   );
+  const planReserveShare = BLOCKS.filter((b) => b.isLiquid).reduce(
+    (s, b) => s + (state.planAlloc[b.id] ?? 0),
+    0
+  );
+  const planEinzelaktienShare = state.planAlloc.einzelaktien ?? 0;
+  const customEinzelaktienShare = state.customAlloc.einzelaktien ?? 0;
   const planStressDrop30Pct = 30 * calcCrashFactor(state.planAlloc);
   const customStressDrop30Pct = 30 * calcCrashFactor(state.customAlloc);
   const planStressDrop30Euro = (state.startCapital * planStressDrop30Pct) / 100;
@@ -1304,14 +4772,16 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
     state.monthlySavings,
     activeProjYears,
     planReturn,
-    state.adjustInflation
+    state.adjustInflation,
+    activeSavingsEscalation
   );
   const customEnd = calcFutureValue(
     state.startCapital,
     state.monthlySavings,
     activeProjYears,
     customReturn,
-    state.adjustInflation
+    state.adjustInflation,
+    activeSavingsEscalation
   );
   const planDoublingYears =
     planReturn > 0 ? Math.log(2) / Math.log(1 + planReturn / 100) : 0;
@@ -1322,14 +4792,16 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
     state.monthlySavings,
     state.targetCapital,
     planReturn,
-    state.adjustInflation
+    state.adjustInflation,
+    activeSavingsEscalation
   );
   const customGoalYearsExact = calcYearsToTargetExact(
     state.startCapital,
     state.monthlySavings,
     state.targetCapital,
     customReturn,
-    state.adjustInflation
+    state.adjustInflation,
+    activeSavingsEscalation
   );
 
   // Dual-Line SVG Serie für Tab 5
@@ -1338,18 +4810,28 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
       state.adjustInflation ? (1 + r / 100) / (1 + INFLATION_RATE) - 1 : r / 100;
     const mPlan = Math.pow(1 + effRate(planReturn), 1 / 12) - 1;
     const mCustom = Math.pow(1 + effRate(customReturn), 1 / 12) - 1;
+    const esc = activeSavingsEscalation / 100;
     let bPlan = state.startCapital;
     let bCustom = state.startCapital;
     const pts = [{ year: 0, plan: bPlan, custom: bCustom }];
     for (let y = 1; y <= activeProjYears; y += 1) {
+      const curMonthly = state.monthlySavings * Math.pow(1 + esc, y - 1);
       for (let m = 0; m < 12; m += 1) {
-        bPlan = bPlan * (1 + mPlan) + state.monthlySavings;
-        bCustom = bCustom * (1 + mCustom) + state.monthlySavings;
+        bPlan = bPlan * (1 + mPlan) + curMonthly;
+        bCustom = bCustom * (1 + mCustom) + curMonthly;
       }
       pts.push({ year: y, plan: bPlan, custom: bCustom });
     }
     return pts;
-  }, [state.startCapital, state.monthlySavings, activeProjYears, planReturn, customReturn, state.adjustInflation]);
+  }, [
+    state.startCapital,
+    state.monthlySavings,
+    activeProjYears,
+    planReturn,
+    customReturn,
+    state.adjustInflation,
+    activeSavingsEscalation,
+  ]);
 
   const compareRawMax = Math.max(
     1000,
@@ -1369,45 +4851,871 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
       ? customGoalYearsExact - planGoalYearsExact
       : null;
 
-  // --- Tab 06: 16-Modul-Checkliste ---
+  // --- Tab 06: 16-Modul-Checkliste & Rebalancing-Rechner ---
   const modulesDoneCount = MODULES_16.filter((m) => state.moduleChecked[m.id]).length;
   const modulesProgressPct = Math.round((modulesDoneCount / MODULES_16.length) * 100);
-  const modulePhases = Array.from(new Set(MODULES_16.map((m) => m.phase)));
-  const auditDoneCount = AUDIT_PROTOCOL_ITEMS.filter((i) => state.auditChecklist[i.id]).length;
+  const emergencyFolderList = state.emergencyFolder ?? DEFAULT_EMERGENCY_FOLDER;
+  const emergencyFolderDoneCount = emergencyFolderList.filter((i) => i.done).length;
+  const emergencyFolderPct =
+    emergencyFolderList.length > 0
+      ? Math.round((emergencyFolderDoneCount / emergencyFolderList.length) * 100)
+      : 0;
+  const activeModuleIdx = Math.max(
+    0,
+    ENABLED_MODULES.findIndex((m) => m.id === activeTab)
+  );
+  const prevModule = activeModuleIdx > 0 ? ENABLED_MODULES[activeModuleIdx - 1] : null;
+  const nextModule =
+    activeModuleIdx < ENABLED_MODULES.length - 1
+      ? ENABLED_MODULES[activeModuleIdx + 1]
+      : null;
 
-  // SVG-Geometrie Projektion
-  const projW = 640;
-  const projH = 264;
-  const projPadL = 62;
-  const projPadR = 16;
-  const projPadT = 20;
-  const projPadB = 28;
-  const projPlotW = projW - projPadL - projPadR;
-  const projPlotH = projH - projPadT - projPadB;
-  const toProjX = (y: number) =>
-    projPadL + (y / Math.max(1, activeProjYears)) * projPlotW;
-  const toProjY = (v: number) =>
-    projPadT + projPlotH - clamp(v / niceProjAxis.max, 0, 1) * projPlotH;
-  const buildPath = (getter: (p: (typeof projectionSeries)[0]) => number) =>
-    projectionSeries
-      .map(
-        (p, idx) =>
-          `${idx === 0 ? 'M' : 'L'} ${toProjX(p.year).toFixed(1)} ${toProjY(getter(p)).toFixed(1)}`
+  const effectiveManifestDate =
+    state.manifestSigned && state.manifestSignedDate
+      ? formatDateDE(state.manifestSignedDate)
+      : formatDateDE(getLocalTodayIso());
+
+  const heroIsMarried =
+    (state.vpAllowanceTotal ??
+      (state.taxConfig?.pauschbetrag === 2000 ? 2000 : 1000)) === 2000;
+  const heroStateMeta = getGermanState(state.rentVsBuy?.rvbState ?? 'NW');
+  const heroHorizonYears = Math.max(1, state.targetAge - state.age);
+  const heroFsaTotalEuro = (state.fsaItems ?? DEFAULT_FSA_ITEMS).reduce(
+    (sum, it) => sum + Math.max(0, it.amount || 0),
+    0
+  );
+  const heroFsaLimitEuro: VpAllowanceTotal = heroIsMarried ? 2000 : 1000;
+  const heroAuditDoneCount = AUDIT_PROTOCOL_ITEMS.filter((i) =>
+    Boolean(state.auditChecklist?.[i.id])
+  ).length;
+  const heroMaturityParams = {
+    signals: {
+      ownerName: displayName,
+      age: state.age,
+      targetAge: state.targetAge,
+      netWorthEuro: Math.round(wealthAgg.netWorth),
+      startCapitalEuro: Math.round(state.startCapital),
+      targetCapitalEuro: Math.round(state.targetCapital),
+      monthlySavingsEuro: Math.round(state.monthlySavings),
+      savingsRatePct,
+      emergencyTargetEuro: Math.round(emergencyTargetEuro),
+      emergencyTargetMonths: state.emergencyTargetMonths,
+      emergencyCoveragePct: emergencyProgressPct,
+      currentNotgroschenEuro: Math.round(currentNotgroschenEuro),
+      separateEmergencyChecked: Boolean(state.separateEmergencyChecked),
+      planAlloc: state.planAlloc,
+      costOrderFeeEuro: state.costOrderFeeEuro ?? 1.5,
+      costDepotFeeAnnual: state.costDepotFeeAnnual ?? 0,
+      subscriptionsCount: (state.subscriptionsList ?? []).length,
+      stressDropPct: state.stressDropPct ?? state.crashPercent ?? 30,
+      stressNote: state.stressNote ?? state.emergencyRuleText ?? '',
+      stressCommitments: state.stressCommitments ?? {
+        keepSavings: false,
+        monthlyCheck: false,
+        protectEmergency: false,
+        wait72h: false,
+      },
+      retireSwrPct: state.retireSwrPct ?? state.retirementConfig?.swrPct ?? 3.5,
+      retireExitAge:
+        state.retireExitAge ?? state.retirementConfig?.retirementAge ?? 67,
+      retirePensionAge:
+        state.retirePensionAge ?? state.retirementConfig?.retirementAge ?? 67,
+      retireIncludeHealthInsurance: Boolean(state.retireIncludeHealthInsurance),
+      retirePensionNetToday:
+        state.retirePensionNetToday ??
+        state.retirementConfig?.statutoryPensionToday ??
+        1400,
+      taxFifoStrategy: state.taxFifoStrategy ?? 'multiEtf',
+      fsaTotalEuro: heroFsaTotalEuro,
+      fsaLimitEuro: heroFsaLimitEuro,
+      fundamentFreeTaxChecked: Boolean(state.fundamentFreeTaxChecked),
+      kapChecklist: state.kapChecklist ?? {},
+      efDoneCount: emergencyFolderDoneCount,
+      efTotalCount: emergencyFolderList.length,
+      lastBackupDate: state.lastBackupDate ?? null,
+    },
+    guardrails: {
+      ipsMaxStockPct: state.ipsMaxStockPct ?? 25,
+      ipsMaxCryptoPct: state.ipsMaxCryptoPct ?? 5,
+    },
+    moduleChecked: state.moduleChecked ?? {},
+    auditDoneCount: heroAuditDoneCount,
+    auditTotalCount: AUDIT_PROTOCOL_ITEMS.length,
+    manifestSigned: Boolean(state.manifestSigned),
+  };
+  const heroPillars = computeIpsPillarSummary(heroMaturityParams);
+  const heroMaturityPct = computeFinancialMaturityPct(heroMaturityParams);
+
+  const dossierPrintData: PrintDossierData = useMemo(() => {
+    const groupLabelMap: Record<WealthGroup, string> = {
+      notgroschen: 'Notgroschen',
+      reserve: 'Inv.-Reserve',
+      etfs: 'ETFs',
+      einzelaktien: 'Einzelaktien',
+      krypto: 'Krypto',
+      edelmetalle: 'Edelmetalle',
+      schuld: 'Verbindlichkeit',
+    };
+    const wealthRows = wealthItemsList.map((it) => ({
+      id: it.id,
+      name: it.name,
+      groupLabel: groupLabelMap[it.group] ?? 'Position',
+      amountEuro: it.group === 'schuld' ? -Math.abs(it.amount || 0) : Math.max(0, it.amount || 0),
+      sharePct:
+        it.group === 'schuld' || wealthAgg.grossAssets <= 0
+          ? 0
+          : (Math.max(0, it.amount || 0) / wealthAgg.grossAssets) * 100,
+      expectedReturnPct: Number.isFinite(it.expectedReturn) ? it.expectedReturn : 0,
+      isSynced: it.id.startsWith('wi-sync-'),
+    }));
+
+    // Fundament-Check 6 Ampeln (1:1 wie FundamentCheckCard)
+    const fcEmergencyOk =
+      emergencyTargetEuro > 0 &&
+      currentNotgroschenEuro >= emergencyTargetEuro &&
+      Boolean(state.separateEmergencyChecked);
+    const fcReserveOk = wealthAgg.grossAssets > 0 && wealthAgg.reservePct <= 15;
+    const fcFreeMonthly = state.monthlyNet - state.monthlyFixed - state.monthlySavings;
+    const fcFixedShare = state.monthlyNet > 0 ? (state.monthlyFixed / state.monthlyNet) * 100 : 0;
+    const fcBudgetOk =
+      state.monthlyNet > 0 && fcFixedShare <= 60 && savingsRatePct >= 15 && fcFreeMonthly >= 0;
+    const fcDebtOk = wealthAgg.totalDebts <= 0;
+    const fcRiskOk =
+      wealthAgg.grossAssets > 0 &&
+      wealthAgg.kryptoPct <= 15 &&
+      wealthAgg.einzelaktienPct <= 35 &&
+      wealthAgg.etfsPct >= 40;
+    const fcHygieneOk =
+      Boolean(state.fundamentFreeTaxChecked) &&
+      Boolean(state.separateEmergencyChecked) &&
+      emergencyFolderList.length > 0 &&
+      emergencyFolderDoneCount >= emergencyFolderList.length;
+    const fundamentStrongCount = [
+      fcEmergencyOk,
+      fcReserveOk,
+      fcBudgetOk,
+      fcDebtOk,
+      fcRiskOk,
+      fcHygieneOk,
+    ].filter(Boolean).length;
+
+    // 01B Depot-Tracker
+    const accountNameById = new Map(
+      activePortfolioState.accounts.map((a) => [a.id, a.name])
+    );
+    const trackerPositions = activePortfolioState.positions.map((pos) => {
+      const cat = getCatalogAssetById(pos.catalogId);
+      const m = calcPositionMetrics(pos, cat, activePortfolioState.fxUsdToEur);
+      const distLabel =
+        m.effectiveDistPolicy === 'acc'
+          ? 'Acc'
+          : m.effectiveDistPolicy === 'dist'
+            ? 'Dist'
+            : '–';
+      return {
+        id: pos.id,
+        name: cat?.shortName ?? pos.customName ?? cat?.name ?? 'Position',
+        ticker: cat?.ticker ?? pos.customTicker ?? '–',
+        accountName: accountNameById.get(pos.accountId) ?? 'Hauptdepot',
+        distLabel,
+        costEuro: m.costBasisEuro,
+        valueEuro: m.marketValueEuro,
+        gainEuro: m.unrealizedGainEuro,
+        gainPct: m.unrealizedGainPct,
+      };
+    });
+    const xirrRes = calcPortfolioXirrPct(
+      activePortfolioState.positions,
+      activePortfolioState.fxUsdToEur
+    );
+    const ttwrorRes = calcPortfolioTtwrorPct(state.snapshots);
+    const trackerTopHoldings = portfolioXRay.top10Holdings.slice(0, 6).map((h) => ({
+      ticker: h.ticker,
+      name: h.name,
+      weightPct: h.totalPct,
+      euro: h.totalEuro,
+    }));
+
+    // 02 Einstieg
+    const entryBaseAmount =
+      state.entrySourceMode === 'custom'
+        ? Math.max(0, state.entryCustomAmount ?? 15000)
+        : Math.max(0, currentReserveEuro > 0 ? currentReserveEuro : 15000);
+    const entryDurMonths = clamp(Number(state.entryDuration ?? 6) || 6, 1, 24);
+    const entryInvRet = Math.max(0.5, wealthAgg.investedReturn || 7.0) / 100;
+    const entryCashRet = clamp(state.entryReserveRate ?? 1.5, 0, 10) / 100;
+    const entryHorizonYrs = Math.max(1, Math.min(10, Math.ceil(entryDurMonths / 12) + 2));
+    const entryLumpSumEndEuro = entryBaseAmount * Math.pow(1 + entryInvRet, entryHorizonYrs);
+    const entryAvgInvestedFrac = Math.max(
+      0.15,
+      1 - entryDurMonths / (24 * entryHorizonYrs)
+    );
+    const entryDcaRate =
+      entryInvRet * entryAvgInvestedFrac + entryCashRet * (1 - entryAvgInvestedFrac);
+    const entryDcaEndEuro = entryBaseAmount * Math.pow(1 + entryDcaRate, entryHorizonYrs);
+    const entryWaitCashEndEuro = entryBaseAmount * Math.pow(1 + entryCashRet, entryHorizonYrs);
+
+    const sumWealthGroup = (grp: WealthGroup) =>
+      wealthItemsList
+        .filter((it) => it.group === grp)
+        .reduce((s, it) => s + Math.max(0, it.amount || 0), 0);
+    const currentEtfsEuro = sumWealthGroup('etfs');
+    const currentEinzelaktienEuro = sumWealthGroup('einzelaktien');
+    const currentKryptoEuro = sumWealthGroup('krypto');
+
+    // 03 Kosten-Röntgen
+    const costHorizon = clamp(activeProjYears, 5, 45);
+    const costStart = Math.max(0, investedCapitalEuro);
+    const costGrossRet = Math.max(0.5, wealthAgg.investedReturn || 7.0);
+    const costEtfFeePct = clamp(
+      portfolioAgg.weightedEtfTerPct > 0
+        ? portfolioAgg.weightedEtfTerPct
+        : (state.switchNewFee ?? 0.2),
+      0,
+      5
+    );
+    const costBankFeePct = clamp(state.switchOldFee ?? 1.7, 0.2, 8);
+    const costEtfEnd = calcFutureValue(
+      costStart,
+      state.monthlySavings,
+      costHorizon,
+      Math.max(0, costGrossRet - costEtfFeePct),
+      false,
+      activeSavingsEscalation
+    ).total;
+    const costBankEnd = calcFutureValue(
+      costStart,
+      state.monthlySavings,
+      costHorizon,
+      Math.max(0, costGrossRet - costBankFeePct),
+      false,
+      activeSavingsEscalation
+    ).total;
+    const costFeeDragEuro = Math.max(0, costEtfEnd - costBankEnd);
+    const costLostWorkMonths =
+      state.monthlyNet > 0 ? Math.round(costFeeDragEuro / state.monthlyNet) : 0;
+    const subsList = state.subscriptionsList ?? [];
+    const subscriptionsMonthlyEuro = subsList.reduce((s, it) => {
+      const amt = Math.max(0, it.amount || 0);
+      const mAmt =
+        it.rhythm === 'quarterly' ? amt / 3 : it.rhythm === 'yearly' ? amt / 12 : amt;
+      return s + mAmt;
+    }, 0);
+    const challenge100Base = calcFutureValue(
+      state.startCapital,
+      state.monthlySavings,
+      costHorizon,
+      weightedPlanReturn,
+      false,
+      activeSavingsEscalation
+    ).total;
+    const challenge100Plus = calcFutureValue(
+      state.startCapital,
+      state.monthlySavings + 100,
+      costHorizon,
+      weightedPlanReturn,
+      false,
+      activeSavingsEscalation
+    ).total;
+
+    // 04 Lebensplan & 05 Immobilie
+    const enabledEvents = (state.lifeEvents ?? DEFAULT_LIFE_EVENTS).filter((e) => e.enabled);
+    const activeLifeEvents = enabledEvents.slice(0, 6).map((ev) => ({
+      id: ev.id,
+      title: ev.title,
+      ageLabel:
+        ev.type === 'lumpSum' || (ev.durationMonths ?? 1) <= 1
+          ? `Alter ${ev.startAge}`
+          : `Alter ${ev.startAge} (${ev.durationMonths} Mt.)`,
+      impactLabel:
+        ev.type === 'lumpSum'
+          ? `${ev.amount >= 0 ? '+' : '\u2212'}${formatEuro(Math.abs(ev.amount))} einmalig`
+          : `${ev.amount >= 0 ? '+' : '\u2212'}${formatEuro(Math.abs(ev.amount))}/Mt.`,
+    }));
+    const baseLifePlanEnd = calcFutureValue(
+      state.startCapital,
+      state.monthlySavings,
+      heroHorizonYears,
+      weightedPlanReturn,
+      false,
+      activeSavingsEscalation
+    ).total;
+    let lifeEventCompoundedDelta = 0;
+    for (const ev of enabledEvents) {
+      const remYrs = Math.max(0, state.targetAge - ev.startAge);
+      const totalEvCash =
+        ev.type === 'lumpSum' ? ev.amount : ev.amount * Math.max(1, ev.durationMonths || 12);
+      lifeEventCompoundedDelta +=
+        totalEvCash * Math.pow(1 + weightedPlanReturn / 100, remYrs);
+    }
+    const lifePlanEndWithEventsEuro = Math.max(0, baseLifePlanEnd + lifeEventCompoundedDelta);
+    const goalsList = (state.lifeGoals ?? DEFAULT_LIFE_GOALS).filter((g) => g.enabled);
+    const activeGoalsTargetSumEuro = goalsList.reduce(
+      (s, g) => s + Math.max(0, g.targetEuro || 0),
+      0
+    );
+    const activeGoalsSavedSumEuro = goalsList.reduce(
+      (s, g) => s + Math.max(0, g.savedEuro || 0),
+      0
+    );
+
+    const rvb = state.rentVsBuy ?? DEFAULT_RENT_VS_BUY;
+    const rvbStateMeta = getGermanState(rvb.rvbState ?? 'NW');
+    const rvbIncludeBroker = rvb.rvbIncludeBroker ?? true;
+    const rvbClosingPct =
+      rvbStateMeta.grEStPct + 1.5 + (rvbIncludeBroker ? rvbStateMeta.brokerBuyerPct : 0);
+    const immoClosingCostsEuro = Math.round(rvb.purchasePrice * (rvbClosingPct / 100));
+    const immoLoanEuro = Math.max(
+      0,
+      Math.round(rvb.purchasePrice + immoClosingCostsEuro - rvb.equity)
+    );
+    const immoRateY1 = Math.round(
+      (immoLoanEuro * ((rvb.interestRatePct + rvb.repaymentRatePct) / 100)) / 12
+    );
+    const immoFixedYears = rvb.rvbFixedYears ?? 10;
+    const immoYears = clamp(rvb.horizonYears || 25, 10, 40);
+    const followupRatePct = rvb.rvbFollowupRate ?? rvb.interestRatePct + 1.0;
+    const paidOffApproxFrac = Math.min(
+      0.95,
+      (rvb.repaymentRatePct / 100) * Math.min(immoYears, immoFixedYears || immoYears) * 1.22
+    );
+    const debtAtFixed = Math.max(0, immoLoanEuro * (1 - paidOffApproxFrac));
+    const remImmoYrs = Math.max(1, immoYears - immoFixedYears);
+    const followupM = followupRatePct / 100 / 12;
+    const immoFollowupRateEuro =
+      immoFixedYears > 0 && immoFixedYears < immoYears && debtAtFixed > 0
+        ? followupM > 0
+          ? Math.round(
+              (debtAtFixed * followupM) /
+                Math.max(0.01, 1 - Math.pow(1 + followupM, -remImmoYrs * 12))
+            )
+          : Math.round(debtAtFixed / (remImmoYrs * 12))
+        : immoRateY1;
+    const immoEndPropVal =
+      rvb.purchasePrice * Math.pow(1 + (rvb.appreciationPct || 1.5) / 100, immoYears);
+    const immoEndDebt =
+      immoFixedYears > 0 && immoFixedYears < immoYears && rvb.rvbLoanType === 'constant'
+        ? Math.max(0, debtAtFixed * 0.45)
+        : 0;
+    const immoBuyEndNetEuro = Math.max(0, Math.round(immoEndPropVal - immoEndDebt));
+    const renterMonthlyInvest = Math.max(
+      0,
+      immoRateY1 + (rvb.maintenanceMonthly || 300) - (rvb.monthlyRent || 1200)
+    );
+    const immoRentEndNetEuro = Math.round(
+      calcFutureValue(
+        Math.max(0, rvb.equity),
+        renterMonthlyInvest,
+        immoYears,
+        Math.max(1, wealthAgg.investedReturn || 7.0),
+        false,
+        0
+      ).total
+    );
+    const immoBreakEvenRentEuro = Math.max(
+      300,
+      Math.round(
+        (immoLoanEuro * (rvb.interestRatePct / 100)) / 12 +
+          (rvb.maintenanceMonthly || 300) -
+          (rvb.purchasePrice * ((rvb.appreciationPct || 1.5) / 100)) / 12 * 0.45
       )
-      .join(' ');
-  const corridorPath =
-    projectionSeries.length === 0
-      ? ''
-      : `${projectionSeries
-          .map(
-            (p, idx) =>
-              `${idx === 0 ? 'M' : 'L'} ${toProjX(p.year).toFixed(1)} ${toProjY(p.high).toFixed(1)}`
-          )
-          .join(' ')} ${[...projectionSeries]
-          .reverse()
-          .map((p) => `L ${toProjX(p.year).toFixed(1)} ${toProjY(p.low).toFixed(1)}`)
-          .join(' ')} Z`;
-  const projTargetY = toProjY(state.targetCapital);
+    );
+    const immoDiff = immoBuyEndNetEuro - immoRentEndNetEuro;
+    const immoWinnerSummary =
+      Math.abs(immoDiff) <= 25000
+        ? `Rechnerischer Gleichstand (Differenz unter 25.000 € nach ${immoYears} J.)`
+        : immoDiff > 0
+          ? `Eigenheim liegt nach ${immoYears} J. um ca. ${formatEuro(immoDiff)} vorn`
+          : `Mieten + ETF-Depot liegt nach ${immoYears} J. um ca. ${formatEuro(Math.abs(immoDiff))} vorn`;
+
+    // 06 Projektion (einheitliche Rendite activeBaseReturn — 0 € Drift!)
+    const projShowReal = Boolean(state.projShowReal ?? state.adjustInflation);
+    const projInfl = clamp(state.projInflationPct ?? 2.0, 0, 6);
+    const calcProjEnd = (rateNom: number) => {
+      const eff = projShowReal
+        ? ((1 + rateNom / 100) / (1 + projInfl / 100) - 1) * 100
+        : rateNom;
+      return calcFutureValue(
+        wealthAgg.grossAssets,
+        state.monthlySavings,
+        activeProjYears,
+        eff,
+        false,
+        activeSavingsEscalation
+      );
+    };
+    const projLowRes = calcProjEnd(Math.max(0.5, activeBaseReturn - 2));
+    const projPlanRes = calcProjEnd(activeBaseReturn);
+    const projHighRes = calcProjEnd(activeBaseReturn + 2);
+    const coastYears67 = Math.max(1, 67 - state.age);
+    const projCoastFireTodayEuro = Math.round(
+      state.targetCapital / Math.pow(1 + Math.max(0.5, activeBaseReturn) / 100, coastYears67)
+    );
+    // Analytische Log-Normal-Quantile passend zur Portfolio-Volatilität (P10 / P50 / P90)
+    const portVol =
+      (wealthAgg.etfsPct / 100) * 0.147 +
+      (wealthAgg.einzelaktienPct / 100) * 0.2 +
+      (wealthAgg.kryptoPct / 100) * 0.45 +
+      (wealthAgg.edelmetallePct / 100) * 0.14;
+    const sigmaT = Math.max(0.04, portVol) * Math.sqrt(Math.max(1, activeProjYears) * 0.55);
+    const driftAdj = Math.exp(-0.5 * sigmaT * sigmaT);
+    const mcP50Euro = Math.round(projPlanRes.total * driftAdj);
+    const mcP10Euro = Math.round(mcP50Euro * Math.exp(-1.2816 * sigmaT));
+    const mcP90Euro = Math.round(mcP50Euro * Math.exp(1.2816 * sigmaT));
+    const zGoal =
+      state.targetCapital > 0 && mcP50Euro > 0
+        ? Math.log(mcP50Euro / state.targetCapital) / Math.max(0.05, sigmaT)
+        : 0;
+    const mcSuccessProbPct = clamp(
+      Math.round((1 / (1 + Math.exp(-1.702 * zGoal))) * 100),
+      1,
+      99
+    );
+
+    // 07 Stresstest
+    const stressMarketDropPct = clamp(state.stressDropPct ?? 30, 5, 65);
+    const betas = state.stressAssetBetas ?? DEFAULT_STRESS_ASSET_BETAS;
+    const weightedBeta =
+      wealthAgg.grossAssets > 0
+        ? (wealthAgg.currentReserveEuro * (betas.reserve ?? 0) +
+            currentEtfsEuro * (betas.etfs ?? 1.0) +
+            currentEinzelaktienEuro * (betas.einzelaktien ?? 1.15) +
+            wealthAgg.currentEdelmetalleEuro * 0.35 +
+            currentKryptoEuro * (betas.krypto ?? 1.6)) /
+          wealthAgg.grossAssets
+        : 0.75;
+    const stressDepotDropPct = clamp(stressMarketDropPct * weightedBeta, 0, 90);
+    const stressLossTodayEuro = Math.round(
+      wealthAgg.grossAssets * (stressDepotDropPct / 100)
+    );
+    const stressLossAtTargetEuro = Math.round(
+      state.targetCapital * (stressDepotDropPct / 100)
+    );
+    const stressTroughEuro = Math.max(
+      0,
+      Math.round(wealthAgg.grossAssets - stressLossTodayEuro)
+    );
+    const mRecRate = Math.pow(1 + Math.max(1, weightedPlanReturn) / 100, 1 / 12) - 1;
+    let recWithM = 0;
+    let recNoM = 0;
+    if (stressLossTodayEuro > 0) {
+      let bW = stressTroughEuro;
+      let bN = stressTroughEuro;
+      for (let m = 1; m <= 360; m += 1) {
+        bW = bW * (1 + mRecRate) + state.monthlySavings;
+        bN = bN * (1 + mRecRate);
+        if (recWithM === 0 && bW >= wealthAgg.grossAssets) recWithM = m;
+        if (recNoM === 0 && bN >= wealthAgg.grossAssets) recNoM = m;
+        if (recWithM > 0 && recNoM > 0) break;
+      }
+    }
+    const fmtMonths = (m: number) =>
+      m <= 0
+        ? 'Sofort / > 30 J.'
+        : m < 24
+          ? `ca. ${m} Monate`
+          : `ca. ${(m / 12).toFixed(1).replace('.', ',')} Jahre`;
+    const jobMonths = clamp(state.stressJobLossMonths ?? 6, 1, 18);
+    const jobIncomePct = clamp(state.stressJobLossIncomePct ?? 60, 0, 100);
+    const jobLiving = Math.max(0, state.stressJobLossLivingCost ?? 600);
+    const jobGapTotal =
+      Math.max(0, state.monthlyFixed + jobLiving - state.monthlyNet * (jobIncomePct / 100)) *
+      jobMonths;
+
+    // 08 Stellschrauben & 09 Entnahme & Rente
+    const baseStell = calcFutureValue(
+      wealthAgg.grossAssets,
+      state.monthlySavings,
+      activeProjYears,
+      activeBaseReturn,
+      projShowReal,
+      activeSavingsEscalation
+    ).total;
+    const leverPlus150SaveDeltaEuro = Math.round(
+      calcFutureValue(
+        wealthAgg.grossAssets,
+        state.monthlySavings + 150,
+        activeProjYears,
+        activeBaseReturn,
+        projShowReal,
+        activeSavingsEscalation
+      ).total - baseStell
+    );
+    const leverPlus3YearsDeltaEuro = Math.round(
+      calcFutureValue(
+        wealthAgg.grossAssets,
+        state.monthlySavings,
+        activeProjYears + 3,
+        activeBaseReturn,
+        projShowReal,
+        activeSavingsEscalation
+      ).total - baseStell
+    );
+    const leverPlus1PctReturnDeltaEuro = Math.round(
+      calcFutureValue(
+        wealthAgg.grossAssets,
+        state.monthlySavings,
+        activeProjYears,
+        activeBaseReturn + 1,
+        projShowReal,
+        activeSavingsEscalation
+      ).total - baseStell
+    );
+    const customAllocSummary = `Liquidität ${(state.customAlloc.notgroschen ?? 0) + (state.customAlloc.reserve ?? 0)} % · ETFs ${state.customAlloc.etfs ?? 0} % · Aktien ${state.customAlloc.einzelaktien ?? 0} % · Krypto ${state.customAlloc.krypto ?? 0} %`;
+
+    const fireSwrPct = clamp(state.retireSwrPct ?? 3.5, 2.0, 6.0);
+    const fireSpendingTodayEuro = Math.max(500, state.retireSpendingToday ?? 2500);
+    const firePensionAge = clamp(Math.round(state.retirePensionAge ?? 67), 63, 69);
+    const fireExitAge = clamp(
+      Math.round(state.retireExitAge ?? firePensionAge),
+      Math.min(state.age + 1, firePensionAge),
+      firePensionAge
+    );
+    const fullFireTargetEuro = Math.round((fireSpendingTodayEuro * 12) / (fireSwrPct / 100));
+    const baristaGap = Math.max(0, fireSpendingTodayEuro - (state.retireBaristaIncome ?? 1000));
+    const baristaFireTargetEuro = Math.round((baristaGap * 12) / (fireSwrPct / 100));
+    const yearsToExit = Math.max(0, fireExitAge - state.age);
+    const realRetDec =
+      (1 + Math.max(0.5, weightedPlanReturn) / 100) /
+        (1 + clamp(state.retireInflationPct ?? 2.0, 0, 6) / 100) -
+      1;
+    const coastFireTargetEuro = Math.round(
+      fullFireTargetEuro / Math.pow(1 + Math.max(0.005, realRetDec), yearsToExit)
+    );
+    const pensionNetToday = Math.max(0, state.retirePensionNetToday ?? 1400);
+    const otherIncToday = Math.max(0, state.retireOtherIncomeToday ?? 0);
+    const pensionGapTodayEuro = Math.max(
+      0,
+      Math.round(fireSpendingTodayEuro - pensionNetToday - otherIncToday)
+    );
+    const yearsToPension = Math.max(0, firePensionAge - state.age);
+    const pensionInflFactor = Math.pow(
+      1 + clamp(state.retireInflationPct ?? 2.0, 0, 6) / 100,
+      yearsToPension
+    );
+    const pensionGapAtStartNominalEuro = Math.round(pensionGapTodayEuro * pensionInflFactor);
+    const pensionRequiredPreserveEuro = Math.round(
+      (pensionGapTodayEuro * 12) / (fireSwrPct / 100)
+    );
+    const retireYears = Math.max(10, (state.retireEndAge ?? 95) - firePensionAge);
+    const swrDec = fireSwrPct / 100;
+    const annuityFactor =
+      swrDec > 0 ? (1 - Math.pow(1 + swrDec, -retireYears)) / swrDec : retireYears;
+    const pensionRequiredDepleteEuro = Math.round(pensionGapTodayEuro * 12 * annuityFactor);
+    const bCashYrs = clamp(state.bucketCashYears ?? 2, 1, 5);
+    const bResYrs = clamp(state.bucketReserveYears ?? 4, 1, 10);
+    const annualGapNeed = Math.max(12000, pensionGapTodayEuro * 12);
+    const bucketPool = Math.max(state.targetCapital, pensionRequiredPreserveEuro);
+    const bucketCashEuro = Math.min(bucketPool, Math.round(annualGapNeed * bCashYrs));
+    const bucketReserveEuro = Math.min(
+      Math.max(0, bucketPool - bucketCashEuro),
+      Math.round(annualGapNeed * bResYrs)
+    );
+    const bucketEquityEuro = Math.max(0, Math.round(bucketPool - bucketCashEuro - bucketReserveEuro));
+
+    // 10 Steuern & FIFO & 11 Vermächtnis
+    const taxKiStPct = state.taxFifoKiStPct ?? state.taxConfig?.kirchensteuerPct ?? 0;
+    const kDec = taxKiStPct / 100;
+    const baseCapTaxRate =
+      kDec > 0 ? (0.25 / (1 + 0.25 * kDec)) * (1 + 0.055 + kDec) : 0.26375;
+    const effEtfTaxRate = baseCapTaxRate * 0.7; // 30 % Teilfreistellung Aktien-ETF
+    const fifoWithdrawalEuro = Math.max(
+      10000,
+      Math.round(state.taxConfig?.fifoWithdrawal ?? 50000)
+    );
+    const fifoSplitYears = state.taxFifoSplitYears ?? state.taxConfig?.splitYears ?? 10;
+    // Älteste Tranchen tragen typischerweise ~62 % Gewinnanteil, jüngere nach Splitting ~34 %
+    const fifoTaxSingleDepotEuro = Math.round(fifoWithdrawalEuro * 0.62 * effEtfTaxRate);
+    const fifoTaxSplitDepotEuro =
+      fifoSplitYears > 0
+        ? Math.round(fifoWithdrawalEuro * 0.34 * effEtfTaxRate)
+        : fifoTaxSingleDepotEuro;
+    const fifoTaxDeferredEuro = Math.max(0, fifoTaxSingleDepotEuro - fifoTaxSplitDepotEuro);
+
+    const etfCapForVp =
+      state.vpUseFundamentEtf !== false
+        ? Math.max(0, currentEtfsEuro || 15000)
+        : Math.max(0, state.vpEtfValue ?? 15000);
+    const vpBasiszins = state.vpBasiszinsPct ?? 3.2;
+    const vpGainPct = state.vpAnnualGainPct ?? 7.0;
+    const vpDistEuro = state.vpDistributionsEuro ?? 0;
+    const basisertrag = etfCapForVp * (vpBasiszins / 100) * 0.7;
+    const realGain = etfCapForVp * (vpGainPct / 100);
+    const rawVorab = Math.max(0, Math.min(basisertrag, realGain) - vpDistEuro);
+    const tfsFactor =
+      state.vpFundType === 'mixed' ? 0.85 : state.vpFundType === 'bond' ? 1.0 : 0.7;
+    const vorabAfterTfsEuro = Math.round(rawVorab * tfsFactor);
+    const freeFsaLeft = Math.max(
+      0,
+      heroFsaLimitEuro - (state.vpAllowanceUsed ?? 0)
+    );
+    const vorabEstimatedTaxEuro = Math.round(
+      Math.max(0, vorabAfterTfsEuro - freeFsaLeft) * baseCapTaxRate
+    );
+
+    const genRate = Math.max(0.01, weightedPlanReturn / 100);
+    const gen1EndEuro = Math.round(projPlanRes.total);
+    const gen2EndEuro = Math.round(gen1EndEuro * Math.pow(1 + genRate, 30));
+    const gen3EndEuro = Math.round(gen2EndEuro * Math.pow(1 + genRate, 30));
+    const erbAllowances: Record<string, number> = {
+      spouse: 500000,
+      child: 400000,
+      grandchild: 200000,
+      grandchildOrphan: 400000,
+      parents: state.erbTransferMode === 'inherit' ? 100000 : 20000,
+      sibling: 20000,
+      unmarried: 20000,
+    };
+    const relAllowance =
+      erbAllowances[state.erbRelation ?? 'child'] ?? (state.erbCustomAllowance ?? 400000);
+    const erbPrimaryAllowanceEuro =
+      state.erbRelation === 'child' && state.erbBothParents
+        ? relAllowance * 2
+        : relAllowance;
+    const famStatus = state.erbFamilyStatus ?? 'single';
+    const kidsCount = state.erbChildrenCount ?? 0;
+    const erbLegalOrderSummary =
+      famStatus === 'single'
+        ? kidsCount > 0
+          ? `100 % zu gleichen Teilen an deine ${kidsCount} Kinder (1. Ordnung, § 1924 BGB).`
+          : '100 % an Eltern bzw. Geschwister (2. Ordnung, § 1925 BGB) – unverheiratete Partner gehen ohne Testament leer aus.'
+        : kidsCount > 0
+          ? famStatus === 'marriedGuetertrennung'
+            ? `Ehepartner & ${kidsCount} Kind(er) zu gleichen Teilen (Gütertrennung, § 1931 Abs. 4 BGB).`
+            : `50 % Ehepartner (inkl. Zugewinnausgleich) · 50 % verteilt auf ${kidsCount} Kind(er) (§§ 1931, 1371 BGB).`
+          : '75 % Ehepartner · 25 % an Eltern/Geschwister des Erblassers (2. Ordnung, § 1931 BGB – ohne Testament erbt der Ehepartner nicht automatisch allein!).';
+
+    // 12 Regeln & Audit
+    const ipsRebalanceLabel =
+      (state.ipsRebalanceCadence ?? 'yearly') === 'halfyear'
+        ? `ab ±${state.ipsRebalanceBandPct ?? 5}\u00a0% Abweichung · halbjährlich`
+        : `ab ±${state.ipsRebalanceBandPct ?? 5}\u00a0% Abweichung · jährlich`;
+    const recentDecisionsSummary = (state.decisionLog ?? []).slice(0, 3).map((d) => ({
+      date: formatDateDE(d.date),
+      title: d.title,
+    }));
+
+    return {
+      ownerName: displayName,
+      updatedAtIso: state.updatedAt,
+      age: state.age,
+      targetAge: state.targetAge,
+      horizonYears: heroHorizonYears,
+      maritalLabel: heroIsMarried ? 'Verheiratet / Eingetr. Lebensp.' : 'Ledig',
+      gueterstandLabel: !heroIsMarried
+        ? '– (Ledig)'
+        : state.erbFamilyStatus === 'marriedGuetertrennung'
+          ? 'Gütertrennung'
+          : 'Zugewinngemeinschaft',
+      childrenCount: kidsCount,
+      churchTaxPct: taxKiStPct,
+      bundeslandLabel: `${heroStateMeta.name} (${formatPercent(heroStateMeta.grEStPct, 1, 1)} GrESt)`,
+      savingsDynamicPct: activeSavingsEscalation,
+      inflationPct: projInfl,
+      pensionAge: firePensionAge,
+      pensionNetTodayEuro: pensionNetToday,
+
+      grossAssetsEuro: Math.round(wealthAgg.grossAssets),
+      debtsEuro: Math.round(wealthAgg.totalDebts),
+      netWorthEuro: Math.round(wealthAgg.netWorth),
+      targetCapitalEuro: Math.round(state.targetCapital),
+      monthlyNetEuro: Math.round(state.monthlyNet),
+      monthlyFixedEuro: Math.round(state.monthlyFixed),
+      monthlyFreeEuro: Math.round(fcFreeMonthly),
+      monthlySavingsEuro: Math.round(state.monthlySavings),
+      savingsRatePct,
+      weightedReturnPct: weightedPlanReturn,
+      realReturnPct: realPlanReturnPct,
+      emergencyCurrentEuro: Math.round(currentNotgroschenEuro),
+      emergencyTargetEuro: Math.round(emergencyTargetEuro),
+      emergencyMonths: state.emergencyTargetMonths,
+      reserveCurrentEuro: Math.round(currentReserveEuro),
+      investedCapitalEuro: Math.round(investedCapitalEuro),
+      wealthRows,
+      fundamentStrongCount,
+      fundamentTotalChecks: 6,
+
+      trackerPositions,
+      trackerTotalValueEuro: portfolioAgg.totalValueEuro,
+      trackerCostBasisEuro: hasTrackerKnownCostBasis ? portfolioAgg.totalCostBasisEuro : null,
+      trackerGainEuro: hasTrackerKnownCostBasis ? portfolioAgg.totalGainEuro : null,
+      trackerGainPct: hasTrackerKnownCostBasis ? portfolioAgg.totalGainPct : null,
+      trackerWeightedTerPct: portfolioAgg.weightedEtfTerPct,
+      trackerAnnualDividendEuro: portfolioAgg.expectedAnnualDividendEuro,
+      trackerDividendYieldPct:
+        portfolioAgg.totalValueEuro > 0
+          ? (portfolioAgg.expectedAnnualDividendEuro / portfolioAgg.totalValueEuro) * 100
+          : 0,
+      trackerYocPct:
+        hasTrackerKnownCostBasis && portfolioAgg.totalCostBasisEuro > 0
+          ? (portfolioAgg.expectedAnnualDividendEuro / portfolioAgg.totalCostBasisEuro) * 100
+          : null,
+      trackerXirrPct: xirrRes.izfPct,
+      trackerTtwrorPct: ttwrorRes.ttwrorPct,
+      trackerTopHoldings,
+      trackerUsSharePct: portfolioXRay.usPct,
+
+      entryInvestAmountEuro: Math.round(entryBaseAmount),
+      entryDurationLabel: `${entryDurMonths} Monate`,
+      entryCadenceLabel:
+        state.entryCadence === 'biweekly'
+          ? '14-tägig'
+          : state.entryCadence === 'quarterly'
+            ? 'Quartalsweise'
+            : 'Monatlich',
+      entryLumpSumEndEuro: Math.round(entryLumpSumEndEuro),
+      entryDcaEndEuro: Math.round(entryDcaEndEuro),
+      entryWaitCashEndEuro: Math.round(entryWaitCashEndEuro),
+
+      costHorizonYears: costHorizon,
+      costEtfFeePct,
+      costBankFeePct,
+      costEtfEndEuro: Math.round(costEtfEnd),
+      costBankEndEuro: Math.round(costBankEnd),
+      costFeeDragEuro: Math.round(costFeeDragEuro),
+      costLostWorkMonths,
+      subscriptionsMonthlyEuro: Math.round(subscriptionsMonthlyEuro),
+      subscriptionsCount: subsList.length,
+      challenge100GainEuro: Math.max(0, Math.round(challenge100Plus - challenge100Base)),
+
+      activeLifeEvents,
+      lifePlanEndWithEventsEuro: Math.round(lifePlanEndWithEventsEuro),
+      lifePlanDeltaEuro: Math.round(lifePlanEndWithEventsEuro - baseLifePlanEnd),
+      activeGoalsCount: goalsList.length,
+      activeGoalsTargetSumEuro: Math.round(activeGoalsTargetSumEuro),
+      activeGoalsSavedSumEuro: Math.round(activeGoalsSavedSumEuro),
+
+      immoHorizonYears: immoYears,
+      immoPurchasePriceEuro: Math.round(rvb.purchasePrice),
+      immoEquityEuro: Math.round(rvb.equity),
+      immoClosingCostsEuro,
+      immoLoanEuro,
+      immoInterestRatePct: rvb.interestRatePct,
+      immoRepaymentPct: rvb.repaymentRatePct,
+      immoFixedYears,
+      immoMonthlyRateY1Euro: immoRateY1,
+      immoFollowupRateEuro,
+      immoMonthlyRentEuro: Math.round(rvb.monthlyRent),
+      immoBreakEvenRentEuro,
+      immoBuyEndNetEuro,
+      immoRentEndNetEuro,
+      immoWinnerSummary,
+
+      projHorizonYears: activeProjYears,
+      projBaseReturnPct: activeBaseReturn,
+      projContribTotalEuro: Math.round(projPlanRes.contributions),
+      projLowEndEuro: Math.round(projLowRes.total),
+      projPlanEndEuro: Math.round(projPlanRes.total),
+      projHighEndEuro: Math.round(projHighRes.total),
+      projTargetHitYear: extendedTargetHitYear,
+      projCoastFireTodayEuro,
+      mcP10Euro,
+      mcP50Euro,
+      mcP90Euro,
+      mcSuccessProbPct,
+
+      stressMarketDropPct,
+      stressDepotDropPct,
+      stressLossTodayEuro,
+      stressLossAtTargetEuro,
+      stressTroughEuro,
+      stressRecoveryWithSavingsLabel: fmtMonths(recWithM),
+      stressRecoveryNoSavingsLabel: fmtMonths(recNoM),
+      stressJobLossMonths: jobMonths,
+      stressJobLossCovered: jobGapTotal <= currentNotgroschenEuro,
+
+      leverPlus150SaveDeltaEuro,
+      leverPlus3YearsDeltaEuro,
+      leverPlus1PctReturnDeltaEuro,
+      customAllocSummary,
+      customPlanEndEuro: Math.round(customEnd.total),
+
+      fireSwrPct,
+      fireSpendingTodayEuro,
+      fireExitAge,
+      coastFireTargetEuro,
+      baristaFireTargetEuro,
+      fullFireTargetEuro,
+      pensionGapTodayEuro,
+      pensionGapAtStartNominalEuro,
+      pensionRequiredPreserveEuro,
+      pensionRequiredDepleteEuro,
+      bucketCashYears: bCashYrs,
+      bucketReserveYears: bResYrs,
+      bucketCashEuro,
+      bucketReserveEuro,
+      bucketEquityEuro,
+
+      taxKiStPct,
+      taxAbgeltungEffEtfPct: effEtfTaxRate * 100,
+      fifoSplitYears,
+      fifoWithdrawalEuro,
+      fifoTaxSingleDepotEuro,
+      fifoTaxSplitDepotEuro,
+      fifoTaxDeferredEuro,
+      vorabBasiszinsPct: vpBasiszins,
+      vorabAfterTfsEuro,
+      vorabEstimatedTaxEuro,
+      fsaAllowanceTotalEuro: heroFsaLimitEuro,
+      fsaDistributedEuro: heroFsaTotalEuro,
+      fsaCashInterestHintEuro: Math.round(fundamentCashInterestEstEuro),
+      gen1EndEuro,
+      gen2EndEuro,
+      gen3EndEuro,
+      erbTransferModeLabel:
+        state.erbTransferMode === 'inherit' ? 'Erbfall' : 'Schenkung zu Lebzeiten',
+      erbPrimaryAllowanceEuro,
+      erbLegalOrderSummary,
+
+      maturityScorePct: heroMaturityPct,
+      pillars: heroPillars,
+      ipsMaxStockPct: state.ipsMaxStockPct ?? 25,
+      ipsMaxCryptoPct: state.ipsMaxCryptoPct ?? 5,
+      ipsRebalanceLabel,
+      ipsCoolDownHours: state.ipsCoolDownHours ?? 72,
+      modulesDoneCount,
+      modulesTotalCount: MODULES_16.length,
+      emergencyDoneCount: emergencyFolderDoneCount,
+      emergencyTotalCount: emergencyFolderList.length,
+      auditDoneCount: heroAuditDoneCount,
+      auditTotalCount: AUDIT_PROTOCOL_ITEMS.length,
+      manifestSigned: Boolean(state.manifestSigned),
+      recentDecisionsSummary,
+    };
+  }, [
+    state,
+    displayName,
+    heroHorizonYears,
+    heroIsMarried,
+    heroStateMeta,
+    activeSavingsEscalation,
+    wealthItemsList,
+    wealthAgg,
+    emergencyTargetEuro,
+    currentNotgroschenEuro,
+    currentReserveEuro,
+    investedCapitalEuro,
+    savingsRatePct,
+    weightedPlanReturn,
+    realPlanReturnPct,
+    emergencyFolderList.length,
+    emergencyFolderDoneCount,
+    activePortfolioState,
+    portfolioAgg,
+    portfolioXRay,
+    hasTrackerKnownCostBasis,
+    activeProjYears,
+    activeBaseReturn,
+    extendedTargetHitYear,
+    customEnd.total,
+    heroFsaLimitEuro,
+    heroFsaTotalEuro,
+    fundamentCashInterestEstEuro,
+    heroMaturityPct,
+    heroPillars,
+    modulesDoneCount,
+    heroAuditDoneCount,
+  ]);
 
   // SVG-Geometrie Vergleichskurve Tab 5
   const cmpW = 640;
@@ -1478,118 +5786,165 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
           cursor: pointer;
         }
 
-        @media screen {
-          .wb-tab-hidden { display: none !important; }
+        :root {
+          --yc-mobile-nav-h: 64px;
         }
 
-        @media print {
-          @page { size: A4; margin: 14mm; }
-          html, body, .wb-root {
-            background: #ffffff !important;
-            color: #1a1a1a !important;
-            -webkit-print-color-adjust: exact;
-            print-color-adjust: exact;
+        @media screen {
+          .wb-tab-hidden { display: none !important; }
+          .wb-root select:not([multiple]):not(.bg-transparent) {
+            height: 44px;
+            padding-top: 0;
+            padding-bottom: 0;
+            line-height: 44px;
           }
-          .wb-no-print { display: none !important; }
-          .wb-tab-hidden { display: block !important; }
-          .wb-print-block { display: block !important; page-break-inside: avoid; break-inside: avoid; margin-bottom: 18px !important; }
-          .wb-print-section-title { display: block !important; }
-          .wb-card {
-            background: #ffffff !important;
-            border: 1px solid #d4ccc3 !important;
+        }
+
+        @media screen and (max-width: 1023px) {
+          .wb-mobile-flat-sub {
+            border: 0 !important;
+            border-top: 1px solid rgba(255, 255, 255, 0.07) !important;
+            border-radius: 0 !important;
+            background: transparent !important;
+            padding: 1rem 0 0 0 !important;
             box-shadow: none !important;
-            color: #1a1a1a !important;
           }
-          .wb-print-muted { color: #555555 !important; }
-          .wb-print-accent { color: #9a5540 !important; }
-          .wb-print-ink { color: #1a1a1a !important; }
-          .wb-print-bg-soft { background: #f8f5f1 !important; border-color: #d4ccc3 !important; }
-          input, textarea, select {
-            background: #f8f5f1 !important;
-            color: #1a1a1a !important;
-            border: 1px solid #cfc7be !important;
+          .wb-mobile-flat-sub-no-top {
+            border: 0 !important;
+            border-radius: 0 !important;
+            background: transparent !important;
+            padding: 0.25rem 0 0 0 !important;
+            box-shadow: none !important;
+          }
+        }
+        @media screen and (min-width: 1024px) {
+          .wb-quiet-info [data-info-tooltip='true'] {
+            opacity: 0.6;
+            border-color: rgba(224, 147, 122, 0.25);
+            color: rgba(224, 147, 122, 0.72);
+            background-color: rgba(224, 147, 122, 0.04);
+          }
+          .wb-quiet-info [data-info-tooltip='true']:hover,
+          .wb-quiet-info [data-info-tooltip='true']:focus-visible {
+            opacity: 1;
+            border-color: rgba(224, 147, 122, 0.9);
+            color: #e0937a;
+            background-color: rgba(224, 147, 122, 0.15);
           }
         }
       `}</style>
 
-      {/* Ruhige Top Sticky Action-Bar */}
+      {/* Eigenständige Kupfer-Scroll-Fortschrittslinie (1:1 wie App.tsx) */}
+      <div
+        aria-hidden="true"
+        className={`wb-no-print fixed top-0 left-0 right-0 h-[2px] z-[110] bg-[#0a0a0a]/80 pointer-events-none overflow-hidden transition-opacity duration-150 ${
+          scrollProgress > 0.005 ? 'opacity-100' : 'opacity-0'
+        }`}
+      >
+        <div
+          className="h-full w-full origin-left bg-gradient-to-r from-[#c07a63] via-[#e0937a] to-[#efe7dd]"
+          style={{ transform: `translate3d(0,0,0) scaleX(${scrollProgress})` }}
+        />
+      </div>
+
+      {/* Top Sticky Navbar (Desktop lg+ unverändert; auf Mobil < lg ausgeblendet und ruhig im Drawer & Dashboard-Ende verlinkt) */}
       <header
         ref={headerRef}
-        className="wb-no-print sticky top-0 z-[100] border-b border-white/5 bg-[#111111]/95 backdrop-blur-xl shadow-[0_10px_30px_-15px_rgba(0,0,0,0.8)]"
+        className={`wb-no-print hidden lg:block lg:sticky lg:top-0 z-[100] lg:bg-[#100d0b]/[0.94] lg:backdrop-blur-md lg:border-b lg:border-[#e0937a]/[0.14] lg:shadow-[0_8px_28px_rgba(0,0,0,0.38)] transition-[background-color,box-shadow] duration-300 ease-out ${
+          isScrolled ? 'lg:bg-[#100d0b]/[0.94]' : ''
+        }`}
       >
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:px-6 sm:py-3 lg:px-10">
-          <div className="flex items-center gap-1.5 sm:gap-4 min-w-0 shrink-0">
-            <button
-              type="button"
-              onClick={onBack}
-              className="flex items-center shrink-0 cursor-pointer hover:scale-105 transition-transform"
-              aria-label="Zurück zur Startseite"
-            >
-              {!logoError ? (
-                <img
-                  src={LOGO_SRC}
-                  alt="Yagibasan Capital"
-                  onError={() => setLogoError(true)}
-                  className="h-8 w-8 sm:h-11 sm:w-11 object-contain drop-shadow-[0_0_10px_rgba(224,147,122,0.2)]"
-                />
-              ) : (
-                <span className="font-serif-elegant text-sm font-bold text-[#e0937a]">YC</span>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={onBack}
-              className="inline-flex min-h-[38px] sm:min-h-[40px] items-center gap-1 sm:gap-1.5 rounded-sm border border-[#e0937a]/35 bg-[#1a1a1a]/90 px-2 sm:px-4 py-1.5 text-[10.5px] min-[410px]:text-xs sm:text-sm font-medium text-[#efe7dd] hover:border-[#e0937a] hover:text-[#e0937a] hover:bg-[#e0937a]/10 transition cursor-pointer whitespace-nowrap"
-            >
-              <ArrowLeft className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0 text-[#e0937a]" />
-              <span className="hidden sm:inline">Zurück zur Startseite</span>
-              <span className="sm:hidden">Startseite</span>
-            </button>
-          </div>
-
+        <div className="mx-auto flex h-16 lg:h-[68px] lg:py-3.5 max-w-[1440px] items-center justify-between gap-3 sm:gap-6 px-3 sm:px-6 xl:px-12">
+          {/* Links: nur reines Brand-Lockup mit viel Luft */}
           <button
             type="button"
-            onClick={onOpenAudit}
-            className="inline-flex min-h-[38px] sm:min-h-[40px] shrink-0 items-center gap-1 sm:gap-2 rounded-sm bg-[#e0937a] px-2.5 min-[410px]:px-3.5 sm:px-5 py-1.5 text-[10.5px] min-[410px]:text-xs sm:text-sm font-bold tracking-[-0.01em] sm:tracking-normal text-[#1a1a1a] shadow-[0_6px_20px_rgba(224,147,122,0.3)] hover:bg-[#efe7dd] hover:-translate-y-0.5 transition-all cursor-pointer whitespace-nowrap"
+            onClick={onBack}
+            className="flex items-center gap-2.5 lg:gap-3 shrink-0 group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e0937a]/70 rounded-sm"
+            aria-label="Zurück zur Startseite"
           >
-            <span>Kostenloses Erstgespräch</span>
-            <ArrowRight className="hidden min-[410px]:block h-3.5 w-3.5 shrink-0" />
+            <img
+              src="/Icon_Verlauf_HighRes.png"
+              alt="Yagibasan Capital Icon"
+              className="h-8 w-8 lg:h-9 lg:w-9 object-contain shrink-0 transition-all duration-300 drop-shadow-[0_0_16px_rgba(224,147,122,0.36)] group-hover:drop-shadow-[0_0_20px_rgba(224,147,122,0.48)]"
+            />
+            <span className="hidden sm:block relative top-[6px] lg:top-0 overflow-hidden shrink-0 aspect-[2.765/1] h-7 lg:h-[30px]">
+              <img
+                src="/YAGIBASAN_CAPITAL_Verlauf_HighRes.png"
+                alt="Yagibasan Capital"
+                className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[114.3%] max-w-none h-auto pointer-events-none select-none transition-all duration-300"
+              />
+            </span>
           </button>
+
+          {/* Rechts: rahmenloser Zurück-Link + primärer Kupfer-CTA */}
+          <div className="flex items-center gap-3 sm:gap-4 lg:gap-6 shrink-0">
+            <button
+              type="button"
+              onClick={onBack}
+              className="inline-flex min-h-[40px] items-center gap-1.5 px-1 text-xs lg:text-sm font-medium text-[#efe7dd]/70 hover:text-[#e0937a] transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e0937a]/70 rounded-sm"
+            >
+              <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden min-[421px]:inline">Zurück zur Startseite</span>
+              <span className="min-[421px]:hidden">Startseite</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenAudit}
+              className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 sm:gap-2 rounded-sm bg-[#e0937a] px-3 sm:px-5 py-1.5 text-[11px] min-[400px]:text-xs sm:text-sm font-bold tracking-[-0.01em] sm:tracking-normal text-[#1a1a1a] shadow-[0_6px_20px_rgba(224,147,122,0.3)] hover:bg-[#efe7dd] hover:-translate-y-0.5 transition-all cursor-pointer whitespace-nowrap"
+            >
+              <span>Kostenloses Erstgespräch</span>
+              <ArrowRight className="hidden sm:block h-3.5 w-3.5 shrink-0" />
+            </button>
+          </div>
         </div>
       </header>
 
-      {/* Hero Kopfbereich mit asymmetrischem Finanz-Dossier-Panel */}
-      <section className="relative overflow-hidden border-b border-[#e0937a]/15 bg-[#1a1a1a] px-4 py-8 sm:px-6 sm:py-11 lg:px-10">
+      {/* Hero Kopfbereich mit asymmetrischem Finanz-Dossier-Panel (PDF über eigenes Quiet-Luxury-PrintDossierView) */}
+      <section className="wb-no-print relative overflow-hidden border-b border-[#e0937a]/15 bg-[#1a1a1a] px-4 py-8 sm:px-6 sm:py-11 lg:px-10">
         <div className="pointer-events-none absolute -top-28 left-1/2 h-72 w-[42rem] -translate-x-1/2 rounded-full bg-[#e0937a]/10 blur-3xl wb-no-print" />
-        <div className="relative z-10 mx-auto max-w-7xl">
+        <div className="relative z-10 mx-auto max-w-[1440px]">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-10 items-end">
-            {/* Linke Typografie */}
-            <div className="lg:col-span-6">
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="wb-print-accent text-[11px] sm:text-xs font-bold uppercase tracking-[0.22em] text-[#e0937a]">
-                  FINANZ-DASHBOARD · WERTE FÜR GENERATIONEN
+            {/* Linke Typografie (Mobil zentriert, Desktop lg: unverändert linksbündig) */}
+            <div className="lg:col-span-6 flex flex-col items-center text-center lg:items-start lg:text-left">
+              {!logoError && (
+                <img
+                  src={LOGO_SRC}
+                  alt="Yagibasan Capital Logo"
+                  onError={() => setLogoError(true)}
+                  className="wb-no-print w-24 sm:w-28 h-auto mb-3 object-contain drop-shadow-[0_0_15px_rgba(224,147,122,0.25)]"
+                />
+              )}
+              <div className="flex flex-wrap items-center justify-center lg:justify-start gap-x-3 gap-y-2">
+                <p className="wb-print-accent text-[11px] sm:text-xs font-bold uppercase tracking-[0.22em] text-[#e0937a] whitespace-nowrap">
+                  WERTE FÜR GENERATIONEN
                 </p>
                 {!isUnlocked ? (
                   <span className="wb-no-print inline-flex items-center gap-1 rounded-full border border-[#e0937a]/35 bg-[#e0937a]/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#e0937a] whitespace-nowrap">
                     <Lock className="h-2.5 w-2.5" /> Vorschau-Modus
                   </span>
                 ) : (
-                  <span className="wb-no-print inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-emerald-300 whitespace-nowrap">
+                  <span className={`wb-no-print inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider whitespace-nowrap ${STATUS_POSITIVE.pill}`}>
                     <Unlock className="h-2.5 w-2.5" /> Mentoring freigeschaltet
                   </span>
                 )}
               </div>
-              <h1 className="wb-print-ink mt-2.5 font-serif-elegant text-3xl sm:text-4xl lg:text-[46px] font-bold leading-[1.12] text-[#efe7dd]">
-                Dein persönliches Finanz-Dashboard
+              <h1 className="wb-print-ink mt-2.5 flex flex-col items-center lg:items-start font-serif-elegant text-3xl sm:text-4xl lg:text-[46px] font-normal tracking-[-0.02em] text-[#efe7dd]">
+                <span className="block font-serif-elegant font-normal not-italic text-[#efe7dd] leading-[1.15]">
+                  Dein persönliches
+                </span>
+                <span className="block w-fit font-serif-elegant font-normal italic bg-gradient-to-r from-[#f3c1ae] via-[#e0937a] to-[#c97a63] bg-clip-text text-transparent drop-shadow-[0_0_18px_rgba(224,147,122,0.22)] leading-[1.18] pb-2.5 -mb-2.5 pr-2 whitespace-nowrap">
+                  Finanz-Dashboard
+                </span>
               </h1>
-              <p className="wb-print-muted mt-3 text-sm sm:text-base font-light leading-relaxed text-[#efe7dd]/80 max-w-xl">
-                Klar strukturiert, nachvollziehbar gerechnet – dein Fundament für ruhige Entscheidungen.
+              <p className="wb-print-muted mt-3 text-sm sm:text-base font-light leading-relaxed text-[#efe7dd]/80 max-w-[56ch] text-balance">
+                Deine komplette Finanzwelt an einem Ort. Vom groben Überblick bis ins letzte Detail. Gebaut, damit du deine eigenen Entscheidungen sicher triffst.
               </p>
             </div>
 
             {/* Rechtes asymmetrisches Finanz-Dossier-Panel */}
             <div className="lg:col-span-6 space-y-3">
-              <div className="wb-card wb-print-bg-soft relative overflow-hidden rounded-2xl border border-[#e0937a]/30 bg-gradient-to-br from-[#181412] via-[#121212] to-[#141414] p-4 sm:p-5 shadow-[0_16px_42px_rgba(0,0,0,0.48)]">
+              <div className={`wb-card wb-print-bg-soft relative overflow-hidden ${SURFACE_STAGE} p-4 sm:p-5`}>
                 <div
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#e0937a]/70 to-transparent wb-no-print"
@@ -1599,40 +5954,46 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                 <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/10">
                   <span
                     className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.16em] whitespace-nowrap ${
-                      isPersonalProfile
-                        ? 'border-emerald-400/35 bg-emerald-500/10 text-emerald-300'
+                      isUnlocked
+                        ? STATUS_POSITIVE.pill
                         : 'border-[#e0937a]/40 bg-[#e0937a]/10 text-[#e0937a]'
                     }`}
                   >
-                    {isPersonalProfile ? 'Persönliches Profil' : 'Muster-Profil'}
+                    {isUnlocked ? 'Persönliches Profil' : 'Beispiel-Profil'}
                   </span>
                   <span className="wb-print-muted text-[11px] font-medium text-[#efe7dd]/75 tabular-nums whitespace-nowrap">
                     Stand: {formatDateDE(state.updatedAt)}
                   </span>
                 </div>
 
-                {/* Persönliche Begrüßung + Link zum Name-Feld */}
-                <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2">
-                  <p className="wb-print-ink font-serif-elegant text-2xl sm:text-[26px] font-bold text-[#efe7dd] leading-tight">
-                    Hallo {displayName}
+                {/* Persönliche Begrüßung + Link zum Name-Feld + ruhige Kontext-Unterzeile */}
+                <div className="mt-3 space-y-1">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <p className="wb-print-ink font-serif-elegant text-2xl sm:text-[26px] font-bold text-[#efe7dd] leading-tight">
+                      {cleanName ? `Hallo ${cleanName}` : 'Hallo'}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleFocusNameInput}
+                      className="wb-no-print min-h-[32px] text-[11px] font-semibold text-[#e0937a] hover:text-[#efe7dd] underline underline-offset-4 transition cursor-pointer bg-transparent border-0"
+                    >
+                      {showEnterNameCta ? 'Eigenen Namen eintragen →' : 'Name ändern'}
+                    </button>
+                  </div>
+                  <p className="wb-print-muted text-[11.5px] text-[#efe7dd]/[0.68] tabular-nums leading-snug">
+                    Alter {state.age} → Zielalter {state.targetAge} ({heroHorizonYears}&nbsp;J.) ·{' '}
+                    {heroIsMarried ? 'Verheiratet' : 'Ledig'} · {heroStateMeta.name}
                   </p>
-                  <button
-                    type="button"
-                    onClick={handleFocusNameInput}
-                    className="wb-no-print text-[11px] font-semibold text-[#e0937a] hover:text-[#efe7dd] underline underline-offset-4 transition cursor-pointer bg-transparent border-0"
-                  >
-                    Namen ändern
-                  </button>
                 </div>
 
                 {/* 2-Spalten-KPI-Zeile */}
                 <div className="mt-4 grid grid-cols-2 gap-4 pt-3 border-t border-white/10">
                   <div>
                     <p className="wb-print-muted text-[10px] font-semibold uppercase tracking-wider text-[#efe7dd]/70">
-                      Gesamtvermögen
+                      {wealthAgg.totalDebts > 0 ? 'Nettovermögen' : 'Gesamtvermögen'}
                     </p>
                     <p className="wb-print-accent mt-0.5 font-serif-elegant text-xl sm:text-2xl font-bold text-[#e0937a] tabular-nums">
-                      {formatEuro(state.startCapital)}
+                      {formatEuro(wealthAgg.totalDebts > 0 ? wealthAgg.netWorth : wealthAgg.grossAssets)}
                     </p>
                   </div>
                   <div className="text-right">
@@ -1669,24 +6030,99 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                     </span>
                   </div>
                 </div>
+
+                {/* Kompakte 4er-Mini-Kennzahlenleiste (live aus Fundament & Regeln) */}
+                <div className="mt-3.5 grid grid-cols-2 sm:grid-cols-4 gap-2 pt-3 border-t border-white/10 tabular-nums">
+                  <div className="rounded-xl border border-white/[0.08] bg-[#141312] px-2.5 py-2">
+                    <p className="text-[9.5px] font-semibold uppercase tracking-wider text-[#efe7dd]/55 truncate">
+                      Sparquote
+                    </p>
+                    <p className="mt-0.5 text-xs sm:text-[13px] font-bold text-[#efe7dd]">
+                      {formatPercent(savingsRatePct, 1, 1)}
+                    </p>
+                    <p className="text-[10px] text-[#efe7dd]/55 truncate">
+                      {formatEuro(state.monthlySavings)}/Mt.
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-white/[0.08] bg-[#141312] px-2.5 py-2">
+                    <p className="text-[9.5px] font-semibold uppercase tracking-wider text-[#efe7dd]/55 truncate">
+                      Notgroschen
+                    </p>
+                    <p
+                      className={`mt-0.5 text-xs sm:text-[13px] font-bold ${
+                        emergencyProgressPct >= 100
+                          ? STATUS_POSITIVE.text
+                          : 'text-[#efe7dd]'
+                      }`}
+                    >
+                      {Math.round(emergencyProgressPct)}&nbsp;%
+                    </p>
+                    <p className="text-[10px] text-[#efe7dd]/55 truncate">
+                      {formatEuro(currentNotgroschenEuro)} / {formatEuro(emergencyTargetEuro)}
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-white/[0.08] bg-[#141312] px-2.5 py-2">
+                    <p className="text-[9.5px] font-semibold uppercase tracking-wider text-[#efe7dd]/55 truncate">
+                      Modell-Rendite
+                    </p>
+                    <p className="mt-0.5 text-xs sm:text-[13px] font-bold text-[#e0937a]">
+                      {formatPercent(weightedPlanReturn, 2, 2)}
+                    </p>
+                    <p className="text-[10px] text-[#efe7dd]/55 truncate">p. a. (Mix)</p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleSelectTab('regeln')}
+                    title="Zum 6-Säulen-Yagibasan-Score in Tab 12 (Regeln & Audit) springen"
+                    className="group min-h-[44px] rounded-xl border border-[#e0937a]/45 bg-[#161312] px-2.5 py-2 text-left hover:border-[#e0937a]/70 hover:bg-[#e0937a]/[0.12] transition cursor-pointer"
+                  >
+                    <p className="flex items-center justify-between gap-1 text-[9.5px] font-semibold uppercase tracking-[0.06em] text-[#e0937a]/85 whitespace-nowrap">
+                      <span className="whitespace-nowrap">Yagibasan-Score</span>
+                      <ArrowRight className="h-3 w-3 shrink-0 transition-transform group-hover:translate-x-0.5" />
+                    </p>
+                    <p className="mt-0.5 text-xs sm:text-[13px] font-bold text-[#efe7dd]">
+                      {heroMaturityPct}&nbsp;%
+                    </p>
+                    <p className="text-[10px] text-[#e0937a]/85 truncate">→ Tab 12</p>
+                  </button>
+                </div>
               </div>
 
-              {/* 3 gleich hohe Pill-Buttons */}
-              <div className="wb-no-print grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {/* 4 ruhige Pill-Buttons (durchgehend min-h-[44px]) */}
+              <div className="wb-no-print grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={handlePdfClick}
-                  className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-full border border-white/15 bg-[#111111]/90 px-3.5 py-2 text-xs font-medium text-[#efe7dd] hover:border-[#e0937a]/55 hover:text-[#e0937a] hover:bg-[#e0937a]/10 transition cursor-pointer whitespace-nowrap"
+                  title="Kompaktes A4-Finanz-Dossier drucken / als PDF speichern (Tipp im Druckdialog: ‚Kopf- und Fußzeilen‘ deaktivieren)"
+                  className="inline-flex min-h-[44px] sm:flex-1 items-center justify-center gap-1.5 rounded-full border border-white/15 bg-[#111111]/90 px-3 py-2 text-xs font-medium text-[#efe7dd] hover:border-[#e0937a]/55 hover:text-[#e0937a] hover:bg-[#e0937a]/10 transition cursor-pointer whitespace-nowrap"
                 >
                   <Printer className="h-3.5 w-3.5 shrink-0 text-[#e0937a]" />
                   <span>Als PDF speichern</span>
                   {!isUnlocked && <Lock className="h-3 w-3 shrink-0 text-[#e0937a]/85" />}
                 </button>
 
+                {TAB_GUIDES[activeTab] && (
+                  <button
+                    type="button"
+                    onClick={handleShowGuide}
+                    className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border px-3 py-2 text-xs font-medium transition cursor-pointer whitespace-nowrap ${
+                      !isGuideDismissed
+                        ? 'border-[#e0937a]/55 bg-[#e0937a]/[0.12] text-[#efe7dd]'
+                        : 'border-white/15 bg-[#111111]/90 text-[#efe7dd]/90 hover:border-[#e0937a]/50 hover:text-[#efe7dd]'
+                    }`}
+                  >
+                    <HelpCircle className="h-3.5 w-3.5 shrink-0 text-[#e0937a]" />
+                    <span>Anleitung</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={handleResetClick}
-                  className={`inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-medium transition cursor-pointer whitespace-nowrap ${
+                  className={`inline-flex min-h-[44px] sm:flex-1 items-center justify-center gap-1.5 rounded-full border px-3 py-2 text-xs font-medium transition cursor-pointer whitespace-nowrap ${
                     confirmReset
                       ? 'border-[#e0937a] bg-[#e0937a]/20 text-[#efe7dd]'
                       : 'border-white/15 bg-[#111111]/90 text-[#efe7dd]/90 hover:border-[#e0937a]/50 hover:text-[#efe7dd]'
@@ -1700,7 +6136,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                   <button
                     type="button"
                     onClick={handleOpenCodeModal}
-                    className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-full border border-[#e0937a]/45 bg-[#e0937a]/12 px-3.5 py-2 text-xs font-semibold text-[#e0937a] hover:bg-[#e0937a] hover:text-[#111111] transition cursor-pointer whitespace-nowrap"
+                    className="inline-flex min-h-[44px] sm:flex-1 items-center justify-center gap-1.5 rounded-full border border-[#e0937a]/45 bg-[#e0937a]/[0.12] px-3 py-2 text-xs font-semibold text-[#e0937a] hover:bg-[#e0937a] hover:text-[#111111] transition cursor-pointer whitespace-nowrap"
                   >
                     <KeyRound className="h-3.5 w-3.5 shrink-0" />
                     <span>Mentoring-Zugang</span>
@@ -1709,9 +6145,9 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                   <button
                     type="button"
                     onClick={handleLockDashboard}
-                    className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-500/10 px-3.5 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20 transition cursor-pointer whitespace-nowrap"
+                    className="inline-flex min-h-[44px] sm:flex-1 items-center justify-center gap-1.5 rounded-full border border-white/15 bg-[#1a1a1a] px-3 py-2 text-xs font-medium text-[#efe7dd]/80 hover:border-[#e0937a]/50 hover:text-[#efe7dd] transition cursor-pointer whitespace-nowrap"
                   >
-                    <Unlock className="h-3.5 w-3.5 shrink-0" />
+                    <Unlock className="h-3.5 w-3.5 shrink-0 text-[#efe7dd]/65" />
                     <span>Sperren</span>
                   </button>
                 )}
@@ -1721,78 +6157,389 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
         </div>
       </section>
 
-      {/* Sticky Sub-Header: Mobile 3×2-Grid, Desktop einzeilige zentrierte Pill-Leiste */}
-      <nav
-        aria-label="Finanz-Dashboard Bereiche"
-        style={{ top: `${headerHeight}px` }}
-        className="wb-no-print sticky z-[90] border-b border-white/10 bg-[#111111]/95 backdrop-blur-xl"
-      >
-        <div className="mx-auto max-w-7xl px-3 py-2 sm:px-6 lg:px-10">
-          <div className="grid grid-cols-3 gap-1.5 md:hidden" role="tablist">
-            {TABS.map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
-              return (
+      {/* Mobile & Tablet (< lg): Einzige schmale Sticky-Bereichs-Leiste (z-20) — Drawer als eigenes Fixed-Portal außerhalb (z-50 / z-[55]) */}
+      {(() => {
+        const activeMod =
+          ENABLED_MODULES.find((m) => m.id === activeTab) ?? ENABLED_MODULES[0];
+        const activeGroup =
+          ENABLED_GROUPS.find((g) => g.id === activeMod.groupId) ?? ENABLED_GROUPS[0];
+        const ActiveIcon = activeMod.icon;
+        return (
+          <>
+          <nav
+            aria-label="Finanz-Dashboard Bereiche (Mobil)"
+            className="wb-no-print sticky top-0 z-20 border-b border-[#e0937a]/[0.14] bg-[#0d0b09]/[0.94] backdrop-blur-md lg:hidden"
+          >
+            <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2.5 px-3.5 py-2 sm:px-6">
+              <div className="flex items-center gap-2 min-w-0">
                 <button
-                  key={tab.id}
                   type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-xl border px-1.5 py-2 text-[11px] font-semibold leading-none transition-all cursor-pointer ${
-                    isActive
-                      ? 'border-[#e0937a]/70 bg-[#e0937a]/15 text-[#efe7dd] shadow-[0_0_16px_rgba(224,147,122,0.18)]'
-                      : 'border-white/5 bg-[#161616]/80 text-[#efe7dd]/65 hover:text-[#efe7dd]'
-                  }`}
+                  onClick={onBack}
+                  aria-label="Zurück zur Startseite"
+                  title="Zurück zur Startseite"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#e0937a]/30 bg-[#161210] p-1 shadow-[inset_0_1px_0_rgba(244,237,227,0.06)] transition hover:border-[#e0937a]/55 active:scale-95 cursor-pointer"
                 >
-                  <Icon
-                    className={`h-4 w-4 shrink-0 ${isActive ? 'text-[#e0937a]' : 'text-[#efe7dd]/50'}`}
+                  <YagibasanLogoSvg
+                    size={26}
+                    variant="onDark"
+                    className="h-[26px] w-[26px]"
                   />
-                  <span className="truncate max-w-full">{tab.mobileLabel}</span>
                 </button>
-              );
-            })}
-          </div>
+                <div className="min-w-0">
+                  <p className="text-[9.5px] font-semibold uppercase tracking-[0.12em] sm:tracking-[0.18em] text-[#e0937a]/85 leading-tight">
+                    <span className="sm:hidden">
+                      {activeGroup.id === 'freiheit' ? 'III · FREIHEIT & STEUER' : activeGroup.label}
+                    </span>
+                    <span className="hidden sm:inline">{activeGroup.label}</span>
+                  </p>
+                  <p className="text-xs font-semibold text-[#efe7dd] truncate leading-tight mt-0.5 flex items-center gap-1.5">
+                    <ActiveIcon className="h-3.5 w-3.5 shrink-0 text-[#e0937a]/85" />
+                    <span className="truncate">{activeMod.desktopLabel}</span>
+                  </p>
+                </div>
+              </div>
 
-          <div className="hidden md:flex items-center justify-center">
-            <div
-              className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-[#161616]/80 p-1"
-              role="tablist"
-            >
-              {TABS.map((tab) => {
-                const Icon = tab.icon;
-                const isActive = activeTab === tab.id;
-                return (
+              <button
+                type="button"
+                aria-expanded={isMobileNavOpen}
+                aria-controls="wb-mobile-drawer"
+                onClick={() => setIsMobileNavOpen((prev) => !prev)}
+                className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-[#e0937a]/35 bg-[#161210] px-3 py-2 text-xs font-semibold text-[#efe7dd] shadow-[inset_0_1px_0_rgba(244,237,227,0.05)] hover:border-[#e0937a] hover:bg-[#e0937a]/[0.12] transition cursor-pointer whitespace-nowrap"
+              >
+                <span>Bereiche ({ENABLED_MODULES.length})</span>
+                <ChevronDown
+                  className={`h-4 w-4 text-[#e0937a] transition-transform ${
+                    isMobileNavOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+            </div>
+          </nav>
+
+          {isMobileNavOpen && (
+            <>
+              <div
+                aria-hidden="true"
+                onClick={() => setIsMobileNavOpen(false)}
+                className="wb-no-print fixed inset-0 z-50 bg-black/70 backdrop-blur-[2px] lg:hidden"
+              />
+              <div
+                id="wb-mobile-drawer"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Dashboard-Bereiche auswählen"
+                className="wb-no-print fixed inset-x-0 top-0 z-[55] max-h-[88vh] flex flex-col border-b border-[#e0937a]/30 bg-[#14110f] shadow-[0_24px_48px_rgba(0,0,0,0.85)] lg:hidden"
+              >
+                {/* Fixierter Drawer-Kopf mit ← Startseite & × */}
+                <div className="shrink-0 flex items-center justify-between gap-2 border-b border-white/10 px-4 py-2.5 sm:px-6 bg-[#14110f]">
                   <button
-                    key={tab.id}
                     type="button"
-                    role="tab"
-                    aria-selected={isActive}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`inline-flex min-h-[40px] items-center gap-2 rounded-full px-4 py-1.5 text-xs lg:text-sm font-semibold whitespace-nowrap transition-all cursor-pointer ${
-                      isActive
-                        ? 'bg-[#e0937a]/18 text-[#efe7dd] border border-[#e0937a]/65 shadow-[0_0_18px_rgba(224,147,122,0.2)]'
-                        : 'border border-transparent text-[#efe7dd]/65 hover:bg-white/[0.04] hover:text-[#efe7dd]'
-                    }`}
+                    onClick={() => {
+                      setIsMobileNavOpen(false);
+                      onBack();
+                    }}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/[0.12] bg-[#1a1613] px-3 text-[12px] font-medium text-[#f4ede3]/90 hover:border-[#e0937a]/45 hover:text-[#e0937a] transition cursor-pointer whitespace-nowrap"
                   >
-                    <Icon
-                      className={`h-4 w-4 shrink-0 ${isActive ? 'text-[#e0937a]' : 'text-[#efe7dd]/50'}`}
-                    />
-                    <span>{tab.desktopLabel}</span>
+                    <ArrowLeft className="h-3.5 w-3.5 shrink-0 text-[#e0937a]" />
+                    <span>Startseite</span>
                   </button>
-                );
-              })}
+                  <span className="text-[10.5px] font-bold uppercase tracking-[0.18em] text-[#e0937a] truncate">
+                    Bereiche ({ENABLED_MODULES.length})
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Menü schließen"
+                    onClick={() => setIsMobileNavOpen(false)}
+                    className="inline-flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-xl border border-white/[0.12] bg-[#1a1613] text-[#efe7dd]/80 hover:border-[#e0937a]/50 hover:text-[#e0937a] transition cursor-pointer"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                {/* Scrollbarer Mittelteil (kompakt, alle 12 Bereiche schnell erfassbar) */}
+                <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-2.5 sm:px-6 space-y-2.5">
+                  {/* Kompakter Status- & Fortschritts-Block */}
+                  <div className="rounded-xl border border-white/[0.08] bg-[#1a1613]/80 px-3 py-2 space-y-2">
+                    <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                      <span className="inline-flex items-center gap-1.5 font-semibold uppercase tracking-wider text-[#efe7dd]/65">
+                        <span>Fortschritt</span>
+                        <InfoTooltip
+                          title="Dein Fortschritt"
+                          text="Zeigt dir deinen Umsetzungsstand über die 16 Mentoring-Module (in Regeln & Audit) und deinen Notfall-Ordner (in Vermächtnis)."
+                        />
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold whitespace-nowrap ${
+                          isUnlocked
+                            ? `border ${STATUS_POSITIVE.pill}`
+                            : 'border border-[#e0937a]/35 bg-[#e0937a]/10 text-[#e0937a]'
+                        }`}
+                      >
+                        {isUnlocked ? 'Freigeschaltet' : 'Vorschau-Modus'}
+                      </span>
+                    </div>
+                    {isUnlocked && (
+                      <div className="grid grid-cols-2 gap-2 text-[10px] tabular-nums">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleSelectTab('regeln');
+                            setIsMobileNavOpen(false);
+                          }}
+                          className="min-h-[40px] rounded-lg border border-white/10 bg-[#14110f] px-2.5 py-1.5 text-left hover:border-[#e0937a]/45 transition cursor-pointer"
+                        >
+                          <div className="flex items-center justify-between text-[#efe7dd]/75 mb-1">
+                            <span className="truncate">16 Module</span>
+                            <span className="inline-flex items-center gap-0.5 font-bold text-[#e0937a] shrink-0">
+                              {modulesDoneCount}/16
+                              <ChevronRight className="h-3 w-3" />
+                            </span>
+                          </div>
+                          <div className="h-1 w-full overflow-hidden rounded-full bg-white/10">
+                            <div
+                              className="h-full rounded-full bg-[#e0937a]"
+                              style={{ width: `${modulesProgressPct}%` }}
+                            />
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleSelectTab('vermaechtnis');
+                            setIsMobileNavOpen(false);
+                          }}
+                          className="min-h-[40px] rounded-lg border border-white/10 bg-[#14110f] px-2.5 py-1.5 text-left hover:border-[#e0937a]/45 transition cursor-pointer"
+                        >
+                          <div className="flex items-center justify-between text-[#efe7dd]/75 mb-1">
+                            <span className="truncate">Notfall-Ordner</span>
+                            <span className="inline-flex items-center gap-0.5 font-bold text-[#f3c1ae] shrink-0">
+                              {emergencyFolderDoneCount}/{emergencyFolderList.length}
+                              <ChevronRight className="h-3 w-3" />
+                            </span>
+                          </div>
+                          <div className="h-1 w-full overflow-hidden rounded-full bg-white/10">
+                            <div
+                              className="h-full rounded-full bg-[#f3c1ae]"
+                              style={{ width: `${emergencyFolderPct}%` }}
+                            />
+                          </div>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {ENABLED_GROUPS.map((group) => (
+                    <div key={group.id} className="space-y-0.5">
+                      <p className="px-2 pt-0.5 pb-0.5 text-[9.5px] font-semibold uppercase tracking-[0.2em] text-[#efe7dd]/45">
+                        {group.label}
+                      </p>
+                      <div className="grid grid-cols-2 gap-1 sm:grid-cols-2">
+                        {group.modules.map((mod) => {
+                          const Icon = mod.icon;
+                          const isActive = activeTab === mod.id;
+                          const showLock = !isUnlocked && mod.previewAccess === 'locked';
+                          return (
+                            <button
+                              key={mod.id}
+                              type="button"
+                              onClick={() => {
+                                handleSelectTab(mod.id);
+                                setIsMobileNavOpen(false);
+                              }}
+                              className={`relative flex min-h-[42px] w-full items-center justify-between gap-1.5 rounded-lg px-2.5 py-2 text-left text-[12px] font-medium transition cursor-pointer ${
+                                isActive
+                                  ? 'bg-[#e0937a]/[0.14] text-[#f4ede3] border border-[#e0937a]/35'
+                                  : 'border border-transparent text-[#efe7dd]/[0.78] hover:bg-white/[0.04] hover:text-[#f4ede3]'
+                              }`}
+                            >
+                              <span className="flex items-center gap-2 min-w-0">
+                                <Icon
+                                  className={`h-3.5 w-3.5 shrink-0 ${
+                                    isActive ? 'text-[#e0937a]' : 'text-[#efe7dd]/50'
+                                  }`}
+                                />
+                                <span className="truncate">{mod.desktopLabel}</span>
+                              </span>
+                              {showLock && (
+                                <Lock className="h-3 w-3 shrink-0 text-[#e0937a]/65" />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Fixierte dezente Fußzeile unten im Drawer */}
+                <div className="shrink-0 border-t border-white/10 bg-[#14110f] px-4 py-2.5 sm:px-6 pb-[calc(0.625rem+env(safe-area-inset-bottom))]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMobileNavOpen(false);
+                      onOpenAudit();
+                    }}
+                    className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#e0937a]/40 bg-[#e0937a]/[0.12] px-3.5 text-xs font-semibold text-[#e0937a] hover:bg-[#e0937a]/20 transition cursor-pointer"
+                  >
+                    <span>Kostenloses Erstgespräch</span>
+                    <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+          </>
+        );
+      })()}
+
+      {/* Desktop-Layout: Ruhige linke Sticky-Sidebar + Hauptinhalt rechts */}
+      <div className="wb-print-shell mx-auto max-w-[1440px] px-4 py-7 sm:px-6 sm:py-10 lg:px-10 lg:flex lg:items-start lg:gap-8">
+        <aside
+          aria-label="Finanz-Dashboard Navigation"
+          style={{
+            top: `${headerHeight + 16}px`,
+            maxHeight: `calc(100vh - ${headerHeight + 36}px)`,
+          }}
+          className="wb-no-print hidden lg:block w-[252px] xl:w-[260px] shrink-0 sticky lg:overflow-y-auto rounded-2xl border border-[#e0937a]/[0.16] bg-[linear-gradient(180deg,#15110e_0%,#0f0c0a_100%)] p-3.5 lg:py-3 lg:pb-4 shadow-[inset_0_1px_0_rgba(244,237,227,0.06),0_14px_38px_rgba(0,0,0,0.48)]"
+        >
+          {ENABLED_GROUPS.map((group, groupIdx) => {
+            const dotIdx = group.label.indexOf('·');
+            const romanPart = dotIdx > 0 ? group.label.slice(0, dotIdx).trim() : '';
+            const titlePart = dotIdx > 0 ? group.label.slice(dotIdx + 1).trim() : group.label;
+            return (
+              <div
+                key={group.id}
+                className={`space-y-1 ${
+                  groupIdx > 0 ? 'border-t border-[#e0937a]/[0.10] pt-2.5 mt-2' : ''
+                }`}
+              >
+                <p className="px-2.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#efe7dd]/45 whitespace-nowrap">
+                  {romanPart && (
+                    <>
+                      <span className="text-[#e0937a]/70">{romanPart}</span>
+                      <span className="mx-1 text-[#efe7dd]/30">·</span>
+                    </>
+                  )}
+                  <span>{titlePart}</span>
+                </p>
+                <div className="space-y-0.5" role="tablist" aria-orientation="vertical">
+                  {group.modules.map((mod) => {
+                    const Icon = mod.icon;
+                    const isActive = activeTab === mod.id;
+                    const showLock = !isUnlocked && mod.previewAccess === 'locked';
+                    const globalIdx = ENABLED_MODULES.findIndex((m) => m.id === mod.id);
+                    const numStr = String(globalIdx >= 0 ? globalIdx + 1 : 0).padStart(2, '0');
+                    return (
+                      <button
+                        key={mod.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={isActive}
+                        onClick={() => handleSelectTab(mod.id)}
+                        className={`relative flex min-h-[44px] lg:min-h-[34px] w-full items-center justify-between gap-1.5 rounded-lg px-2.5 py-2 lg:py-1 text-left text-[12.5px] transition-colors cursor-pointer ${
+                          isActive
+                            ? 'border border-[#e0937a]/25 bg-gradient-to-r from-[#e0937a]/[0.14] to-[#e0937a]/[0.03] font-medium text-[#f4ede3] before:absolute before:left-0 before:top-1/2 before:-translate-y-1/2 before:h-4 before:w-[2px] before:rounded-full before:bg-[#e0937a]'
+                            : 'border border-transparent font-medium text-[#efe7dd]/70 hover:bg-[#e0937a]/[0.06] hover:text-[#f4ede3]'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <span
+                            className={`w-[18px] shrink-0 text-[10.5px] font-medium tabular-nums ${
+                              isActive ? 'text-[#e0937a]' : 'text-[#efe7dd]/35'
+                            }`}
+                          >
+                            {numStr}
+                          </span>
+                          <Icon
+                            className={`h-[15px] w-[15px] shrink-0 stroke-[1.6] ${
+                              isActive ? 'text-[#e0937a]' : 'text-[#efe7dd]/45'
+                            }`}
+                          />
+                          <span className="truncate whitespace-nowrap">{mod.desktopLabel}</span>
+                        </span>
+                        {showLock && (
+                          <Lock className="h-3 w-3 shrink-0 text-[#e0937a]/60" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+
+          {/* Ruhiger Status- & Fortschritts-Footer in der Desktop-Sidebar */}
+          <div className="border-t border-[#e0937a]/[0.12] pt-2.5 mt-2.5 px-1 space-y-2">
+            <div className="flex items-center justify-between gap-1.5 text-[10px] px-1">
+              <span className="inline-flex items-center gap-1.5 uppercase tracking-[0.12em] text-[#efe7dd]/55 font-semibold whitespace-nowrap">
+                <span>Dein Fortschritt</span>
+                <InfoTooltip
+                  title="Dein Fortschritt"
+                  text="Zeigt dir deinen Umsetzungsstand über die 16 Mentoring-Module (in Regeln & Audit) und deinen Notfall-Ordner (in Vermächtnis)."
+                />
+              </span>
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold whitespace-nowrap ${
+                  isUnlocked
+                    ? 'border border-[#7ab093]/30 bg-[#7ab093]/10 text-[#7ab093]'
+                    : 'border border-[#e0937a]/35 bg-[#e0937a]/10 text-[#e0937a]'
+                }`}
+              >
+                {isUnlocked ? 'Aktiv' : 'Vorschau'}
+              </span>
+            </div>
+            <div className="space-y-1.5 text-[10.5px] tabular-nums">
+              <button
+                type="button"
+                onClick={() => handleSelectTab('regeln')}
+                className="group w-full rounded-lg border border-[#e0937a]/[0.12] bg-[#0b0908]/70 px-2.5 py-1.5 text-left hover:border-[#e0937a]/30 hover:bg-[#15110e] transition cursor-pointer"
+              >
+                <div className="flex items-center justify-between text-[#efe7dd]/75 mb-1">
+                  <span className="truncate">16-Modul-Checkliste</span>
+                  <span className="inline-flex items-center gap-0.5 font-bold text-[#e0937a] shrink-0">
+                    {modulesDoneCount}/{MODULES_16.length}
+                    <ChevronRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
+                  </span>
+                </div>
+                <div className="h-1 w-full overflow-hidden rounded-full bg-[#efe7dd]/10">
+                  <div
+                    className="h-full rounded-full bg-[#e0937a] transition-all duration-300"
+                    style={{ width: `${modulesProgressPct}%` }}
+                  />
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSelectTab('vermaechtnis')}
+                className="group w-full rounded-lg border border-[#e0937a]/[0.12] bg-[#0b0908]/70 px-2.5 py-1.5 text-left hover:border-[#e0937a]/30 hover:bg-[#15110e] transition cursor-pointer"
+              >
+                <div className="flex items-center justify-between text-[#efe7dd]/75 mb-1">
+                  <span className="truncate">Notfall-Ordner</span>
+                  <span className="inline-flex items-center gap-0.5 font-bold text-[#f3c1ae] shrink-0">
+                    {emergencyFolderDoneCount}/{emergencyFolderList.length}
+                    <ChevronRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
+                  </span>
+                </div>
+                <div className="h-1 w-full overflow-hidden rounded-full bg-[#efe7dd]/10">
+                  <div
+                    className="h-full rounded-full bg-[#f3c1ae] transition-all duration-300"
+                    style={{ width: `${emergencyFolderPct}%` }}
+                  />
+                </div>
+              </button>
             </div>
           </div>
-        </div>
-      </nav>
+        </aside>
 
-      {/* Hauptinhalt */}
-      <main className="mx-auto max-w-7xl px-4 py-7 sm:px-6 sm:py-10 lg:px-10 space-y-10">
+        {/* Hauptinhalt */}
+        <main className="min-w-0 flex-1 space-y-10 pb-[calc(var(--yc-mobile-nav-h)+20px+env(safe-area-inset-bottom))] lg:pb-0">
+          {/* Einheitlicher Scroll-Anker direkt unter dem Hero-Block für jeden Tab-Wechsel */}
+          <div id="dashboard-tab-start" className="scroll-mt-24 lg:scroll-mt-28 !mt-0" />
+
         {/* ======================== TAB 01 · FUNDAMENT ======================== */}
         <section
           aria-hidden={!isTabVisible('fundament')}
-          className={`wb-print-block space-y-6 ${isTabVisible('fundament') ? 'block' : 'wb-tab-hidden'}`}
+          className={`wb-print-block space-y-6 !mt-0 ${isTabVisible('fundament') ? 'block' : 'wb-tab-hidden'}`}
         >
           <div className="hidden wb-print-section-title border-b border-[#d4ccc3] pb-2 mb-4">
             <h2 className="font-serif-elegant text-2xl font-bold text-[#1a1a1a]">
@@ -1800,33 +6547,59 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
             </h2>
           </div>
 
+          {/* Einklappbare 60-Sekunden-Anleitung (tab-individuell vorbereitet) */}
+          {!isGuideDismissed && (
+            <FundamentGuideBanner tabId="fundament" onDismiss={handleDismissGuide} />
+          )}
+
           {/* 4 Haupt-KPI-Karten */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-            <div className="wb-card relative overflow-hidden rounded-2xl border border-[#e0937a]/15 hover:border-[#e0937a]/40 bg-gradient-to-br from-[#161616] to-[#111111] p-4 sm:p-5 transition-colors">
+          <div className="wb-quiet-info grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
+            <div className={`wb-card relative overflow-hidden ${SURFACE_DATA} hover:border-[#e0937a]/35 p-3 sm:p-5 transition-colors`}>
               <div className="flex items-start justify-between gap-2">
-                <p className="wb-print-muted text-[9.5px] sm:text-xs font-semibold uppercase tracking-wide sm:tracking-wider text-[#efe7dd]/70">
-                  <span className="sm:hidden">Gesamt</span>
-                  <span className="hidden sm:inline">Gesamtvermögen</span>
+                <p className="wb-print-muted flex items-center gap-1.5 text-[9.5px] sm:text-xs font-semibold uppercase tracking-wide sm:tracking-wider text-[#efe7dd]/70 min-w-0">
+                  <span className="truncate">
+                    {wealthAgg.totalDebts > 0 ? 'Nettovermögen' : 'Gesamtvermögen'}
+                  </span>
+                  <InfoTooltip
+                    title={wealthAgg.totalDebts > 0 ? 'Nettovermögen' : 'Gesamtvermögen'}
+                    text="Alles, was du aktuell als Rücklage (Tagesgeld/Reserve) und langfristig investiert (ETF, Aktien etc.) hast – eingetragene Schulden werden automatisch abgezogen."
+                  />
                 </p>
-                <span className="wb-no-print flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-lg border border-[#e0937a]/25 bg-[#e0937a]/10 text-[#e0937a]">
-                  <Wallet className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                <span className="wb-no-print hidden sm:flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#e0937a]/25 bg-[#e0937a]/10 text-[#e0937a]">
+                  <Wallet className="h-4 w-4" />
                 </span>
               </div>
               <p className="wb-print-ink mt-2 font-serif-elegant text-xl sm:text-3xl font-bold text-[#efe7dd] tabular-nums">
-                {formatEuro(state.startCapital)}
+                {formatEuro(wealthAgg.totalDebts > 0 ? wealthAgg.netWorth : wealthAgg.grossAssets)}
               </p>
-              <p className="wb-print-muted mt-1 text-[10.5px] sm:text-[11px] leading-snug text-[#efe7dd]/65 tabular-nums">
-                {formatEuro(investedCapitalEuro)} investiert · {formatEuro(liquidityCapitalEuro)} Reserve
+              <p className="wb-print-muted mt-1 text-[10.5px] sm:text-[11px] leading-snug text-[#efe7dd]/65 tabular-nums lg:whitespace-nowrap">
+                {wealthAgg.totalDebts > 0 ? (
+                  <>
+                    <span className="whitespace-nowrap">Vermögen {formatEuro(wealthAgg.grossAssets)}</span>
+                    <span className="hidden sm:inline"> · </span>
+                    <span className="block sm:inline whitespace-nowrap">−{formatEuro(wealthAgg.totalDebts)}</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="whitespace-nowrap">{formatEuro(investedCapitalEuro)} investiert</span>
+                    <span className="hidden sm:inline"> · </span>
+                    <span className="block sm:inline whitespace-nowrap">{formatEuro(liquidityCapitalEuro)} liquide</span>
+                  </>
+                )}
               </p>
             </div>
 
-            <div className="wb-card relative overflow-hidden rounded-2xl border border-[#e0937a]/15 hover:border-[#e0937a]/40 bg-gradient-to-br from-[#181412] to-[#111111] p-4 sm:p-5 transition-colors">
+            <div className={`wb-card relative overflow-hidden ${SURFACE_DATA} hover:border-[#e0937a]/35 p-3 sm:p-5 transition-colors`}>
               <div className="flex items-start justify-between gap-2">
-                <p className="wb-print-muted text-[9.5px] sm:text-xs font-semibold uppercase tracking-wide sm:tracking-wider text-[#efe7dd]/70">
-                  Sparquote
+                <p className="wb-print-muted flex items-center gap-1.5 text-[9.5px] sm:text-xs font-semibold uppercase tracking-wide sm:tracking-wider text-[#efe7dd]/70">
+                  <span className="whitespace-nowrap">Sparquote</span>
+                  <InfoTooltip
+                    title="Sparquote"
+                    text="Der Anteil deines monatlichen Nettoeinkommens, der regelmäßig in deinen Vermögensaufbau fließt. Häufig gelten 15–20 % als solide Basis."
+                  />
                 </p>
-                <span className="wb-no-print flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-lg border border-[#e0937a]/30 bg-[#e0937a]/12 text-[#e0937a]">
-                  <Percent className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                <span className="wb-no-print hidden sm:flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#e0937a]/30 bg-[#e0937a]/[0.12] text-[#e0937a]">
+                  <Percent className="h-4 w-4" />
                 </span>
               </div>
               <p className="wb-print-accent mt-2 font-serif-elegant text-xl sm:text-3xl font-bold text-[#e0937a] tabular-nums">
@@ -1837,30 +6610,38 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
               </p>
             </div>
 
-            <div className="wb-card relative overflow-hidden rounded-2xl border border-[#e0937a]/15 hover:border-[#e0937a]/40 bg-gradient-to-br from-[#161616] to-[#111111] p-4 sm:p-5 transition-colors">
+            <div className={`wb-card relative overflow-hidden ${SURFACE_DATA} hover:border-[#e0937a]/35 p-3 sm:p-5 transition-colors`}>
               <div className="flex items-start justify-between gap-2">
-                <p className="wb-print-muted text-[9.5px] sm:text-xs font-semibold uppercase tracking-wide sm:tracking-wider text-[#efe7dd]/70">
-                  Modell-Rendite p. a.
+                <p className="wb-print-muted flex items-center gap-1.5 text-[9.5px] sm:text-xs font-semibold uppercase tracking-wide sm:tracking-wider text-[#efe7dd]/70 min-w-0">
+                  <span className="whitespace-nowrap">Rendite pro Jahr</span>
+                  <InfoTooltip
+                    title="Gesamt- vs. Depot-Rendite"
+                    text="Zeigt den Unterschied zwischen deiner Gesamt-Rendite inkl. Bargeld-Reserve und der reinen Depot-Rendite. Die reale Orientierung zieht 2 % Inflation ab (Fisher-Formel)."
+                  />
                 </p>
-                <span className="wb-no-print flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-lg border border-[#e0937a]/25 bg-[#e0937a]/10 text-[#e0937a]">
-                  <TrendingUp className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                <span className="wb-no-print hidden sm:flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#e0937a]/25 bg-[#e0937a]/10 text-[#e0937a]">
+                  <TrendingUp className="h-4 w-4" />
                 </span>
               </div>
               <p className="wb-print-ink mt-2 font-serif-elegant text-xl sm:text-3xl font-bold text-[#efe7dd] tabular-nums">
                 {formatPercent(weightedPlanReturn, 2, 2)}
               </p>
-              <p className="wb-print-muted mt-1 text-[10.5px] sm:text-[11px] text-[#efe7dd]/65">
-                gewichtet über 5 Bausteine
+              <p className="wb-print-muted mt-1 text-[10.5px] sm:text-[11px] leading-snug text-[#efe7dd]/65 tabular-nums">
+                Investiert: {formatPercent(wealthAgg.investedReturn, 2, 2)} · real ca. {formatPercent(realPlanReturnPct, 1, 1)}
               </p>
             </div>
 
-            <div className="wb-card relative overflow-hidden rounded-2xl border border-[#e0937a]/15 hover:border-[#e0937a]/40 bg-gradient-to-br from-[#161616] to-[#111111] p-4 sm:p-5 transition-colors">
+            <div className={`wb-card relative overflow-hidden ${SURFACE_DATA} hover:border-[#e0937a]/35 p-3 sm:p-5 transition-colors`}>
               <div className="flex items-start justify-between gap-2">
-                <p className="wb-print-muted text-[9.5px] sm:text-xs font-semibold uppercase tracking-wide sm:tracking-wider text-[#efe7dd]/70">
-                  Notgroschen
+                <p className="wb-print-muted flex items-center gap-1.5 text-[9.5px] sm:text-xs font-semibold uppercase tracking-wide sm:tracking-wider text-[#efe7dd]/70">
+                  <span className="whitespace-nowrap">Notgroschen</span>
+                  <InfoTooltip
+                    title="Notgroschen"
+                    text="Dein separates Sicherheitsnetz für unerwartete Ausgaben (z. B. Auto, Reparatur), damit du niemals im schlechtesten Moment an der Börse verkaufen musst."
+                  />
                 </p>
-                <span className="wb-no-print flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-lg border border-[#e0937a]/25 bg-[#e0937a]/10 text-[#e0937a]">
-                  <Shield className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                <span className="wb-no-print hidden sm:flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#e0937a]/25 bg-[#e0937a]/10 text-[#e0937a]">
+                  <Shield className="h-4 w-4" />
                 </span>
               </div>
               <div className="mt-2 flex items-baseline justify-between gap-2">
@@ -1880,443 +6661,1457 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                 />
               </div>
               <p className="wb-print-muted mt-1.5 text-[10.5px] sm:text-[11px] text-[#efe7dd]/65 tabular-nums">
-                Ziel: {formatEuro(emergencyTargetEuro)} ({state.emergencyTargetMonths} Mon.)
+                {emergencyGapEuro <= 0
+                  ? `Ziel erreicht (${formatEuro(emergencyTargetEuro)})`
+                  : `Ziel: ${formatEuro(emergencyTargetEuro)}${
+                      emergencyFillMonths !== null ? ` · voll in ca.\u00a0${emergencyFillMonths}\u00a0Mt.` : ''
+                    }`}
               </p>
             </div>
           </div>
 
-          {/* Dynamische Klartext-Einordnung (Executive Briefing Karte) */}
-          <div className="wb-card wb-print-bg-soft relative overflow-hidden rounded-2xl border border-[#e0937a]/25 border-l-4 border-l-[#e0937a] bg-gradient-to-r from-[#1a1512] via-[#141414] to-[#121212] p-5 sm:p-6">
-            <div className="flex flex-col sm:flex-row sm:items-start gap-4">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#e0937a]/40 bg-[#e0937a]/15 font-serif-elegant text-sm font-bold tracking-wider text-[#e0937a]">
-                BY
+          {/* 3-Segment-Split-Bar: Notgroschen vs. Investitions-Reserve vs. Investiert */}
+          <div className={`wb-card wb-print-bg-soft wb-quiet-info ${SURFACE_DATA} px-3.5 py-2.5 sm:px-5 sm:py-4 space-y-2 sm:space-y-2.5`}>
+            <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1.5 text-[11px] sm:text-xs tabular-nums">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#efe7dd]" />
+                <span className="wb-print-ink font-semibold text-[#efe7dd]">
+                  Notgroschen
+                </span>
+                <InfoTooltip
+                  title="Notgroschen (sofort verfügbar)"
+                  text="Dein unantastbarer Schutz auf einem separaten Tagesgeldkonto – sofort verfügbar, konservativ mit 0,0 % geplant."
+                />
+                <span className="wb-print-muted text-[#efe7dd]/70 whitespace-nowrap">
+                  {formatPercent(notgroschenSplitPct, 1)} · {formatEuro(currentNotgroschenEuro)}
+                </span>
               </div>
-              <div className="min-w-0 flex-1 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="wb-print-ink font-serif-elegant text-lg sm:text-xl font-semibold text-[#efe7dd]">
-                    Hallo {displayName}, ein nüchterner Blick auf deinen aktuellen Stand:
-                  </p>
-                  <span className="wb-print-accent text-[10px] font-bold uppercase tracking-[0.2em] text-[#e0937a]">
-                    Live-Einordnung
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
-                  <div className="rounded-xl border border-white/10 bg-[#0d0d0d]/75 p-3.5 text-xs leading-relaxed wb-print-bg-soft">
-                    <p className="flex items-center gap-1.5 font-semibold uppercase tracking-wider text-[10px] text-[#e0937a] wb-print-accent">
-                      {emergencyProgressPct < 100 ? (
-                        <AlertTriangle className="h-3.5 w-3.5" />
-                      ) : (
-                        <Check className="h-3.5 w-3.5" />
-                      )}
-                      1. Notgroschen-Status
-                    </p>
-                    <p className="mt-1.5 text-[#efe7dd]/85 wb-print-muted">
-                      {emergencyProgressPct < 100 ? (
-                        <>
-                          Noch nicht voll ({formatPercent(emergencyProgressPct, 0)}). Dir fehlen{' '}
-                          <strong className="tabular-nums text-[#efe7dd] wb-print-ink">
-                            {formatEuro(emergencyGapEuro)}
-                          </strong>{' '}
-                          bis zum Sicherheitsnetz ({formatEuro(emergencyTargetEuro)}).
-                        </>
-                      ) : (
-                        <>
-                          Dein Sicherheitsnetz steht komplett ({formatEuro(currentNotgroschenEuro)} von{' '}
-                          {formatEuro(emergencyTargetEuro)}). Das gibt Ruhe im Alltag.
-                        </>
-                      )}
-                    </p>
-                  </div>
-
-                  <div className="rounded-xl border border-white/10 bg-[#0d0d0d]/75 p-3.5 text-xs leading-relaxed wb-print-bg-soft">
-                    <p className="flex items-center gap-1.5 font-semibold uppercase tracking-wider text-[10px] text-[#e0937a] wb-print-accent">
-                      <Percent className="h-3.5 w-3.5" />
-                      2. Sparquote ({savingsTone.label})
-                    </p>
-                    <p className="mt-1.5 text-[#efe7dd]/85 wb-print-muted">
-                      Mit{' '}
-                      <strong className="tabular-nums text-[#efe7dd] wb-print-ink">
-                        {formatEuro(state.monthlySavings)} / Mt.
-                      </strong>{' '}
-                      ({formatPercent(savingsRatePct, 1)}): {savingsTone.detail}
-                    </p>
-                  </div>
-
-                  <div className="rounded-xl border border-white/10 bg-[#0d0d0d]/75 p-3.5 text-xs leading-relaxed wb-print-bg-soft">
-                    <p className="flex items-center gap-1.5 font-semibold uppercase tracking-wider text-[10px] text-[#e0937a] wb-print-accent">
-                      <Sparkles className="h-3.5 w-3.5" />
-                      3. Zinseszins-Status
-                    </p>
-                    <p className="mt-1.5 text-[#efe7dd]/85 wb-print-muted">
-                      {crossoverYear !== null ? (
-                        <>
-                          Ab{' '}
-                          <strong className="tabular-nums text-[#e0937a] wb-print-accent">
-                            Jahr {crossoverYear}
-                          </strong>{' '}
-                          (Alter <strong className="tabular-nums">{state.age + crossoverYear}</strong>)
-                          übersteigen Erträge deine Einzahlungen ({formatEuro(state.monthlySavings * 12)} / Jahr).
-                        </>
-                      ) : (
-                        'Der Crossover-Punkt liegt mit den aktuellen Parametern über 60 Jahre entfernt.'
-                      )}
-                    </p>
-                  </div>
-                </div>
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#a89b8d]" />
+                <span className="wb-print-ink font-semibold text-[#d5cbbd]">
+                  Investitions-Reserve
+                </span>
+                <InfoTooltip
+                  title="Investitions-Reserve (geparkt)"
+                  text="Bewusst geparktes Kapital für geplante Anschaffungen oder Nachkäufe – klar getrennt vom Notgroschen."
+                />
+                <span className="wb-print-muted text-[#efe7dd]/70 whitespace-nowrap">
+                  {formatPercent(reserveSplitPct, 1)} · {formatEuro(currentReserveEuro)}
+                </span>
               </div>
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-gradient-to-r from-[#c07a63] to-[#f3c1ae]" />
+                <span className="wb-print-accent font-semibold text-[#e0937a]">
+                  Investiert
+                </span>
+                <InfoTooltip
+                  title="Investiert (ETFs, Aktien, Krypto)"
+                  text="Langfristig angelegtes Kapital, das über Jahre für dich arbeiten soll und zwischenzeitlich deutlich schwanken kann."
+                />
+                <span className="wb-print-muted text-[#efe7dd]/75 whitespace-nowrap">
+                  {formatPercent(growthSplitPct, 1)} · {formatEuro(investedCapitalEuro)}
+                </span>
+              </div>
+            </div>
+            <div className="flex h-2 sm:h-2.5 w-full overflow-hidden rounded-full bg-white/[0.06] gap-px">
+              <div
+                className="h-full bg-[#efe7dd] transition-all duration-300"
+                style={{ width: `${notgroschenSplitPct}%` }}
+              />
+              <div
+                className="h-full bg-[#a89b8d] transition-all duration-300"
+                style={{ width: `${reserveSplitPct}%` }}
+              />
+              <div
+                className="h-full bg-gradient-to-r from-[#c07a63] via-[#e0937a] to-[#f3c1ae] transition-all duration-300"
+                style={{ width: `${growthSplitPct}%` }}
+              />
             </div>
           </div>
 
-          {/* Eingabeblock + Donut & Bausteine */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            <div className="wb-card lg:col-span-5 rounded-2xl border border-[#e0937a]/15 bg-gradient-to-br from-[#171717] to-[#121212] p-5 sm:p-6 space-y-5">
-              <div className="border-b border-white/10 pb-3.5">
-                <h2 className="wb-print-ink font-serif-elegant text-xl font-semibold text-[#efe7dd]">
-                  Deine Basisdaten
-                </h2>
-                <p className="wb-print-muted mt-0.5 text-xs text-[#efe7dd]/65">
-                  Jede Änderung aktualisiert alle 6 Bereiche live.
+          {/* Dein Ausblick (3 ausschließlich NEUE Kennzahlen – Mobil als 3 kompakte Einzeilen-Reihen, Desktop 3 Karten unverändert!) */}
+          <div className={`wb-card wb-print-bg-soft wb-quiet-info ${SURFACE_STAGE} p-3.5 sm:p-6 space-y-2.5 sm:space-y-3.5`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="wb-print-ink font-serif-elegant text-base sm:text-xl font-semibold text-[#efe7dd]">
+                Dein Ausblick
+              </p>
+              <span className="wb-print-accent text-[10px] font-bold uppercase tracking-[0.2em] text-[#e0937a]">
+                Bei aktuellem Tempo
+              </span>
+            </div>
+
+            <div className="flex flex-col divide-y divide-white/[0.07] md:divide-y-0 md:grid md:grid-cols-3 md:gap-3 items-stretch">
+              {/* 1. Zinseszins-Crossover */}
+              <div className="flex items-center justify-between gap-3 py-2.5 md:flex-col md:items-stretch md:justify-between md:rounded-xl md:border md:border-white/10 md:bg-[#0d0d0d]/75 md:p-3.5 text-xs leading-relaxed wb-print-bg-soft">
+                <p className="flex items-center gap-1.5 font-semibold uppercase tracking-wider text-[10px] text-[#e0937a] wb-print-accent shrink-0">
+                  <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                  <span className="md:hidden">Crossover</span>
+                  <span className="hidden md:inline">Zinseszins-Crossover</span>
+                  <InfoTooltip
+                    title="Zinseszins-Crossover"
+                    text="Das Jahr, ab dem dein Depot pro Jahr rechnerisch mehr Ertrag abwirft, als du selbst in einem Jahr neu einzahlst."
+                  />
+                </p>
+                <p className="font-serif-elegant text-sm md:mt-1.5 md:text-lg font-bold text-[#efe7dd] wb-print-ink tabular-nums text-right md:text-left whitespace-nowrap">
+                  {crossoverYear !== null
+                    ? (
+                      <>
+                        <span className="md:hidden">Jahr&nbsp;{crossoverYear} (Alter&nbsp;{state.age + crossoverYear})</span>
+                        <span className="hidden md:inline">Ab Jahr {crossoverYear} (Alter {state.age + crossoverYear})</span>
+                      </>
+                    )
+                    : '> 60 Jahre'}
+                </p>
+                <p className="hidden md:block mt-0.5 text-[11px] text-[#efe7dd]/65 wb-print-muted">
+                  Erträge übersteigen erstmals Einzahlungen.
                 </p>
               </div>
 
-              <div className="grid grid-cols-2 gap-3 sm:gap-4">
-                <label className="block col-span-2 min-w-0">
-                  <span className="wb-print-muted block text-[11px] font-medium text-[#efe7dd]/75">
-                    Name
+              {/* 2. Zielkapital erreichbar */}
+              <button
+                type="button"
+                onClick={() => handleSelectTab('projektion')}
+                className="group flex min-h-[44px] items-center justify-between gap-3 py-2.5 md:flex-col md:items-stretch md:justify-between md:rounded-xl md:border md:border-white/10 md:hover:border-[#e0937a]/45 md:bg-[#0d0d0d]/75 md:p-3.5 text-left text-xs leading-relaxed transition cursor-pointer wb-print-bg-soft"
+              >
+                <p className="flex items-center justify-between gap-1.5 font-semibold uppercase tracking-wider text-[10px] text-[#e0937a] wb-print-accent shrink-0">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Target className="h-3.5 w-3.5 shrink-0" />
+                    <span className="md:hidden">Zielkapital</span>
+                    <span className="hidden md:inline">Zielkapital erreichbar</span>
                   </span>
-                  <input
-                    ref={nameInputRef}
-                    type="text"
-                    value={state.name}
-                    onChange={(e) => updateState('name', e.target.value)}
-                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-white/15 bg-[#0b0b0b] px-3.5 text-sm font-medium text-[#efe7dd] outline-none transition-all hover:border-white/25 focus:border-[#e0937a] focus:ring-2 focus:ring-[#e0937a]/25"
-                  />
-                </label>
-
-                <UnitNumberInput label="Alter" unit="J." min={16} max={80} value={state.age} onChange={(v) => updateState('age', clamp(v || 18, 16, 80))} />
-                <UnitNumberInput label="Zielalter" unit="J." min={state.age + 1} max={90} value={state.targetAge} onChange={(v) => updateState('targetAge', clamp(v || state.age + 1, state.age + 1, 90))} />
-                <UnitNumberInput label="Monatl. Netto" unit="€" step={50} min={0} value={state.monthlyNet} onChange={(v) => updateState('monthlyNet', Math.max(0, v || 0))} />
-                <UnitNumberInput label="Fixkosten" unit="€" step={50} min={0} value={state.monthlyFixed} onChange={(v) => updateState('monthlyFixed', Math.max(0, v || 0))} />
-                <UnitNumberInput label="Notgroschen-Ziel" unit="Mon." min={1} max={12} value={state.emergencyTargetMonths} onChange={(v) => updateState('emergencyTargetMonths', clamp(v || 3, 1, 12))} />
-                <UnitNumberInput label="Monatl. Sparrate" unit="€" step={25} min={0} accent value={state.monthlySavings} onChange={(v) => updateState('monthlySavings', Math.max(0, v || 0))} />
-                <UnitNumberInput label="Startkapital" unit="€" step={500} min={0} value={state.startCapital} onChange={(v) => updateState('startCapital', Math.max(0, v || 0))} />
-                <UnitNumberInput label="Zielkapital" unit="€" step={10000} min={0} value={state.targetCapital} onChange={(v) => updateState('targetCapital', Math.max(0, v || 0))} />
-              </div>
-            </div>
-
-            <div className="wb-card lg:col-span-7 rounded-2xl border border-[#e0937a]/15 bg-gradient-to-br from-[#171717] to-[#121212] p-5 sm:p-6 space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3.5">
-                <div>
-                  <h2 className="wb-print-ink font-serif-elegant text-xl font-semibold text-[#efe7dd]">
-                    Deine Struktur-Bausteine
-                  </h2>
-                  <p className="wb-print-muted mt-0.5 text-xs text-[#efe7dd]/65">
-                    Tippe auf einen Baustein für Begründung &amp; direkte Anpassung.
-                  </p>
-                </div>
-                <span
-                  className={`rounded-full border px-3 py-1 text-[11px] font-semibold tabular-nums whitespace-nowrap ${
-                    planTotalPct === 100
-                      ? 'border-[#e0937a]/40 bg-[#e0937a]/10 text-[#e0937a]'
-                      : 'border-[#e0937a] bg-[#e0937a]/20 text-[#efe7dd]'
-                  }`}
-                >
-                  Summe: {planTotalPct} %
+                  <ArrowRight className="wb-no-print hidden md:block h-3.5 w-3.5 shrink-0 opacity-50 transition-all group-hover:translate-x-0.5 group-hover:opacity-100" />
+                </p>
+                <span className="flex items-center gap-1.5 md:block md:mt-1.5 text-right md:text-left">
+                  <span className="font-serif-elegant text-sm md:text-lg font-bold text-[#efe7dd] wb-print-ink tabular-nums whitespace-nowrap">
+                    {extendedTargetHitExact === 0
+                      ? 'Bereits erreicht'
+                      : extendedTargetHitYear !== null
+                        ? (
+                          <>
+                            <span className="md:hidden">ca.&nbsp;{extendedTargetHitYear}&nbsp;J. (Alter&nbsp;{state.age + extendedTargetHitYear})</span>
+                            <span className="hidden md:inline">in ca. {extendedTargetHitYear} J. (Alter {state.age + extendedTargetHitYear})</span>
+                          </>
+                        )
+                        : '> 60 Jahre'}
+                  </span>
+                  <ArrowRight className="wb-no-print md:hidden h-3.5 w-3.5 shrink-0 text-[#e0937a]" />
                 </span>
-              </div>
+                <p className="hidden md:block mt-0.5 text-[11px] text-[#efe7dd]/65 wb-print-muted">
+                  bei aktueller Sparrate &amp; Modell-Rendite.
+                </p>
+              </button>
 
-              <div className="flex flex-col xl:flex-row gap-6 items-center">
-                <div className="shrink-0 flex justify-center">
-                  <div className="relative aspect-square w-[240px] h-[240px] sm:w-[260px] sm:h-[260px] mx-auto">
-                    {/* Ambient Radial-Glow */}
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute -inset-4 rounded-full bg-[radial-gradient(circle,rgba(224,147,122,0.12)_0%,transparent_68%)]"
-                    />
-                    <svg
-                      viewBox="0 0 110 110"
-                      className="relative z-10 h-full w-full -rotate-90 overflow-visible"
-                    >
-                      <defs>
-                        {BLOCKS.map((b) => (
-                          <linearGradient
-                            key={b.id}
-                            id={`yc-donut-grad-${b.id}`}
-                            x1="0%"
-                            y1="0%"
-                            x2="100%"
-                            y2="100%"
-                          >
-                            <stop offset="0%" stopColor={b.gradStart} />
-                            <stop offset="100%" stopColor={b.gradEnd} />
-                          </linearGradient>
-                        ))}
-                        <filter id="yc-donut-glow" x="-30%" y="-30%" width="160%" height="160%">
-                          <feDropShadow
-                            dx="0"
-                            dy="0"
-                            stdDeviation="2.4"
-                            floodColor="#e0937a"
-                            floodOpacity="0.48"
-                          />
-                        </filter>
-                      </defs>
-
-                      {/* Dezenter Hintergrund-Track-Ring */}
-                      <circle
-                        cx={55}
-                        cy={55}
-                        r={40}
-                        fill="none"
-                        stroke="rgba(255,255,255,0.045)"
-                        strokeWidth={9}
-                      />
-
-                      {/* Feiner Innenring im Zifferblatt-Stil */}
-                      <circle
-                        cx={55}
-                        cy={55}
-                        r={31}
-                        fill="none"
-                        stroke="rgba(239,231,221,0.12)"
-                        strokeDasharray="2 5"
-                        strokeWidth={1}
-                      />
-
-                      {donutSegments.map((seg) => {
-                        if (seg.pct <= 0) return null;
-                        const isActive = activeDonutId === seg.block.id;
-                        const isDimmed = hoveredDonutId !== null && hoveredDonutId !== seg.block.id;
-                        return (
-                          <circle
-                            key={seg.block.id}
-                            cx={55}
-                            cy={55}
-                            r={40}
-                            fill="none"
-                            stroke={`url(#yc-donut-grad-${seg.block.id})`}
-                            strokeWidth={isActive ? 11.5 : 8.5}
-                            strokeDasharray={`${seg.dashLen} ${seg.circumference}`}
-                            strokeDashoffset={seg.dashOffset}
-                            strokeLinecap="butt"
-                            filter={isActive ? 'url(#yc-donut-glow)' : undefined}
-                            className={`transition-all duration-300 ease-out cursor-pointer ${
-                              isDimmed ? 'opacity-40' : 'opacity-100'
-                            }`}
-                            onMouseEnter={() => setHoveredDonutId(seg.block.id)}
-                            onMouseLeave={() => setHoveredDonutId(null)}
-                            onClick={() => setSelectedBlockId(seg.block.id)}
-                          />
-                        );
-                      })}
-                    </svg>
-                    <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center px-9 text-center">
-                      <span className="wb-print-muted text-[10px] font-semibold uppercase tracking-[0.2em] text-[#cfc6ba]">
-                        {activeDonutSeg.block.shortName}
-                      </span>
-                      <span className="wb-print-ink mt-1.5 font-serif-elegant text-2xl sm:text-[26px] font-bold text-[#efe7dd] tabular-nums leading-tight">
-                        {formatEuro(activeDonutSeg.amount)}
-                      </span>
-                      <span className="wb-print-accent mt-1.5 rounded-full border border-[#e0937a]/35 bg-[#e0937a]/10 px-2.5 py-0.5 text-[11px] font-bold text-[#e0937a] tabular-nums">
-                        {activeDonutSeg.pct} %
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="w-full flex-1 min-w-0 space-y-2">
-                  {donutSegments.map((seg) => {
-                    const isSelected = selectedBlockId === seg.block.id;
-                    return (
-                      <button
-                        key={seg.block.id}
-                        type="button"
-                        onClick={() => setSelectedBlockId(seg.block.id)}
-                        onMouseEnter={() => setHoveredDonutId(seg.block.id)}
-                        onMouseLeave={() => setHoveredDonutId(null)}
-                        className={`wb-print-bg-soft group flex min-h-[44px] w-full items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2 text-left transition-all cursor-pointer ${
-                          isSelected
-                            ? 'border-[#e0937a]/70 bg-gradient-to-r from-[#e0937a]/15 to-[#e0937a]/[0.04]'
-                            : 'border-white/10 bg-[#0c0c0c]/80 hover:border-[#e0937a]/40 hover:bg-[#141414]'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span
-                            className="h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-white/10"
-                            style={{ backgroundColor: seg.block.color }}
-                          />
-                          <span className="wb-print-ink text-xs sm:text-sm font-medium text-[#efe7dd] whitespace-nowrap">
-                            {seg.block.name}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0 tabular-nums">
-                          <span className="wb-print-muted text-[11px] sm:text-xs text-[#efe7dd]/70">
-                            {formatEuro(seg.amount)}
-                          </span>
-                          <span className="wb-print-accent w-9 text-right text-xs font-bold text-[#e0937a]">
-                            {seg.pct} %
-                          </span>
-                          <ChevronRight
-                            className={`wb-no-print h-3.5 w-3.5 shrink-0 transition-transform ${
-                              isSelected
-                                ? 'text-[#e0937a] translate-x-0.5'
-                                : 'text-[#efe7dd]/45 group-hover:text-[#e0937a] group-hover:translate-x-0.5'
-                            }`}
-                          />
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
+              {/* 3. Mögliche Entnahme im Ziel */}
               {(() => {
-                const detailBlock = BLOCKS.find((b) => b.id === selectedBlockId) ?? BLOCKS[2];
-                const detailPct = state.planAlloc[detailBlock.id] ?? 0;
-                const detailEuro =
-                  (state.startCapital * detailPct) / Math.max(1, planTotalPct);
+                const yearsToGoal = Math.max(0, extendedTargetHitYear ?? syncedYears);
+                const deflator = Math.pow(1 + INFLATION_RATE, yearsToGoal);
+                const nomLow = (state.targetCapital * 0.035) / 12;
+                const nomHigh = (state.targetCapital * 0.04) / 12;
+                const realLow = nomLow / deflator;
+                const realHigh = nomHigh / deflator;
+                const numFmt = (v: number) =>
+                  new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 }).format(Math.round(v));
                 return (
-                  <div className="wb-print-bg-soft rounded-2xl border border-[#e0937a]/25 bg-[#101010] p-4 sm:p-5 space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
-                      <div className="flex items-center gap-2.5">
-                        <span
-                          className="h-3 w-3 shrink-0 rounded-full ring-2 ring-white/15"
-                          style={{ backgroundColor: detailBlock.color }}
-                        />
-                        <h3 className="wb-print-ink font-serif-elegant text-lg sm:text-xl font-semibold text-[#efe7dd]">
-                          {detailBlock.name}
-                        </h3>
-                      </div>
-                      <span className="wb-print-accent rounded-full border border-[#e0937a]/35 bg-[#e0937a]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#e0937a] tabular-nums whitespace-nowrap">
-                        Modellrendite {formatPercent(detailBlock.expectedReturn, 1, 1)} p. a.
+                  <button
+                    type="button"
+                    onClick={() => handleSelectTab('entnahme')}
+                    className="group flex min-h-[44px] items-center justify-between gap-3 py-2.5 md:flex-col md:items-stretch md:justify-between md:rounded-xl md:border md:border-white/10 md:hover:border-[#e0937a]/45 md:bg-[#0d0d0d]/75 md:p-3.5 text-left text-xs leading-relaxed transition cursor-pointer wb-print-bg-soft"
+                  >
+                    <p className="flex items-center justify-between gap-1.5 font-semibold uppercase tracking-wider text-[10px] text-[#e0937a] wb-print-accent shrink-0">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Wallet className="h-3.5 w-3.5 shrink-0" />
+                        <span className="md:hidden">Entnahme</span>
+                        <span className="hidden md:inline">Mögliche Entnahme im Ziel</span>
                       </span>
-                    </div>
-
-                    <div className="divide-y divide-white/5 text-xs leading-relaxed">
-                      <div className="pb-3">
-                        <p className="wb-print-accent text-[10px] font-bold uppercase tracking-[0.18em] text-[#e0937a]">
-                          Rolle im Aufbau
-                        </p>
-                        <p className="wb-print-muted mt-1 text-[#efe7dd]/80">{detailBlock.role}</p>
-                      </div>
-                      <div className="py-3">
-                        <p className="wb-print-accent text-[10px] font-bold uppercase tracking-[0.18em] text-[#e0937a]">
-                          Logik &amp; Begründung
-                        </p>
-                        <p className="wb-print-muted mt-1 text-[#efe7dd]/80">{detailBlock.logic}</p>
-                      </div>
-                      <div className="pt-3">
-                        <p className="wb-print-accent text-[10px] font-bold uppercase tracking-[0.18em] text-[#e0937a]">
-                          Abgegrenzte Alternativen
-                        </p>
-                        <p className="wb-print-muted mt-1 text-[#efe7dd]/80">
-                          {detailBlock.alternatives}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="wb-no-print grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-white/10 pt-4 items-end">
-                      <label className="block">
-                        <span className="flex justify-between text-[11px] text-[#efe7dd]/75">
-                          <span>Anteil anpassen</span>
-                          <span className="font-bold text-[#e0937a] tabular-nums">
-                            {detailPct} %
-                          </span>
-                        </span>
-                        <input
-                          type="range"
-                          min={0}
-                          max={100}
-                          step={1}
-                          value={detailPct}
-                          onChange={(e) => {
-                            const rebalanced = rebalanceAlloc(
-                              state.planAlloc,
-                              detailBlock.id,
-                              Number(e.target.value),
-                              DEFAULT_STATE.lockedBlocks
-                            );
-                            updateState('planAlloc', rebalanced);
-                          }}
-                          className="wb-slider mt-3 mb-2"
-                          style={{
-                            background: `linear-gradient(to right, #e0937a 0%, #e0937a ${detailPct}%, #222222 ${detailPct}%, #222222 100%)`,
-                          }}
-                        />
-                      </label>
-
-                      <UnitNumberInput
-                        label="Betrag im Modell"
-                        unit="€"
-                        step={500}
-                        min={0}
-                        value={Math.round(detailEuro)}
-                        onChange={(v) => {
-                          const targetAmt = Math.max(0, v || 0);
-                          if (state.startCapital <= 0) return;
-                          const nextPct = clamp((targetAmt / state.startCapital) * 100, 0, 100);
-                          const rebalanced = rebalanceAlloc(
-                            state.planAlloc,
-                            detailBlock.id,
-                            nextPct,
-                            DEFAULT_STATE.lockedBlocks
-                          );
-                          updateState('planAlloc', rebalanced);
-                        }}
-                      />
-                    </div>
-                  </div>
+                      <ArrowRight className="wb-no-print hidden md:block h-3.5 w-3.5 shrink-0 opacity-50 transition-all group-hover:translate-x-0.5 group-hover:opacity-100" />
+                    </p>
+                    <span className="flex items-center gap-1.5 md:block md:mt-1.5 text-right md:text-left">
+                      <span className="font-serif-elegant text-sm md:text-lg font-bold text-[#e0937a] wb-print-accent tabular-nums whitespace-nowrap">
+                        ca.&nbsp;{numFmt(nomLow)}–{numFmt(nomHigh)}&nbsp;€/Mt.
+                      </span>
+                      <ArrowRight className="wb-no-print md:hidden h-3.5 w-3.5 shrink-0 text-[#e0937a]" />
+                    </span>
+                    <p className="hidden md:block mt-0.5 text-[11px] text-[#efe7dd]/65 wb-print-muted tabular-nums">
+                      3,5–4,0 % p. a. · ca. {numFmt(realLow)}–{numFmt(realHigh)} € Kaufkraft heute
+                    </p>
+                  </button>
                 );
               })()}
             </div>
           </div>
 
-          {/* Kompakter Ordnungs-Check (3 bildungsorientierte Mini-Kacheln) */}
-          <div className="space-y-2.5">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-              {[
-                {
-                  icon: FileText,
-                  title: 'Freistellungsauftrag im Blick?',
-                  text: 'Einmal eingerichtet vermeidet er unnötige Abzüge auf erste Zinsen und Ausschüttungen.',
-                },
-                {
-                  icon: Shield,
-                  title: 'Notgroschen getrennt vom Girokonto?',
-                  text: 'Ein separates Tagesgeldkonto verhindert, dass Rücklagen im Alltag unbemerkt verschwinden.',
-                },
-                {
-                  icon: Scale,
-                  title: 'Teilfreistellung & FIFO verstanden?',
-                  text: 'Die Reihenfolge von Käufen (First-In, First-Out) prägt langfristig die Steuerplanung beim Verkauf.',
-                },
-              ].map((card) => {
-                const Icon = card.icon;
-                return (
-                  <div
-                    key={card.title}
-                    className="wb-card rounded-2xl border border-white/10 bg-[#151515] p-4 flex items-start gap-3"
+          <div id="fundament-zones-start" className="scroll-mt-20 !mt-4" />
+          <MobileZoneProvider
+            tabKey="fundament"
+            zones={FUNDAMENT_MOBILE_ZONES}
+            onActiveZoneChange={setActiveFundamentZone}
+          >
+            <MobileZoneJumpBar
+              ariaLabel="Abschnitte im Bereich Fundament"
+              zones={FUNDAMENT_MOBILE_ZONES}
+              scrollTargetId="fundament-zones-start"
+            />
+
+          <MobileZonePanel zoneId="fundament-zone-1" className="space-y-6">
+          {/* ===== ZONE 01 · DEINE BASISDATEN (HORIZONTALE VOLLBREITEN-KARTE) ===== */}
+          <ZoneHeader id="fundament-zone-1" num="01" title="Deine Basisdaten" className="scroll-mt-28 pt-1" />
+
+          <div className={`wb-card w-full ${SURFACE_CONTROL} p-5 sm:p-6 space-y-5`}>
+            {/* Kopfzeile: Titel links + 4 Startprofil-Buttons in einer Reihe rechts */}
+            <div className="border-b border-white/10 pb-4 space-y-3">
+              <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 className="wb-print-ink font-serif-elegant text-xl font-semibold text-[#efe7dd]">
+                    Deine Basisdaten
+                  </h2>
+                  <p className="wb-print-muted mt-0.5 text-xs text-[#efe7dd]/65">
+                    Jede Änderung aktualisiert alle 12 Bereiche live.
+                  </p>
+                </div>
+
+                {/* Mobile: kompakter Aufklapp-Chip für Startprofile */}
+                <div className="wb-no-print lg:hidden space-y-2">
+                  <button
+                    type="button"
+                    aria-expanded={isStartProfileOpenMobile}
+                    onClick={() => setIsStartProfileOpenMobile((prev) => !prev)}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-[#e0937a]/40 bg-[#141211] px-3.5 text-xs font-semibold text-[#efe7dd] hover:border-[#e0937a] transition cursor-pointer whitespace-nowrap"
                   >
-                    <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#e0937a]/25 bg-[#e0937a]/10 text-[#e0937a]">
-                      <Icon className="h-4 w-4" />
+                    <span>Startprofil wählen</span>
+                    <ChevronDown
+                      className={`h-3.5 w-3.5 text-[#e0937a] transition-transform ${
+                        isStartProfileOpenMobile ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+                  {isStartProfileOpenMobile && (
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {START_PROFILES.map((profile) => (
+                        <button
+                          key={profile.id}
+                          type="button"
+                          onClick={() => handleStartProfileClick(profile.id)}
+                          className={`min-h-[40px] rounded-xl border px-3 text-[11px] font-medium transition cursor-pointer whitespace-nowrap text-center ${
+                            pendingProfileId === profile.id
+                              ? 'border-[#e0937a] bg-[#e0937a]/20 text-[#efe7dd]'
+                              : 'border-white/[0.12] bg-[#0d0d0d] text-[#efe7dd]/80 hover:border-[#e0937a]/45'
+                          }`}
+                        >
+                          {profile.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Desktop: 4 Startprofil-Buttons unverändert in einer Reihe */}
+                <div className="wb-no-print hidden lg:flex flex-wrap items-center gap-2 shrink-0">
+                  {START_PROFILES.map((profile) => (
+                    <button
+                      key={profile.id}
+                      type="button"
+                      onClick={() => handleStartProfileClick(profile.id)}
+                      className={`min-h-[38px] rounded-full border px-3.5 text-[11px] font-medium transition cursor-pointer whitespace-nowrap text-center ${
+                        pendingProfileId === profile.id
+                          ? 'border-[#e0937a] bg-[#e0937a]/20 text-[#efe7dd]'
+                          : 'border-white/[0.12] bg-[#0d0d0d] text-[#efe7dd]/75 hover:border-[#e0937a]/45 hover:text-[#efe7dd]'
+                      }`}
+                    >
+                      {profile.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {pendingProfileId && (
+                <div className="wb-no-print flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#e0937a]/35 bg-[#e0937a]/10 px-3.5 py-2 text-[11px] text-[#efe7dd]">
+                  <span>
+                    Aktuelle Zahlen mit{' '}
+                    <strong>
+                      {START_PROFILES.find((p) => p.id === pendingProfileId)?.label}
+                    </strong>{' '}
+                    ersetzen?
+                  </span>
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => applyStartProfileNow(pendingProfileId)}
+                      className="min-h-[36px] rounded-lg bg-[#e0937a] px-3 font-bold text-[#141414] hover:bg-[#efe7dd] transition cursor-pointer"
+                    >
+                      Übernehmen
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPendingProfileId(null)}
+                      className="min-h-[36px] rounded-lg border border-white/15 bg-[#111111] px-3 text-[#efe7dd]/80 hover:text-[#efe7dd] transition cursor-pointer"
+                    >
+                      Abbrechen
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {!pendingProfileId && profileToast && profileUndoState && (
+                <div
+                  className={`wb-no-print flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-[11px] ${STATUS_POSITIVE.box}`}
+                >
+                  <span>{profileToast}</span>
+                  <button
+                    type="button"
+                    onClick={handleUndoProfile}
+                    className="min-h-[32px] shrink-0 font-semibold text-[#efe7dd] underline underline-offset-2 hover:text-[#e0937a] cursor-pointer bg-transparent border-0"
+                  >
+                    Rückgängig
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Horizontales Eingabe-Raster (2 / 3 / 5 Spalten) */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-3.5">
+              <label className="block col-span-2 lg:col-span-1 min-w-0">
+                <span className="wb-print-muted block text-[11px] font-medium text-[#efe7dd]/75">
+                  Name
+                </span>
+                <input
+                  id="basisdaten-name"
+                  ref={nameInputRef}
+                  type="text"
+                  placeholder="z. B. deinen Vornamen"
+                  value={state.name}
+                  onChange={(e) => updateState('name', e.target.value)}
+                  className={`mt-1.5 min-h-[44px] w-full rounded-xl border bg-[#0b0b0b] px-3.5 text-sm font-medium text-[#efe7dd] outline-none transition-all duration-300 ${
+                    isNameHighlighted
+                      ? 'border-[#e0937a] ring-2 ring-[#e0937a]/65 shadow-[0_0_24px_rgba(224,147,122,0.22)]'
+                      : 'border-white/15 hover:border-white/25 focus:border-[#e0937a] focus:ring-2 focus:ring-[#e0937a]/25'
+                  }`}
+                />
+              </label>
+
+              <UnitNumberInput
+                label="Alter"
+                unit="J."
+                min={16}
+                max={80}
+                value={state.age}
+                onChange={(v) => {
+                  const nextAge = clamp(v || 18, 16, 80);
+                  setState((prev) => {
+                    const nextTargetAge =
+                      prev.targetAge <= nextAge
+                        ? Math.min(95, nextAge + 10)
+                        : prev.targetAge;
+                    const nextEvents = syncLifeEventsForNewAge(
+                      prev.lifeEvents ?? DEFAULT_LIFE_EVENTS,
+                      prev.age,
+                      nextAge,
+                      nextTargetAge
+                    );
+                    return {
+                      ...prev,
+                      age: nextAge,
+                      targetAge: nextTargetAge,
+                      projectionUseCustom: false,
+                      projectionYears: clamp(nextTargetAge - nextAge, 1, 60),
+                      lifeEvents: nextEvents,
+                      updatedAt: getLocalTodayIso(),
+                    };
+                  });
+                }}
+              />
+              <UnitNumberInput
+                label="Zielalter"
+                unit="J."
+                min={state.age + 1}
+                max={95}
+                value={state.targetAge}
+                tooltip={{
+                  title: 'Zielalter',
+                  text: 'Das Alter, bis zu dem du deinen Aufbau planen möchtest. Daraus berechnet sich automatisch der Zeithorizont in allen Projektionen.',
+                }}
+                onChange={(v) => {
+                  const nextTargetAge = clamp(v || state.age + 1, state.age + 1, 95);
+                  setState((prev) => ({
+                    ...prev,
+                    targetAge: nextTargetAge,
+                    projectionUseCustom: false,
+                    projectionYears: clamp(nextTargetAge - prev.age, 1, 60),
+                    updatedAt: getLocalTodayIso(),
+                  }));
+                }}
+              />
+              <UnitNumberInput
+                label="Monatl. Netto"
+                unit="€"
+                thousands
+                min={0}
+                value={state.monthlyNet}
+                onChange={(v) => updateState('monthlyNet', Math.max(0, v || 0))}
+              />
+              <UnitNumberInput
+                label="Fixkosten"
+                unit="€"
+                thousands
+                min={0}
+                value={state.monthlyFixed}
+                onChange={(v) => updateState('monthlyFixed', Math.max(0, v || 0))}
+              />
+              <UnitNumberInput
+                label="Notgroschen-Ziel"
+                unit="Mon."
+                min={1}
+                max={12}
+                value={state.emergencyTargetMonths}
+                tooltip={{
+                  title: 'Notgroschen-Ziel (Mon.)',
+                  text: 'Wie viele Monats-Fixkosten als Reserve bereitliegen sollen. Üblich sind 3 bis 6 Monate (bei schwankendem Einkommen oft etwas mehr).',
+                }}
+                onChange={(v) => updateState('emergencyTargetMonths', clamp(v || 3, 1, 12))}
+              />
+              <UnitNumberInput
+                label="Monatl. Sparrate"
+                unit="€"
+                thousands
+                min={0}
+                accent
+                value={state.monthlySavings}
+                onChange={(v) => updateState('monthlySavings', Math.max(0, v || 0))}
+              />
+              {wealthViewMode === 'euro' ? (
+                <div className="block min-w-0 lg:col-span-2">
+                  <span className="wb-print-muted flex items-center justify-between gap-2 text-[11px] font-medium text-[#efe7dd]/75">
+                    <span className="inline-flex items-center gap-1 min-w-0">
+                      <span className="whitespace-nowrap">Startkapital</span>
+                      <InfoTooltip
+                        title="Startkapital"
+                        text="Dein heutiger Gesamtstand als Startwert für alle Prognosen — wird automatisch aus Depot-Tracker und Kapitalverteilung berechnet. Zum Anpassen einfach auf „Ändern“ klicken."
+                      />
                     </span>
+                    <span className="inline-flex items-center gap-1.5 shrink-0">
+                      <span className="hidden lg:inline-flex items-center rounded-full border border-[#e0937a]/30 bg-[#e0937a]/10 px-1.5 py-0.5 text-[9.5px] font-semibold leading-none text-[#e0937a]/90">
+                        Auto
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleFocusWealthGroup()}
+                        className="wb-no-print text-[10px] font-semibold text-[#e0937a] hover:text-[#efe7dd] transition cursor-pointer bg-transparent border-0 shrink-0"
+                      >
+                        Ändern →
+                      </button>
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    title="Automatische Summe deiner Positionen – klicken, um in ‚Kapitalverteilung‘ zu bearbeiten"
+                    onClick={() => handleFocusWealthGroup()}
+                    className="group relative mt-1.5 flex min-h-[44px] w-full items-center justify-between rounded-xl border border-dashed border-white/15 hover:border-[#e0937a]/50 bg-white/[0.02] px-3 text-sm font-medium text-[#efe7dd]/90 tabular-nums transition cursor-pointer text-left"
+                  >
+                    <span>
+                      {new Intl.NumberFormat('de-DE').format(Math.round(wealthAgg.grossAssets))}
+                    </span>
+                    <span className="text-[10.5px] font-semibold text-[#e0937a]/85">
+                      <span className="lg:hidden">Auto · €</span>
+                      <span className="hidden lg:inline">€</span>
+                    </span>
+                  </button>
+                </div>
+              ) : (
+                <UnitNumberInput
+                  label="Startkapital"
+                  unit="€"
+                  thousands
+                  min={0}
+                  value={state.startCapital}
+                  onChange={handleScaledStartCapitalChange}
+                />
+              )}
+              <UnitNumberInput
+                label="Zielkapital"
+                unit="€"
+                thousands
+                min={0}
+                value={state.targetCapital}
+                tooltip={{
+                  title: 'Zielkapital',
+                  text: 'Die Summe, die du langfristig erreichen willst – etwa als Grundlage für deine finanzielle Unabhängigkeit im Bereich Entnahme & Rente.',
+                }}
+                onChange={(v) => updateState('targetCapital', Math.max(0, v || 0))}
+              />
+            </div>
+
+            {/* Familien-, Steuer-, Planungs- & Renten-Basis (0 Doppel-State — live synchron über Tabs 04–12) */}
+            {(() => {
+              const isMarried =
+                (state.vpAllowanceTotal ??
+                  (state.taxConfig?.pauschbetrag === 2000 ? 2000 : 1000)) === 2000;
+              const activeGueterstand: 'marriedZugewinn' | 'marriedGuetertrennung' =
+                state.erbFamilyStatus === 'marriedGuetertrennung'
+                  ? 'marriedGuetertrennung'
+                  : 'marriedZugewinn';
+              const activeChildrenCount: ErbChildrenCount =
+                state.erbChildrenCount ?? 0;
+              const activeKiStPct: TaxKiStPct =
+                state.taxFifoKiStPct === 8 || state.taxFifoKiStPct === 9
+                  ? state.taxFifoKiStPct
+                  : state.taxConfig?.kirchensteuerPct === 8 ||
+                      state.taxConfig?.kirchensteuerPct === 9
+                    ? state.taxConfig.kirchensteuerPct
+                    : 0;
+              const activeStateCode: GermanStateCode = getGermanState(
+                state.rentVsBuy?.rvbState ?? 'NW'
+              ).code;
+
+              const activeInflationPct =
+                typeof state.projInflationPct === 'number' &&
+                Number.isFinite(state.projInflationPct)
+                  ? clamp(Math.round(state.projInflationPct * 10) / 10, 0, 6)
+                  : 2.0;
+              const activePensionAge = clamp(
+                Math.round(
+                  state.retirePensionAge ??
+                    state.retirementConfig?.retirementAge ??
+                    67
+                ),
+                63,
+                69
+              );
+              const activePensionNetToday = clamp(
+                Math.round(
+                  state.retirePensionNetToday ??
+                    state.retirementConfig?.statutoryPensionToday ??
+                    1400
+                ),
+                0,
+                15000
+              );
+              const formattedPensionNetToday = new Intl.NumberFormat('de-DE', {
+                maximumFractionDigits: 0,
+              }).format(activePensionNetToday);
+
+              const handleSetMaritalStatus = (married: boolean) => {
+                const todayIso = getLocalTodayIso();
+                setState((prev) => {
+                  const nextFsa: VpAllowanceTotal = married ? 2000 : 1000;
+                  const nextErbStatus: ErbFamilyStatus = married
+                    ? prev.erbFamilyStatus === 'marriedGuetertrennung'
+                      ? 'marriedGuetertrennung'
+                      : 'marriedZugewinn'
+                    : 'single';
+                  return {
+                    ...prev,
+                    vpAllowanceTotal: nextFsa,
+                    taxConfig: {
+                      ...(prev.taxConfig ?? DEFAULT_TAX_CONFIG),
+                      pauschbetrag: nextFsa,
+                    },
+                    erbFamilyStatus: nextErbStatus,
+                    updatedAt: todayIso,
+                  };
+                });
+              };
+
+              const handleSetGueterstand = (
+                mode: 'marriedZugewinn' | 'marriedGuetertrennung'
+              ) => {
+                if (!isMarried) return;
+                updateState('erbFamilyStatus', mode);
+              };
+
+              const handleSetKiSt = (pct: TaxKiStPct) => {
+                const todayIso = getLocalTodayIso();
+                setState((prev) => {
+                  const prevRvb = prev.rentVsBuy ?? DEFAULT_RENT_VS_BUY;
+                  const prevMix =
+                    prevRvb.rvbTaxMix ?? DEFAULT_RENT_VS_BUY.rvbTaxMix!;
+                  return {
+                    ...prev,
+                    taxFifoKiStPct: pct,
+                    taxConfig: {
+                      ...(prev.taxConfig ?? DEFAULT_TAX_CONFIG),
+                      kirchensteuerPct: pct,
+                    },
+                    rentVsBuy: {
+                      ...prevRvb,
+                      rvbTaxMix: {
+                        ...prevMix,
+                        churchTaxPct: pct,
+                      },
+                    },
+                    updatedAt: todayIso,
+                  };
+                });
+              };
+
+              const handleSetBundesland = (nextCode: GermanStateCode) => {
+                const todayIso = getLocalTodayIso();
+                const stMeta = getGermanState(nextCode);
+                setState((prev) => {
+                  const prevRvb = prev.rentVsBuy ?? DEFAULT_RENT_VS_BUY;
+                  const includeBroker = prevRvb.rvbIncludeBroker ?? true;
+                  const nextClosingPct =
+                    Math.round(
+                      (stMeta.grEStPct +
+                        1.5 +
+                        (includeBroker ? stMeta.brokerBuyerPct : 0)) *
+                        100
+                    ) / 100;
+                  return {
+                    ...prev,
+                    rentVsBuy: {
+                      ...prevRvb,
+                      rvbState: nextCode,
+                      closingCostsPct: nextClosingPct,
+                    },
+                    buyToLet: {
+                      ...(prev.buyToLet ?? DEFAULT_BUY_TO_LET),
+                      btlState: nextCode,
+                    },
+                    updatedAt: todayIso,
+                  };
+                });
+              };
+
+              const handleSetSavingsDynamic = (rawVal: number) => {
+                const next = clamp(Math.round((rawVal || 0) * 10) / 10, 0, 5);
+                const todayIso = getLocalTodayIso();
+                setState((prev) => ({
+                  ...prev,
+                  projSavingsDynamicPct: next,
+                  savingsEscalationPct: next,
+                  lifeSavingsDynamicPct: next,
+                  updatedAt: todayIso,
+                }));
+              };
+
+              const handleSetInflationBasis = (rawVal: number) => {
+                const next = clamp(Math.round((rawVal || 0) * 10) / 10, 0, 6);
+                const todayIso = getLocalTodayIso();
+                setState((prev) => ({
+                  ...prev,
+                  projInflationPct: next,
+                  retireInflationPct: next,
+                  retirementConfig: {
+                    ...(prev.retirementConfig ?? DEFAULT_RETIREMENT_CONFIG),
+                    inflationPct: next,
+                  },
+                  updatedAt: todayIso,
+                }));
+              };
+
+              const handleSetPensionAgeBasis = (rawVal: number) => {
+                const next = clamp(Math.round(rawVal || 67), 63, 69);
+                const todayIso = getLocalTodayIso();
+                setState((prev) => ({
+                  ...prev,
+                  retirePensionAge: next,
+                  retirementConfig: {
+                    ...(prev.retirementConfig ?? DEFAULT_RETIREMENT_CONFIG),
+                    retirementAge: next,
+                  },
+                  updatedAt: todayIso,
+                }));
+              };
+
+              const handleSetPensionNetTodayBasis = (rawDigits: string) => {
+                const digits = rawDigits.replace(/[^\d]/g, '');
+                const next = clamp(digits === '' ? 0 : Number(digits), 0, 15000);
+                const todayIso = getLocalTodayIso();
+                setState((prev) => ({
+                  ...prev,
+                  retirePensionNetToday: next,
+                  retirementConfig: {
+                    ...(prev.retirementConfig ?? DEFAULT_RETIREMENT_CONFIG),
+                    statutoryPensionToday: next,
+                  },
+                  updatedAt: todayIso,
+                }));
+              };
+
+              return (
+                <div className="wb-print-bg-soft wb-mobile-flat-sub rounded-xl border border-white/[0.08] bg-[#121110]/85 p-3.5 sm:p-4 space-y-3.5">
+                  <p className="lg:hidden text-[10px] font-bold uppercase tracking-[0.18em] text-[#e0937a]/90">
+                    Familien- &amp; Steuer-Basis
+                  </p>
+                  {/* Zeile 1: Familien- & Steuer-Basis */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-[1.12fr_1.38fr_0.92fr_0.92fr_1.46fr] gap-3 items-start">
+                    {/* 1. Familienstand */}
                     <div className="min-w-0">
-                      <h3 className="wb-print-ink text-xs sm:text-sm font-semibold text-[#efe7dd]">
-                        {card.title}
-                      </h3>
-                      <p className="wb-print-muted mt-1 text-[11.5px] leading-relaxed text-[#efe7dd]/70">
-                        {card.text}
+                      <span className="wb-print-muted flex items-center gap-1.5 text-[11px] font-medium text-[#efe7dd]/75">
+                        <span className="truncate">Familienstand</span>
+                        <InfoTooltip
+                          title="Familienstand (Steuer & Erbrecht)"
+                          text="Setzt automatisch den Sparer-Pauschbetrag in Tab 10 (1.000 € ledig bzw. 2.000 € bei Zusammenveranlagung) sowie die Ehegatten-Erbquote in Tab 11. Eingetragene Lebenspartnerschaften sind steuerlich gleichgestellt."
+                        />
+                      </span>
+                      <div className="mt-1.5 grid grid-cols-[0.82fr_1.18fr] gap-1 rounded-xl border border-white/[0.12] bg-[#0b0b0b] p-0.5">
+                        <button
+                          type="button"
+                          onClick={() => handleSetMaritalStatus(false)}
+                          className={`min-h-[44px] sm:min-h-[40px] rounded-lg px-1.5 text-xs font-medium transition cursor-pointer ${
+                            !isMarried
+                              ? 'border border-[#e0937a]/45 bg-[#e0937a]/[0.18] text-[#efe7dd] font-semibold'
+                              : 'border border-transparent text-[#efe7dd]/60 hover:text-[#efe7dd]'
+                          }`}
+                        >
+                          Ledig
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSetMaritalStatus(true)}
+                          title="Verheiratet / Eingetragene Lebenspartnerschaft"
+                          className={`min-h-[44px] sm:min-h-[40px] rounded-lg px-1.5 text-xs font-medium transition cursor-pointer truncate ${
+                            isMarried
+                              ? 'border border-[#e0937a]/45 bg-[#e0937a]/[0.18] text-[#efe7dd] font-semibold'
+                              : 'border border-transparent text-[#efe7dd]/60 hover:text-[#efe7dd]'
+                          }`}
+                        >
+                          Verheiratet
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* 2. Güterstand (nur aktiv bei Verheiratet, sonst gedimmt; auf Mobil bei Ledig ausgeblendet) */}
+                    <div
+                      className={`min-w-0 transition-opacity ${
+                        !isMarried ? 'hidden lg:block opacity-45' : ''
+                      }`}
+                    >
+                      <span className="wb-print-muted flex items-center gap-1.5 text-[11px] font-medium text-[#efe7dd]/75">
+                        <span className="truncate">Güterstand</span>
+                        {!isMarried && (
+                          <span className="text-[9.5px] font-normal text-[#d8a47f] whitespace-nowrap">
+                            Aktiv bei „Verheiratet“
+                          </span>
+                        )}
+                        <InfoTooltip
+                          title="Güterstand (Zugewinn vs. Gütertrennung)"
+                          text="Nur relevant bei Ehe oder eingetragener Lebenspartnerschaft (bei ‚Ledig‘ inaktiv). Ohne Ehevertrag gilt in Deutschland automatisch die Zugewinngemeinschaft (§ 5 ErbStG)."
+                        />
+                      </span>
+                      <div className="mt-1.5 grid grid-cols-[0.86fr_1.14fr] gap-1 rounded-xl border border-white/[0.12] bg-[#0b0b0b] p-0.5">
+                        <button
+                          type="button"
+                          disabled={!isMarried}
+                          title={
+                            !isMarried
+                              ? 'Inaktiv bei Familienstand „Ledig“ – wähle links „Verheiratet“, um den Güterstand festzulegen'
+                              : 'Zugewinngemeinschaft wählen'
+                          }
+                          onClick={() => handleSetGueterstand('marriedZugewinn')}
+                          className={`min-h-[44px] sm:min-h-[40px] rounded-lg px-1.5 text-xs font-medium transition ${
+                            !isMarried
+                              ? 'cursor-not-allowed border border-transparent text-[#efe7dd]/50'
+                              : activeGueterstand === 'marriedZugewinn'
+                                ? 'cursor-pointer border border-[#e0937a]/45 bg-[#e0937a]/[0.18] text-[#efe7dd] font-semibold'
+                                : 'cursor-pointer border border-transparent text-[#efe7dd]/60 hover:text-[#efe7dd]'
+                          }`}
+                        >
+                          Zugewinn
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!isMarried}
+                          title={
+                            !isMarried
+                              ? 'Inaktiv bei Familienstand „Ledig“ – wähle links „Verheiratet“, um den Güterstand festzulegen'
+                              : 'Gütertrennung wählen'
+                          }
+                          onClick={() =>
+                            handleSetGueterstand('marriedGuetertrennung')
+                          }
+                          className={`min-h-[44px] sm:min-h-[40px] rounded-lg px-1.5 text-xs font-medium transition truncate ${
+                            !isMarried
+                              ? 'cursor-not-allowed border border-transparent text-[#efe7dd]/50'
+                              : activeGueterstand === 'marriedGuetertrennung'
+                                ? 'cursor-pointer border border-[#e0937a]/45 bg-[#e0937a]/[0.18] text-[#efe7dd] font-semibold'
+                                : 'cursor-pointer border border-transparent text-[#efe7dd]/60 hover:text-[#efe7dd]'
+                          }`}
+                        >
+                          Gütertrennung
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* 3. Eigene Kinder */}
+                    <div className="min-w-0">
+                      <span className="wb-print-muted flex items-center gap-1.5 text-[11px] font-medium text-[#efe7dd]/75">
+                        <span className="truncate">Eigene Kinder</span>
+                        <InfoTooltip
+                          title="Eigene Kinder"
+                          text="Steuert in Tab 11 (Vermächtnis) die gesetzliche Erbfolge, Pflichtteilsquoten sowie die Schenkungs-Freibeträge (400.000 € je Kind und Elternteil alle 10 Jahre, Stand 2026)."
+                        />
+                      </span>
+                      <div className="mt-1.5 grid grid-cols-5 gap-1 rounded-xl border border-white/[0.12] bg-[#0b0b0b] p-0.5 tabular-nums">
+                        {([0, 1, 2, 3, 4] as const).map((cnt) => (
+                          <button
+                            key={cnt}
+                            type="button"
+                            onClick={() => updateState('erbChildrenCount', cnt)}
+                            aria-label={`${cnt} ${cnt === 1 ? 'Kind' : 'Kinder'}`}
+                            className={`min-h-[44px] sm:min-h-[40px] rounded-lg text-xs font-semibold transition cursor-pointer ${
+                              activeChildrenCount === cnt
+                                ? 'border border-[#e0937a]/45 bg-[#e0937a]/[0.18] text-[#efe7dd]'
+                                : 'border border-transparent text-[#efe7dd]/60 hover:text-[#efe7dd]'
+                            }`}
+                          >
+                            {cnt}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* 4. Kirchensteuer */}
+                    <div className="min-w-0">
+                      <span className="wb-print-muted flex items-center gap-1.5 text-[11px] font-medium text-[#efe7dd]/75">
+                        <span className="truncate">Kirchensteuer</span>
+                        <InfoTooltip
+                          title="Kirchensteuer auf Kapitalerträge"
+                          text="Ohne Kirchensteuer beträgt die Abgeltungsteuer inkl. Soli 26,375 %. Mit Kirchensteuer erhöht sich die Gesamtbelastung auf ca. 27,82 % (8 % in Bayern & Baden-Württemberg) bzw. ca. 27,99 % (9 % in den übrigen Bundesländern)."
+                        />
+                      </span>
+                      <div className="mt-1.5 grid grid-cols-3 gap-1 rounded-xl border border-white/[0.12] bg-[#0b0b0b] p-0.5 tabular-nums">
+                        {(
+                          [
+                            { val: 0 as TaxKiStPct, label: 'Keine' },
+                            { val: 8 as TaxKiStPct, label: '8\u00a0%' },
+                            { val: 9 as TaxKiStPct, label: '9\u00a0%' },
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.val}
+                            type="button"
+                            onClick={() => handleSetKiSt(opt.val)}
+                            className={`min-h-[44px] sm:min-h-[40px] rounded-lg px-1.5 text-xs font-medium transition cursor-pointer whitespace-nowrap ${
+                              activeKiStPct === opt.val
+                                ? 'border border-[#e0937a]/45 bg-[#e0937a]/[0.18] text-[#efe7dd] font-semibold'
+                                : 'border border-transparent text-[#efe7dd]/60 hover:text-[#efe7dd]'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* 5. Bundesland (breit genug für Nordrhein-Westfalen & Mecklenburg-Vorpommern!) */}
+                    <div className="block sm:col-span-2 xl:col-span-1 min-w-0">
+                      <span className="wb-print-muted flex items-center gap-1.5 text-[11px] font-medium text-[#efe7dd]/75 mb-1.5">
+                        <span className="truncate">Bundesland</span>
+                        <InfoTooltip
+                          title="Bundesland (Grunderwerbsteuer)"
+                          text="Bestimmt in Tab 05 (Immobilie) automatisch die Grunderwerbsteuer (3,5 % in Bayern bis 6,5 % z. B. in NRW, Brandenburg oder Schleswig-Holstein; Stand 2026) und die ortsübliche Käufer-Maklercourtage."
+                        />
+                      </span>
+                      <QuietSelect
+                        ariaLabel="Bundesland"
+                        sheetTitle="Bundesland (GrESt 2026)"
+                        value={activeStateCode}
+                        onChange={(val) =>
+                          handleSetBundesland(val as GermanStateCode)
+                        }
+                        options={GERMAN_STATES_2026.map((st) => ({
+                          value: st.code,
+                          label: st.name,
+                        }))}
+                        triggerClassName="sm:h-[46px] bg-[#0b0b0b] text-xs font-medium"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Zeile 2: Planungs- & Renten-Basis (direkt gekoppelt mit Tabs 04, 06, 08, 09, 12) */}
+                  <div className="border-t border-white/[0.07] pt-3 lg:pt-3.5 space-y-2.5">
+                    <button
+                      type="button"
+                      aria-expanded={isPlanBasisOpenMobile}
+                      onClick={() => setIsPlanBasisOpenMobile((prev) => !prev)}
+                      className="wb-no-print lg:hidden print:hidden flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl border border-white/[0.09] bg-[#0d0c0c] px-3 py-2 text-left transition hover:border-[#e0937a]/40 cursor-pointer"
+                    >
+                      <span className="min-w-0 truncate text-[11.5px] font-medium text-[#efe7dd] tabular-nums">
+                        <strong className="font-semibold text-[#e0937a]">Planungs- &amp; Renten-Basis</strong>
+                        <span className="text-[#efe7dd]/65">
+                          {' '}· {formatPercent(activeSavingsEscalation, 1, 0)} Dyn. · {formatPercent(activeInflationPct, 1, 0)} Infl. · Rente {activePensionAge}
+                        </span>
+                      </span>
+                      <ChevronDown
+                        className={`h-3.5 w-3.5 shrink-0 text-[#e0937a] transition-transform ${
+                          isPlanBasisOpenMobile ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+
+                    <div className="hidden lg:flex print:flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#e0937a]/90">
+                        Planungs- &amp; Renten-Basis
+                      </span>
+                      <span className="text-[10.5px] text-[#efe7dd]/50">
+                        Langfrist-Annahmen für Projektion &amp; Ruhestand
+                      </span>
+                    </div>
+
+                    <div className={`${isPlanBasisOpenMobile ? 'grid' : 'hidden lg:grid print:grid'} grid-cols-2 lg:grid-cols-4 gap-3`}>
+                      {/* 1. Spar-Dynamik (% p. a.) */}
+                      <div className="min-w-0">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="wb-print-muted flex items-center gap-1 min-w-0 text-[11px] font-medium text-[#efe7dd]/75">
+                            <span className="truncate">Spar-Dynamik</span>
+                            <InfoTooltip
+                              title="Jährliche Spar-Dynamik (% p. a.)"
+                              text="Um wie viel Prozent du deine monatliche Sparrate jedes Jahr erhöhst (z. B. 2,0 % mit steigendem Gehalt). Wirkt live in Tab 04 (Lebensplan), Tab 06 (Projektion) und Tab 08 (Stellschrauben)."
+                            />
+                          </span>
+                          <span className="wb-no-print hidden sm:inline text-[9.5px] font-semibold text-[#e0937a]/75 whitespace-nowrap">
+                            → Tab 04/06
+                          </span>
+                        </div>
+                        <div className="relative mt-1.5">
+                          <input
+                            type="number"
+                            aria-label="Spar-Dynamik (% p. a.)"
+                            min={0}
+                            max={5}
+                            step={0.5}
+                            value={activeSavingsEscalation}
+                            onChange={(e) =>
+                              handleSetSavingsDynamic(Number(e.target.value))
+                            }
+                            className="wb-unit-input min-h-[44px] w-full rounded-xl border border-white/15 bg-[#0b0b0b] pl-3 pr-12 text-sm font-medium text-[#efe7dd] tabular-nums outline-none transition hover:border-white/25 focus:border-[#e0937a]"
+                          />
+                          <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-[10.5px] font-semibold text-[#efe7dd]/60">
+                            % p. a.
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* 2. Inflation (% p. a.) */}
+                      <div className="min-w-0">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="wb-print-muted flex items-center gap-1 min-w-0 text-[11px] font-medium text-[#efe7dd]/75">
+                            <span className="truncate">Inflation</span>
+                            <InfoTooltip
+                              title="Inflations-Annahme (% p. a.)"
+                              text="Angenommene jährliche Geldentwertung für Kaufkraft-Rechnungen (EZB-Zielwert: 2,0 % p. a.). Synchronisiert direkt mit Tab 06 (Projektion) und Tab 09 (Entnahme & Rente)."
+                            />
+                          </span>
+                          <span className="wb-no-print hidden sm:inline text-[9.5px] font-semibold text-[#e0937a]/75 whitespace-nowrap">
+                            → Tab 06/09
+                          </span>
+                        </div>
+                        <div className="relative mt-1.5">
+                          <input
+                            type="number"
+                            aria-label="Inflation (% p. a.)"
+                            min={0}
+                            max={6}
+                            step={0.1}
+                            value={activeInflationPct}
+                            onChange={(e) =>
+                              handleSetInflationBasis(Number(e.target.value))
+                            }
+                            className="wb-unit-input min-h-[44px] w-full rounded-xl border border-white/15 bg-[#0b0b0b] pl-3 pr-12 text-sm font-medium text-[#efe7dd] tabular-nums outline-none transition hover:border-white/25 focus:border-[#e0937a]"
+                          />
+                          <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-[10.5px] font-semibold text-[#efe7dd]/60">
+                            % p. a.
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* 3. Rentenalter */}
+                      <div className="min-w-0">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="wb-print-muted flex items-center gap-1 min-w-0 text-[11px] font-medium text-[#efe7dd]/75">
+                            <span className="truncate">Rentenalter</span>
+                            <InfoTooltip
+                              title="Gesetzliches Rentenalter (63–69 J.)"
+                              text="Das Alter, ab dem deine gesetzliche Rente einsetzt (Regelaltersgrenze: 67 Jahre, Stand 2026). Synchronisiert direkt mit Tab 09 (Entnahme & Rente) und Tab 12 (Regeln & Audit)."
+                            />
+                          </span>
+                          <span className="wb-no-print hidden sm:inline text-[9.5px] font-semibold text-[#e0937a]/75 whitespace-nowrap">
+                            → Tab 09/12
+                          </span>
+                        </div>
+                        <div className="relative mt-1.5">
+                          <input
+                            type="number"
+                            aria-label="Rentenalter"
+                            min={63}
+                            max={69}
+                            step={1}
+                            value={activePensionAge}
+                            onChange={(e) =>
+                              handleSetPensionAgeBasis(Number(e.target.value))
+                            }
+                            className="wb-unit-input min-h-[44px] w-full rounded-xl border border-white/15 bg-[#0b0b0b] pl-3 pr-8 text-sm font-medium text-[#efe7dd] tabular-nums outline-none transition hover:border-white/25 focus:border-[#e0937a]"
+                          />
+                          <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-[11px] font-semibold text-[#efe7dd]/60">
+                            J.
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* 4. Erw. Netto-Rente (€/Mt. heute) */}
+                      <div className="min-w-0">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="wb-print-muted flex items-center gap-1 min-w-0 text-[11px] font-medium text-[#efe7dd]/75">
+                            <span className="truncate">Erw. Netto-Rente</span>
+                            <InfoTooltip
+                              title="Erwartete Netto-Rente (€/Mt. heute)"
+                              text="Deine voraussichtliche monatliche gesetzliche Rente nach Steuern und Krankenkasse in heutiger Kaufkraft (laut Renteninformation, abzgl. ca. 15–20 % Abzügen). Wirkt live in Tab 09 & Tab 12."
+                            />
+                          </span>
+                          <span className="wb-no-print hidden sm:inline text-[9.5px] font-semibold text-[#e0937a]/75 whitespace-nowrap">
+                            → Tab 09/12
+                          </span>
+                        </div>
+                        <div className="relative mt-1.5">
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            aria-label="Erw. Netto-Rente (€/Mt. heute)"
+                            value={formattedPensionNetToday}
+                            onChange={(e) =>
+                              handleSetPensionNetTodayBasis(e.target.value)
+                            }
+                            className="wb-unit-input min-h-[44px] w-full rounded-xl border border-white/15 bg-[#0b0b0b] pl-3 pr-12 text-sm font-medium text-[#efe7dd] tabular-nums outline-none transition hover:border-white/25 focus:border-[#e0937a]"
+                          />
+                          <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-[10.5px] font-semibold text-[#efe7dd]/60">
+                            €/Mt.
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <p className="wb-print-muted text-[11px] text-[#efe7dd]/55 leading-relaxed">
+                    Synchron mit Tab 04 (Lebensplan), Tab 05 (Immobilie), Tab 06 (Projektion), Tab 08 (Stellschrauben), Tab 09 (Entnahme &amp; Rente), Tab 10 (Steuern &amp; FIFO) und Tab 11 (Vermächtnis).
+                  </p>
+                </div>
+              );
+            })()}
+
+            {/* Untere Hälfte nebeneinander: Monats-Bilanz links + 100-Euro-Challenge Hebel rechts */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
+              {/* Links: Monats-Bilanz (Cashflow-Übersicht ohne Leerraum) */}
+              {(() => {
+                const netBase = Math.max(1, state.monthlyNet);
+                const restBudget =
+                  state.monthlyNet - state.monthlyFixed - state.monthlySavings;
+                const freePositive = Math.max(0, restBudget);
+                const fixedPct =
+                  state.monthlyNet > 0 ? (state.monthlyFixed / netBase) * 100 : 0;
+                const freePct =
+                  state.monthlyNet > 0 ? (freePositive / netBase) * 100 : 0;
+                const investPct =
+                  state.monthlyNet > 0 ? (state.monthlySavings / netBase) * 100 : 0;
+                const barDenom = Math.max(
+                  1,
+                  state.monthlyFixed + freePositive + state.monthlySavings
+                );
+                const afterFixedDisposable = state.monthlyNet - state.monthlyFixed;
+                const saveShareAfterFixedPct =
+                  afterFixedDisposable > 0
+                    ? clamp(
+                        (state.monthlySavings / Math.max(1, afterFixedDisposable)) *
+                          100,
+                        0,
+                        999
+                      )
+                    : 0;
+
+                const cashflowRows = [
+                  {
+                    id: 'fixed',
+                    label: 'Fixkosten',
+                    monthly: state.monthlyFixed,
+                    pct: fixedPct,
+                    dotClass: 'bg-[#e5dcd0]',
+                    barClass: 'bg-[#e5dcd0]',
+                    labelClass: 'text-[#efe7dd]/80',
+                    valueClass: 'text-[#efe7dd]',
+                  },
+                  {
+                    id: 'free',
+                    label: 'Freizeit & Puffer',
+                    monthly: freePositive,
+                    pct: freePct,
+                    dotClass: 'bg-[#b89f6d]',
+                    barClass: 'bg-[#b89f6d]',
+                    labelClass: 'text-[#efe7dd]/80',
+                    valueClass: 'text-[#efe7dd]',
+                  },
+                  {
+                    id: 'invest',
+                    label: 'Vermögensaufbau',
+                    monthly: state.monthlySavings,
+                    pct: investPct,
+                    dotClass: 'bg-[#e0937a]',
+                    barClass: 'bg-gradient-to-r from-[#c07a63] to-[#e0937a]',
+                    labelClass: 'text-[#e0937a] font-semibold',
+                    valueClass: 'text-[#e0937a]',
+                  },
+                ] as const;
+
+                return (
+                  <div className="wb-print-bg-soft wb-mobile-flat-sub flex flex-col rounded-xl border border-white/10 bg-[#0d0d0d] p-4 space-y-3">
+                    {/* Kopf: MONATS-BILANZ + InfoTooltip | Status-Pill */}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#efe7dd]/80">
+                        <span>Monats-Bilanz</span>
+                        <InfoTooltip
+                          title="Monats-Bilanz (Cashflow & Jahresblick)"
+                          text="Teilt dein monatliches und jährliches Nettoeinkommen in feste Lebenshaltungskosten, freien Lebensstil-Puffer und deinen langfristigen Vermögensaufbau auf."
+                        />
+                      </span>
+                      <span
+                        className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tabular-nums whitespace-nowrap ${
+                          restBudget < 0 ? STATUS_CAUTION.pill : STATUS_POSITIVE.pill
+                        }`}
+                      >
+                        {restBudget < 0
+                          ? `Überplant: \u2212${formatEuro(Math.abs(restBudget))}/Mt.`
+                          : `Frei: ${formatEuro(restBudget)}/Mt.`}
+                      </span>
+                    </div>
+
+                    {/* Kompakte 3-Segment-Übersichtsleiste */}
+                    <div className="flex h-2 sm:h-2.5 w-full overflow-hidden rounded-full bg-white/[0.06] gap-px">
+                      <div
+                        className="h-full bg-[#e5dcd0] transition-all duration-300"
+                        style={{ width: `${(state.monthlyFixed / barDenom) * 100}%` }}
+                      />
+                      <div
+                        className="h-full bg-[#b89f6d] transition-all duration-300"
+                        style={{ width: `${(freePositive / barDenom) * 100}%` }}
+                      />
+                      <div
+                        className="h-full bg-gradient-to-r from-[#c07a63] to-[#e0937a] transition-all duration-300"
+                        style={{ width: `${(state.monthlySavings / barDenom) * 100}%` }}
+                      />
+                    </div>
+
+                    {/* 3 einzelne, einheitliche Balkenzeilen (Zeile 1: Label + %, Zeile 2: €/Mt. · €/J.) */}
+                    <div className="space-y-2.5 pt-0.5 tabular-nums">
+                      {cashflowRows.map((row) => (
+                        <div key={row.id} className="space-y-1">
+                          <div className="flex items-center justify-between gap-2 text-[11.5px]">
+                            <span className={`inline-flex items-center gap-1.5 ${row.labelClass}`}>
+                              <span
+                                className={`h-2 w-2 shrink-0 rounded-full ${row.dotClass}`}
+                              />
+                              <span>{row.label}</span>
+                            </span>
+                            <span className="font-semibold text-[#efe7dd]/90 whitespace-nowrap">
+                              {formatPercent(row.pct, 1, 1)}
+                            </span>
+                          </div>
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
+                            <div
+                              className={`h-full rounded-full transition-all duration-300 ${row.barClass}`}
+                              style={{
+                                width: `${clamp(row.pct, 0, 100)}%`,
+                              }}
+                            />
+                          </div>
+                          <p className="text-[11px] text-[#efe7dd]/70 whitespace-nowrap">
+                            <strong className={row.valueClass}>
+                              {formatEuro(row.monthly)}/Mt.
+                            </strong>
+                            <span className="text-[#efe7dd]/45"> · </span>
+                            <span>{formatEuro(row.monthly * 12)}/J.</span>
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+
+                    {restBudget < 0 && (
+                      <p
+                        className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-medium tabular-nums ${STATUS_CAUTION.box}`}
+                      >
+                        Über Netto verplant: −{formatEuro(Math.abs(restBudget))}/Mt. (
+                        −{formatEuro(Math.abs(restBudget) * 12)}/J.)
                       </p>
+                    )}
+
+                    {/* Schlanke Fußzeile */}
+                    <div className="mt-auto border-t border-white/[0.08] pt-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[10.5px] text-[#efe7dd]/60 tabular-nums">
+                      <span>
+                        Jahres-Netto:{' '}
+                        <strong className="text-[#efe7dd]/85">
+                          {formatEuro(state.monthlyNet * 12)}/J.
+                        </strong>
+                      </span>
+                      <span>
+                        Spar-Anteil nach Fixkosten:{' '}
+                        <strong className="text-[#e0937a]">
+                          {formatPercent(saveShareAfterFixedPct, 1, 1)}
+                        </strong>
+                      </span>
                     </div>
                   </div>
                 );
-              })}
+              })()}
+
+              {/* Rechts: 100-Euro-Challenge Hebel */}
+              <div className="wb-print-bg-soft wb-mobile-flat-sub flex flex-col justify-between rounded-xl border border-white/10 bg-[#0d0d0d] p-3 lg:p-4 space-y-3 lg:space-y-3.5">
+                <button
+                  type="button"
+                  aria-expanded={isChallengeOpenMobile}
+                  onClick={() => setIsChallengeOpenMobile((prev) => !prev)}
+                  className="wb-no-print lg:hidden print:hidden flex min-h-[44px] w-full items-center justify-between gap-2 text-left bg-transparent border-0 p-0 cursor-pointer"
+                >
+                  <span className="min-w-0 truncate text-[12px] font-semibold text-[#efe7dd]">
+                    <span className="text-[#e0937a]">100-€-Challenge</span>
+                    <span className="text-[#efe7dd]/70 font-normal"> · Effekt testen</span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-1.5">
+                    <span className="rounded-full border border-[#e0937a]/35 bg-[#e0937a]/[0.12] px-2 py-0.5 text-[10.5px] font-bold text-[#e0937a] tabular-nums whitespace-nowrap">
+                      +{formatEuro(challengeExtra)}/Mt.
+                    </span>
+                    <ChevronDown
+                      className={`h-3.5 w-3.5 shrink-0 text-[#e0937a] transition-transform ${
+                        isChallengeOpenMobile ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </span>
+                </button>
+
+                <div className={`${isChallengeOpenMobile ? 'flex flex-col space-y-3.5' : 'hidden lg:flex lg:flex-col lg:justify-between lg:space-y-3.5 print:flex print:flex-col print:space-y-3.5'} flex-1`}>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="wb-print-accent flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-[#e0937a]">
+                      <span className="min-w-0">100-Euro-Challenge Hebel</span>
+                      <InfoTooltip
+                        title="100-Euro-Challenge Hebel"
+                        text="Zeigt live, wie viele Monate früher dein Notgroschen voll ist und dein Zielkapital näher rückt, wenn du kleine laufende Einsparungen zusätzlich investierst."
+                      />
+                    </p>
+                    <p className="wb-print-muted mt-0.5 text-[11px] text-[#efe7dd]/65">
+                      Was bringt eine kleine zusätzliche Sparrate?
+                    </p>
+                  </div>
+                  <span className="shrink-0 rounded-full border border-[#e0937a]/40 bg-[#e0937a]/[0.12] px-2.5 py-0.5 text-xs font-bold text-[#e0937a] tabular-nums whitespace-nowrap">
+                    +{formatEuro(challengeExtra)} / Mt.
+                  </span>
+                </div>
+
+                <div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={300}
+                    step={10}
+                    aria-label="Zusätzliche monatliche Sparrate durch die 100-Euro-Challenge"
+                    value={challengeExtra}
+                    onChange={(e) =>
+                      updateState('challengeExtraSavings', Number(e.target.value))
+                    }
+                    className="wb-slider"
+                    style={{
+                      background: `linear-gradient(to right, #e0937a 0%, #e0937a ${(challengeExtra / 300) * 100}%, #222222 ${(challengeExtra / 300) * 100}%, #222222 100%)`,
+                    }}
+                  />
+                  <div className="mt-1.5 flex justify-between text-[10px] text-[#efe7dd]/55 tabular-nums">
+                    <span>0 €</span>
+                    <span>+100 €</span>
+                    <span>+200 €</span>
+                    <span>+300 €</span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="wb-print-bg-soft rounded-xl border border-white/10 bg-[#0b0b0b] p-3">
+                    <p className="wb-print-muted text-[10px] uppercase tracking-wider text-[#efe7dd]/65">
+                      Zielkapital früher
+                    </p>
+                    <p className="wb-print-accent mt-1 text-sm sm:text-base font-bold text-[#e0937a] tabular-nums leading-snug">
+                      {challengeExtra === 0
+                        ? '+0 Mt.'
+                        : challengeCalc.boosted.goalYrs === 0
+                          ? 'Erreicht'
+                          : challengeCalc.monthsSavedGoal && challengeCalc.monthsSavedGoal > 0
+                            ? `${formatMonthsDuration(challengeCalc.monthsSavedGoal)} früher`
+                            : 'Unter 1 Mt.'}
+                    </p>
+                    <p className="wb-print-muted mt-0.5 text-[10px] text-[#efe7dd]/60 tabular-nums">
+                      {challengeExtra === 0
+                        ? 'Regler nach rechts bewegen'
+                        : challengeCalc.boosted.goalYrs !== null
+                          ? `Neu: ca. Alter ${state.age + Math.ceil(challengeCalc.boosted.goalYrs)}`
+                          : 'über 60 J.'}
+                    </p>
+                  </div>
+                  <div className="wb-print-bg-soft rounded-xl border border-white/10 bg-[#0b0b0b] p-3">
+                    <p className="wb-print-muted text-[10px] uppercase tracking-wider text-[#efe7dd]/65">
+                      Zusatzkapital bis Zielalter
+                    </p>
+                    <p className="wb-print-ink mt-1 text-sm sm:text-base font-bold text-[#efe7dd] tabular-nums leading-snug">
+                      +{formatEuro(
+                        calcFutureValue(
+                          0,
+                          challengeExtra,
+                          syncedYears,
+                          weightedPlanReturn,
+                          state.adjustInflation
+                        ).total
+                      )}
+                    </p>
+                    <p className="wb-print-muted mt-0.5 text-[10px] text-[#efe7dd]/60 tabular-nums">
+                      über {syncedYears} Jahre ({formatPercent(weightedPlanReturn, 1, 1)}&nbsp;p.&nbsp;a.)
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  {challengeExtra === 0 &&
+                  challengeCalc.monthsSavedGoal100 !== null &&
+                  challengeCalc.monthsSavedGoal100 > 0 ? (
+                    <p className="text-[11px] text-[#efe7dd]/55 tabular-nums">
+                      Beispiel +100 €/Mt.: ca. {formatMonthsDuration(challengeCalc.monthsSavedGoal100)} früher am Ziel
+                    </p>
+                  ) : (
+                    <span />
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => handleSelectTab('kosten')}
+                    className="wb-no-print inline-flex min-h-[44px] sm:min-h-[34px] items-center gap-1.5 text-[11px] font-semibold text-[#e0937a] hover:text-[#efe7dd] transition cursor-pointer bg-transparent border-0"
+                  >
+                    <span>Im Kosten-Röntgen detailliert berechnen</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                </div>
+              </div>
             </div>
-            <p className="wb-print-muted text-[11px] text-[#efe7dd]/60 text-right">
-              Hinweis: Allgemeine Finanzbildung – aktuelle Freibeträge und Konditionen bitte direkt im eigenen Broker prüfen.
-            </p>
           </div>
+          </MobileZonePanel>
+
+          <MobileZonePanel zoneId="fundament-zone-2" className="space-y-6">
+          {/* ===== ZONE 02 · INVESTITIONEN & DEPOT-TRACKER (VOLLE BREITE) ===== */}
+          <ZoneHeader id="fundament-zone-2" num="02" title="Investitionen & Depot-Tracker" className="scroll-mt-28 pt-1" />
+
+          <div className="wb-quiet-info">
+          <PortfolioTrackerCard
+            portfolioState={activePortfolioState}
+            snapshots={state.snapshots ?? []}
+            onChangePortfolio={handlePortfolioChange}
+            onToggleSyncGroup={handleTogglePortfolioSyncGroup}
+            onUndoSync={handleUndoPortfolioSync}
+            pauschbetragEuro={
+              state.vpAllowanceTotal ??
+              (state.taxConfig?.pauschbetrag === 2000 ? 2000 : 1000)
+            }
+            estimatedCashInterestEuro={Math.round(fundamentCashInterestEstEuro)}
+            monthlyFixedEuro={state.monthlyFixed}
+            grossWealthEuro={wealthAgg.grossAssets}
+            currentSingleStocksEuro={wealthItemsList
+              .filter((it) => it.group === 'einzelaktien')
+              .reduce((s, it) => s + Math.max(0, it.amount || 0), 0)}
+            currentCryptoEuro={wealthItemsList
+              .filter((it) => it.group === 'krypto')
+              .reduce((s, it) => s + Math.max(0, it.amount || 0), 0)}
+            ipsMaxStockPct={state.ipsMaxStockPct ?? 25}
+            ipsMaxCryptoPct={state.ipsMaxCryptoPct ?? 5}
+            requestedSubTab={requestedTrackerSubTab.tab}
+            requestedSubTabNonce={requestedTrackerSubTab.nonce}
+            onNavigateTab={(tab) => handleSelectTab(tab)}
+            onNavigateToSteuernVorab={() =>
+              handleSelectTab('steuern', { zoneId: 'steuern-zone-02' })
+            }
+          />
+          </div>
+
+          {/* Kompakte, standardmäßig eingeklappte Sync- & Donut-Leiste zwischen Zone 02 und Zone 03 */}
+          <PortfolioSyncAccordion
+            portfolioState={activePortfolioState}
+            onChangePortfolio={handlePortfolioChange}
+            onToggleSyncGroup={handleTogglePortfolioSyncGroup}
+            onUndoSync={handleUndoPortfolioSync}
+          />
+          </MobileZonePanel>
+
+          <MobileZonePanel zoneId="fundament-zone-3" className="space-y-6">
+          {/* ===== ZONE 03 · KAPITALVERTEILUNG (VOLLE BREITE) ===== */}
+          <ZoneHeader id="fundament-zone-3" num="03" title="Kapitalverteilung" className="scroll-mt-28 pt-1" />
+
+          <div className="min-w-0 space-y-2.5">
+            <WealthAllocationCard
+              items={wealthItemsList}
+              onChangeItems={handleWealthItemsChange}
+              selectedId={selectedWealthItemId}
+              onSelectId={setSelectedWealthItemId}
+              viewMode={wealthViewMode}
+              onChangeViewMode={setWealthViewMode}
+              containerRef={wealthCardRef}
+              isHighlighted={isWealthHighlighted}
+              onJumpToTracker={handleScrollToPortfolioTracker}
+              syncTickerById={syncTickerById}
+            />
+          </div>
+          </MobileZonePanel>
+
+          <MobileZonePanel zoneId="fundament-zone-4" className="space-y-6">
+          {/* ===== ZONE 04 · PRÜFUNG & VERLAUF ===== */}
+          <ZoneHeader id="fundament-zone-4" num="04" title="Prüfung & Verlauf" className="scroll-mt-28 pt-1" />
+
+          {/* Neuer interaktiver 6-Punkte Fundament-Check */}
+          <FundamentCheckCard
+            wealthAgg={wealthAgg}
+            emergencyTargetEuro={emergencyTargetEuro}
+            emergencyTargetMonths={state.emergencyTargetMonths}
+            monthlyNet={state.monthlyNet}
+            monthlyFixed={state.monthlyFixed}
+            monthlySavings={state.monthlySavings}
+            savingsRatePct={savingsRatePct}
+            separateEmergencyChecked={Boolean(state.separateEmergencyChecked)}
+            onToggleSeparateEmergency={() =>
+              updateState('separateEmergencyChecked', !state.separateEmergencyChecked)
+            }
+            freeTaxChecked={Boolean(state.fundamentFreeTaxChecked)}
+            onToggleFreeTax={() =>
+              updateState('fundamentFreeTaxChecked', !state.fundamentFreeTaxChecked)
+            }
+            emergencyFolderDoneCount={emergencyFolderDoneCount}
+            emergencyFolderTotal={emergencyFolderList.length}
+            onFocusBasisdaten={handleFocusNameInput}
+            onFocusWealthGroup={handleFocusWealthGroup}
+            onNavigateTab={handleSelectTab}
+          />
+
+          {/* Lokales Vermögensverlauf & JSON-Backup */}
+          <div id="fundament-backup-zone" className="scroll-mt-24">
+            <WealthSnapshotCard
+              snapshots={state.snapshots ?? []}
+              currentSnapshot={{
+                date: getLocalTodayIso(),
+                netWorth: wealthAgg.netWorth,
+                grossAssets: wealthAgg.grossAssets,
+                debts: wealthAgg.totalDebts,
+                monthlySavings: state.monthlySavings,
+                ...(activePortfolioState.positions.length > 0
+                  ? {
+                      portfolioValueEuro:
+                        Math.round(portfolioAgg.totalValueEuro * 100) / 100,
+                      portfolioCostBasisEuro:
+                        Math.round(portfolioAgg.totalCostBasisEuro * 100) / 100,
+                    }
+                  : {}),
+              }}
+              lastBackupDate={state.lastBackupDate ?? null}
+              onSaveSnapshot={handleSaveSnapshot}
+              onDeleteSnapshot={handleDeleteSnapshot}
+              onExportBackup={handleExportBackup}
+              onImportBackup={handleImportBackup}
+            />
+          </div>
+          </MobileZonePanel>
+          <MobileZoneFooterNav
+            tabTitle="Fundament"
+            scrollTargetId="fundament-zones-start"
+            desktopNextLabel={nextModule?.desktopLabel}
+            onDesktopNext={nextModule ? () => handleSelectTab(nextModule.id) : undefined}
+          />
+          </MobileZoneProvider>
         </section>
 
         {/* ======================== TAB 02 · EINSTIEG (bis auf Überschrift gesperrt) ======================== */}
@@ -2326,9 +8121,13 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
         >
           <div className="hidden wb-print-section-title border-b border-[#d4ccc3] pb-2 mb-4">
             <h2 className="font-serif-elegant text-2xl font-bold text-[#1a1a1a]">
-              02 · Einstieg – Tranchen &amp; Umsetzung
+              02 · Einstieg &amp; Umsetzung
             </h2>
           </div>
+
+          {!isGuideDismissed && (
+            <FundamentGuideBanner tabId="einstieg" onDismiss={handleDismissGuide} />
+          )}
 
           {/* Sichtbarer Kopfbereich (Eyebrow + Haupttitel + Einzeiler) */}
           <div className="space-y-1">
@@ -2346,1641 +8145,1889 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
           <LockedSectionOverlay
             isUnlocked={isUnlocked}
             title="Einstiegsplan & Umsetzung freischalten"
-            description="Einstiegs-Taktung, Balkendiagramm, Order-Kompass, Tranchen-Aufteilung, Monats-Matrix und Checkliste sind Teil des 1:1 Mentorings."
+            description="Szenario-Vergleich, Kapital-Überführung, Order-Kompass, Kalender-Export (.ics) und Checkliste sind Teil des 1:1 Mentorings."
             onOpenAudit={onOpenAudit}
             onOpenCodeModal={handleOpenCodeModal}
             className="space-y-6"
           >
-            {/* Order- & Ausführungs-Kompass */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-            {[
-              {
-                icon: Clock,
-                title: 'Kernhandelszeiten statt Abend-Spread',
-                text: 'Wähle Zeiten, in denen die großen Börsen offen sind (z. B. nachmittags) – so bleiben Kursspannen schmal.',
-              },
-              {
-                icon: Target,
-                title: 'Limit-Order statt blinder Market-Order',
-                text: 'Mit einem klaren Preislimit schützt du dich bei Einmalkäufen vor unerwarteten Ausreißern im Orderbuch.',
-              },
-              {
-                icon: Calendar,
-                title: 'Feste Taktung statt Bauchgefühl-Timing',
-                text: 'Lege Termine vorher fest und setze sie ruhig um – unabhängig von den Schlagzeilen des Tages.',
-              },
-            ].map((item) => {
-              const Icon = item.icon;
-              return (
-                <div
-                  key={item.title}
-                  className="wb-card rounded-2xl border border-[#e0937a]/20 bg-gradient-to-br from-[#171513] to-[#121212] p-4 flex items-start gap-3"
-                >
-                  <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#e0937a]/30 bg-[#e0937a]/10 text-[#e0937a]">
-                    <Icon className="h-4 w-4" />
-                  </span>
-                  <div className="min-w-0">
-                    <h3 className="wb-print-ink text-xs sm:text-sm font-semibold text-[#efe7dd]">
-                      {item.title}
-                    </h3>
-                    <p className="wb-print-muted mt-1 text-[11.5px] leading-relaxed text-[#efe7dd]/70">
-                      {item.text}
-                    </p>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            <div className="wb-card lg:col-span-5 rounded-2xl border border-[#e0937a]/15 bg-gradient-to-br from-[#171717] to-[#121212] p-5 sm:p-6 space-y-5">
-              <div>
-                <h2 className="wb-print-ink font-serif-elegant text-xl font-semibold text-[#efe7dd]">
-                  Einstiegs-Taktung
-                </h2>
-                <p className="wb-print-muted mt-1 text-xs text-[#efe7dd]/70 leading-relaxed">
-                  {state.entryOnlyInvestable
-                    ? `Basis: investierbarer Anteil (${formatEuro(entryBaseCapital)}) – Notgroschen (${formatEuro(currentNotgroschenEuro)}) bleibt unberührt.`
-                    : `Basis: Gesamtbetrag (${formatEuro(entryBaseCapital)}) inkl. Notgroschen.`}
-                </p>
-              </div>
-
-              <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-white/10 bg-[#0b0b0b] p-1">
-                <button
-                  type="button"
-                  onClick={() => updateState('entryOnlyInvestable', true)}
-                  className={`min-h-[40px] rounded-lg px-2 text-[11px] font-semibold transition cursor-pointer ${
-                    state.entryOnlyInvestable
-                      ? 'bg-[#e0937a]/18 text-[#efe7dd] border border-[#e0937a]/55'
-                      : 'border border-transparent text-[#efe7dd]/60 hover:text-[#efe7dd]'
-                  }`}
-                >
-                  Nur investierbar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => updateState('entryOnlyInvestable', false)}
-                  className={`min-h-[40px] rounded-lg px-2 text-[11px] font-semibold transition cursor-pointer ${
-                    !state.entryOnlyInvestable
-                      ? 'bg-[#e0937a]/18 text-[#efe7dd] border border-[#e0937a]/55'
-                      : 'border border-transparent text-[#efe7dd]/60 hover:text-[#efe7dd]'
-                  }`}
-                >
-                  Gesamtbetrag
-                </button>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {(['sofort', '6', '12', '24'] as EntryDuration[]).map((dur) => {
-                  const active = state.entryDuration === dur;
-                  return (
-                    <button
-                      key={dur}
-                      type="button"
-                      onClick={() => updateState('entryDuration', dur)}
-                      className={`min-h-[44px] rounded-xl border px-2 text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
-                        active
-                          ? 'border-[#e0937a] bg-[#e0937a]/15 text-[#efe7dd]'
-                          : 'border-white/10 bg-[#0b0b0b] text-[#efe7dd]/65 hover:border-[#e0937a]/45'
-                      }`}
-                    >
-                      {dur === 'sofort' ? 'Sofort' : `${dur} Mon.`}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div>
-                <div className="mb-2 flex items-center justify-between text-xs">
-                  <span className="wb-print-muted text-[#efe7dd]/80">
-                    Anteil Parkposition / Reserve
-                  </span>
-                  <span className="wb-print-accent font-bold text-[#e0937a] tabular-nums">
-                    {state.parkReservePct} % ({formatEuro(parkedReserveCapital)})
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={50}
-                  step={5}
-                  value={state.parkReservePct}
-                  onChange={(e) => updateState('parkReservePct', Number(e.target.value))}
-                  className="wb-slider"
-                  style={{
-                    background: `linear-gradient(to right, #e0937a 0%, #e0937a ${state.parkReservePct * 2}%, #222222 ${state.parkReservePct * 2}%, #222222 100%)`,
-                  }}
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 border-t border-white/10 pt-4">
-                <div className="wb-print-bg-soft rounded-xl border border-white/10 bg-[#0b0b0b] p-3">
-                  <p className="wb-print-muted text-[10px] uppercase tracking-wider text-[#efe7dd]/65">
-                    Je Tranche
-                  </p>
-                  <p className="wb-print-accent mt-1 text-lg font-bold text-[#e0937a] tabular-nums">
-                    {formatEuro(monthlyTrancheEuro)}
-                  </p>
-                </div>
-                <div className="wb-print-bg-soft rounded-xl border border-white/10 bg-[#0b0b0b] p-3">
-                  <p className="wb-print-muted text-[10px] uppercase tracking-wider text-[#efe7dd]/65">
-                    Einstiegsvolumen
-                  </p>
-                  <p className="wb-print-ink mt-1 text-lg font-bold text-[#efe7dd] tabular-nums">
-                    {formatEuro(deployableCapital)}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="wb-card lg:col-span-7 rounded-2xl border border-[#e0937a]/15 bg-gradient-to-br from-[#171717] to-[#121212] p-5 sm:p-6 space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="wb-print-ink text-xs sm:text-sm font-semibold uppercase tracking-[0.16em] text-[#efe7dd]">
-                  Kapital-Überführung (Investiert vs. Wartend)
-                </h3>
-                <div className="flex items-center gap-3 text-[11px]">
-                  <span className="inline-flex items-center gap-1.5 text-[#e0937a]">
-                    <span className="h-2.5 w-2.5 rounded-sm bg-[#e0937a]" /> Investiert
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 text-[#efe7dd]/70">
-                    <span className="h-2.5 w-2.5 rounded-sm bg-[#efe7dd]/35" /> Wartend / Reserve
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex h-52 sm:h-60 items-stretch gap-2">
-                <div className="flex w-12 sm:w-14 shrink-0 flex-col justify-between text-right text-[11px] text-[#efe7dd]/70 tabular-nums">
-                  <span>{formatAxisEuro(entryBaseCapital)}</span>
-                  <span>{formatAxisEuro(entryBaseCapital * 0.5)}</span>
-                  <span>0 €</span>
-                </div>
-                <div
-                  className="relative flex-1 min-w-0"
-                  onMouseLeave={() => setHoveredEntryMonth(null)}
-                >
-                  <svg viewBox="0 0 400 200" preserveAspectRatio="none" className="h-full w-full">
-                    {entrySeries.map((item, idx) => {
-                      const slot = 400 / Math.max(1, entrySeries.length);
-                      const bw = Math.max(4, Math.min(34, slot * 0.72));
-                      const bx = idx * slot + (slot - bw) / 2;
-                      const total = Math.max(1, entryBaseCapital);
-                      const invH = (item.invested / total) * 200;
-                      const waitH = (item.waiting / total) * 200;
-                      return (
-                        <g key={item.month}>
-                          <rect
-                            x={bx}
-                            y={200 - invH}
-                            width={bw}
-                            height={invH}
-                            fill={hoveredEntryMonth === item.month ? '#f0a68d' : '#e0937a'}
-                          />
-                          <rect
-                            x={bx}
-                            y={200 - invH - waitH}
-                            width={bw}
-                            height={waitH}
-                            fill="rgba(239,231,221,0.28)"
-                          />
-                          <rect
-                            x={idx * slot}
-                            y={0}
-                            width={slot}
-                            height={200}
-                            fill="transparent"
-                            className="cursor-pointer"
-                            onMouseEnter={() => setHoveredEntryMonth(item.month)}
-                            onClick={() =>
-                              setHoveredEntryMonth((p) => (p === item.month ? null : item.month))
-                            }
-                          />
-                        </g>
-                      );
-                    })}
-                  </svg>
-                </div>
-              </div>
-
-              <div className="flex justify-between pl-14 text-[11px] text-[#efe7dd]/70 tabular-nums">
-                <span>Monat 1</span>
-                {entrySeries.length >= 6 && (
-                  <span>Monat {Math.ceil(entrySeries.length / 2)}</span>
-                )}
-                <span>Monat {entrySeries.length}</span>
-              </div>
-
-              {/* Ausführungs-Matrix (alle Stützmonate) */}
-              <div className="overflow-hidden rounded-xl border border-white/10 bg-[#101010]">
-                <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5">
-                  <h4 className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#e0937a] wb-print-accent">
-                    Ausführungs-Matrix (Stützmonate)
-                  </h4>
-                  <span className="text-[10.5px] text-[#efe7dd]/65">
-                    {entryMatrixRows.length} Termine
-                  </span>
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full border-collapse text-[11.5px] sm:text-xs tabular-nums">
-                    <thead>
-                      <tr className="border-b border-white/5 bg-[#151515] text-left text-[10px] uppercase tracking-wider text-[#efe7dd]/65">
-                        <th className="px-3 py-2 font-semibold">Monat</th>
-                        <th className="px-3 py-2 text-right font-semibold">Tranche</th>
-                        <th className="px-3 py-2 text-right font-semibold">Investiert</th>
-                        <th className="px-3 py-2 text-right font-semibold">Reserve</th>
-                        <th className="px-3 py-2 text-right font-semibold">Grad</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-white/5">
-                      {entryMatrixRows.map((row) => (
-                        <tr key={row.month}>
-                          <td className="px-3 py-2 font-medium text-[#efe7dd] wb-print-ink">
-                            Monat {row.month}
-                          </td>
-                          <td className="px-3 py-2 text-right text-[#efe7dd]/80 wb-print-muted">
-                            {formatEuro(row.tranche)}
-                          </td>
-                          <td className="px-3 py-2 text-right font-semibold text-[#e0937a] wb-print-accent">
-                            {formatEuro(row.invested)}
-                          </td>
-                          <td className="px-3 py-2 text-right text-[#efe7dd]/75 wb-print-muted">
-                            {formatEuro(row.waiting)}
-                          </td>
-                          <td className="px-3 py-2 text-right text-[#efe7dd] wb-print-ink">
-                            {formatPercent(row.investedPct, 0)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              {/* Tranchen-Aufteilung je Baustein */}
-              <div className="rounded-xl border border-[#e0937a]/20 bg-[#101010] p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                  <h4 className="text-xs font-bold uppercase tracking-[0.16em] text-[#e0937a] wb-print-accent">
-                    Tranchen-Aufteilung je Monat ({formatEuro(monthlyTrancheEuro)})
-                  </h4>
-                  <span className="text-[11px] text-[#efe7dd]/65">
-                    {state.entryOnlyInvestable ? 'Wachstums-Bausteine' : 'Alle außer Notgroschen'}
-                  </span>
-                </div>
-                <div className="space-y-2">
-                  {trancheBreakdown.map((item) => (
-                    <div key={item.block.id} className="space-y-1">
-                      <div className="flex items-center justify-between text-xs tabular-nums">
-                        <span className="flex items-center gap-2 text-[#efe7dd]">
-                          <span
-                            className="h-2.5 w-2.5 rounded-full"
-                            style={{ backgroundColor: item.block.color }}
-                          />
-                          {item.block.name}
-                        </span>
-                        <span className="font-semibold text-[#e0937a] wb-print-accent">
-                          {formatEuro(item.amountPerTranche)}{' '}
-                          <span className="text-[#efe7dd]/60 font-normal">
-                            ({formatPercent(item.sharePct, 0)})
-                          </span>
-                        </span>
-                      </div>
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.07]">
-                        <div
-                          className="h-full rounded-full transition-all duration-300"
-                          style={{
-                            width: `${Math.max(item.sharePct > 0 ? 3 : 0, item.sharePct)}%`,
-                            backgroundColor: item.block.color,
-                          }}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Umsetzungs-Checkliste */}
-          <div className="wb-card rounded-2xl border border-[#e0937a]/15 bg-gradient-to-br from-[#171717] to-[#121212] p-5 sm:p-6 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="wb-print-ink font-serif-elegant text-xl font-semibold text-[#efe7dd]">
-                  Umsetzungs-Checkliste
-                </h3>
-                <span className="wb-print-accent text-xs font-semibold text-[#e0937a] tabular-nums">
-                  {doneEntrySteps} / {totalEntrySteps} Schritte ({entryProgressPct} %)
-                </span>
-              </div>
-              <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/10">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-[#c07a63] to-[#e0937a] transition-all duration-300"
-                  style={{ width: `${entryProgressPct}%` }}
-                />
-              </div>
-
-              <div className="space-y-3 pt-1">
-                {entryPhases.map((phase) => {
-                  const isOpen = openEntryPhase === phase.id;
-                  const phaseDone = phase.steps.filter((s) => state.entryChecked[s.id]).length;
-                  return (
-                    <div
-                      key={phase.id}
-                      className="wb-print-bg-soft overflow-hidden rounded-xl border border-white/10 bg-[#111111]"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setOpenEntryPhase(isOpen ? '' : phase.id)}
-                        className="flex min-h-[48px] w-full items-center justify-between gap-3 px-4 py-3 text-left cursor-pointer"
-                      >
-                        <div className="min-w-0">
-                          <p className="wb-print-ink text-sm font-semibold text-[#efe7dd]">
-                            {phase.title}
-                          </p>
-                          <p className="wb-print-muted text-[11px] text-[#efe7dd]/65">
-                            {phase.window} · {phaseDone}/{phase.steps.length} erledigt
-                          </p>
-                        </div>
-                        <ChevronDown
-                          className={`wb-no-print h-4 w-4 shrink-0 text-[#e0937a] transition-transform ${
-                            isOpen ? 'rotate-180' : ''
-                          }`}
-                        />
-                      </button>
-
-                      <div
-                        className={`${isOpen ? 'block' : 'hidden'} wb-print-block border-t border-white/10 px-4 py-3 space-y-2.5`}
-                      >
-                        {phase.steps.map((step) => (
-                          <StyledCheckbox
-                            key={step.id}
-                            checked={Boolean(state.entryChecked[step.id])}
-                            onChange={() =>
-                              updateState('entryChecked', {
-                                ...state.entryChecked,
-                                [step.id]: !state.entryChecked[step.id],
-                              })
-                            }
-                            label={step.label}
-                          />
-                        ))}
-                        <label className="block pt-1">
-                          <span className="wb-print-muted text-[10px] font-semibold uppercase tracking-wider text-[#efe7dd]/65">
-                            Notiz zu dieser Phase
-                          </span>
-                          <textarea
-                            rows={2}
-                            placeholder="Persönliche Termine, Broker-Hinweise oder Fragen …"
-                            value={state.entryNotes[phase.id] ?? ''}
-                            onChange={(e) =>
-                              updateState('entryNotes', {
-                                ...state.entryNotes,
-                                [phase.id]: e.target.value,
-                              })
-                            }
-                            className="mt-1 w-full rounded-lg border border-white/15 bg-[#0a0a0a] px-3 py-2 text-xs text-[#efe7dd] outline-none focus:border-[#e0937a]"
-                          />
-                        </label>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+            <EinstiegTab
+              wealthItems={wealthItemsList}
+              wealthAgg={wealthAgg}
+              monthlySavings={state.monthlySavings}
+              entrySourceMode={state.entrySourceMode ?? (wealthAgg.currentReserveEuro > 0 ? 'reserve' : 'custom')}
+              onChangeSourceMode={(mode) => updateState('entrySourceMode', mode)}
+              entryCustomAmount={state.entryCustomAmount ?? 15000}
+              onChangeCustomAmount={(val) => updateState('entryCustomAmount', val)}
+              entryIncludeMonthlySavings={Boolean(state.entryIncludeMonthlySavings)}
+              onChangeIncludeMonthlySavings={(val) => updateState('entryIncludeMonthlySavings', val)}
+              entryDuration={state.entryDuration}
+              onChangeDuration={(dur) => updateState('entryDuration', dur)}
+              entryCadence={state.entryCadence ?? 'monthly'}
+              onChangeCadence={(cad) => updateState('entryCadence', cad)}
+              parkReservePct={state.parkReservePct}
+              onChangeParkReservePct={(pct) => updateState('parkReservePct', pct)}
+              entryReserveRate={state.entryReserveRate ?? 1.5}
+              onChangeReserveRate={(rate) => updateState('entryReserveRate', rate)}
+              entryShockScenario={state.entryShockScenario ?? 'calm'}
+              onChangeShockScenario={(scen) => updateState('entryShockScenario', scen)}
+              entryStartMonth={state.entryStartMonth ?? getDefaultStartMonth(state.entryExecutionRule ?? 'secondTradingDay')}
+              onChangeStartMonth={(ym) => updateState('entryStartMonth', ym)}
+              entryExecutionRule={state.entryExecutionRule ?? 'secondTradingDay'}
+              onChangeExecutionRule={(rule) => updateState('entryExecutionRule', rule)}
+              entryOrderFee={state.entryOrderFee ?? 0}
+              onChangeOrderFee={(fee) => updateState('entryOrderFee', fee)}
+              entryShowRealValue={Boolean(state.entryShowRealValue)}
+              onChangeShowRealValue={(val) => updateState('entryShowRealValue', val)}
+              entryActiveGroups={state.entryActiveGroups ?? ['etfs', 'einzelaktien', 'krypto']}
+              onChangeActiveGroups={(groups) => updateState('entryActiveGroups', groups)}
+              entryYAxisMode={state.entryYAxisMode ?? 'detail'}
+              onChangeYAxisMode={(mode) => updateState('entryYAxisMode', mode)}
+              entryTrackerFilter={state.entryTrackerFilter ?? 'next6'}
+              onChangeTrackerFilter={(filter) => updateState('entryTrackerFilter', filter)}
+              entryCompletedTranches={state.entryCompletedTranches ?? {}}
+              onToggleTrancheCompleted={(key) => {
+                const cur = state.entryCompletedTranches ?? {};
+                updateState('entryCompletedTranches', { ...cur, [key]: !cur[key] });
+              }}
+              entrySkippedTranches={state.entrySkippedTranches ?? {}}
+              onToggleTrancheSkipped={(key) => {
+                const cur = state.entrySkippedTranches ?? {};
+                updateState('entrySkippedTranches', { ...cur, [key]: !cur[key] });
+              }}
+              entryActualAmounts={state.entryActualAmounts ?? {}}
+              onChangeActualAmount={(key, amount) => {
+                const cur = { ...(state.entryActualAmounts ?? {}) };
+                if (amount === null) {
+                  delete cur[key];
+                } else {
+                  cur[key] = amount;
+                }
+                updateState('entryActualAmounts', cur);
+              }}
+              entryTrancheNotes={state.entryTrancheNotes ?? {}}
+              onChangeTrancheNote={(key, note) => {
+                const cur = state.entryTrancheNotes ?? {};
+                updateState('entryTrancheNotes', { ...cur, [key]: note });
+              }}
+              orderCompassChecked={state.orderCompassChecked ?? {}}
+              onToggleOrderCompass={(id) => {
+                const cur = state.orderCompassChecked ?? {};
+                updateState('orderCompassChecked', { ...cur, [id]: !cur[id] });
+              }}
+              entryChecked={state.entryChecked}
+              onToggleEntryCheck={(id) =>
+                updateState('entryChecked', {
+                  ...state.entryChecked,
+                  [id]: !state.entryChecked[id],
+                })
+              }
+              entryNotes={state.entryNotes}
+              onChangeEntryNote={(phaseId, note) =>
+                updateState('entryNotes', { ...state.entryNotes, [phaseId]: note })
+              }
+              separateEmergencyChecked={Boolean(state.separateEmergencyChecked)}
+              onToggleSeparateEmergency={() =>
+                updateState('separateEmergencyChecked', !state.separateEmergencyChecked)
+              }
+              freeTaxChecked={Boolean(state.fundamentFreeTaxChecked)}
+              onToggleFreeTax={() =>
+                updateState('fundamentFreeTaxChecked', !state.fundamentFreeTaxChecked)
+              }
+              syncTickerById={syncTickerById}
+            />
           </LockedSectionOverlay>
         </section>
 
-        {/* ======================== TAB 03 · STRESSTEST (bis auf Überschrift gesperrt) ======================== */}
+        {/* ======================== TAB 03 (MODUL) · KOSTEN-RÖNTGEN (OFFEN IM VORSCHAU-MODUS) ======================== */}
+        <section
+          aria-hidden={!isTabVisible('kosten')}
+          className={`wb-print-block space-y-6 ${isTabVisible('kosten') ? 'block' : 'wb-tab-hidden'}`}
+        >
+          {!isGuideDismissed && (
+            <FundamentGuideBanner tabId="kosten" onDismiss={handleDismissGuide} />
+          )}
+          <KostenRoentgenTab
+            startCapital={state.startCapital}
+            grossAssets={wealthAgg.grossAssets}
+            investedAssets={wealthAgg.investedCapitalEuro}
+            wealthItems={wealthItemsList}
+            currentAge={state.age}
+            monthlyFixed={state.monthlyFixed}
+            monthlySavings={state.monthlySavings}
+            monthlyNet={state.monthlyNet}
+            targetCapital={state.targetCapital}
+            weightedPlanReturn={weightedPlanReturn}
+            investedReturn={wealthAgg.investedReturn}
+            defaultHorizonYears={activeProjYears}
+            adjustInflation={state.adjustInflation}
+            costPresets={state.costPresets ?? 'auswaerts'}
+            onChangeCostPresets={(next) => updateState('costPresets', next)}
+            costReturnBasis={state.costReturnBasis ?? 'invested'}
+            onChangeCostReturnBasis={(next) => updateState('costReturnBasis', next)}
+            costCompareMode={state.costCompareMode ?? 'bank-fonds'}
+            onChangeCostCompareMode={(next) => updateState('costCompareMode', next)}
+            costStartMode={state.costStartMode ?? 'invested'}
+            onChangeCostStartMode={(next) => updateState('costStartMode', next)}
+            costShowReal={state.costShowReal ?? false}
+            onChangeCostShowReal={(next) => updateState('costShowReal', next)}
+            costShowTdDetails={state.costShowTdDetails ?? false}
+            onChangeCostShowTdDetails={(next) => updateState('costShowTdDetails', next)}
+            costFeeUnit={state.costFeeUnit ?? 'percent'}
+            onChangeCostFeeUnit={(next) => updateState('costFeeUnit', next)}
+            costSpreadPercent={state.costSpreadPercent ?? 0.05}
+            onChangeCostSpreadPercent={(next) => updateState('costSpreadPercent', next)}
+            costOrderFeeEuro={state.costOrderFeeEuro ?? 1.5}
+            onChangeCostOrderFeeEuro={(next) => updateState('costOrderFeeEuro', next)}
+            costTrackingDiff={state.costTrackingDiff ?? state.costTdAdjustment ?? 0}
+            onChangeCostTrackingDiff={(next) => {
+              setState((prev) => ({
+                ...prev,
+                costTrackingDiff: next,
+                costTdAdjustment: next,
+                updatedAt: getLocalTodayIso(),
+              }));
+            }}
+            costDepotFeeAnnual={state.costDepotFeeAnnual ?? 0}
+            onChangeCostDepotFeeAnnual={(next) => updateState('costDepotFeeAnnual', next)}
+            costOrderFeePercent={state.costOrderFeePercent ?? 0}
+            onChangeCostOrderFeePercent={(next) => updateState('costOrderFeePercent', next)}
+            subscriptionsList={state.subscriptionsList ?? []}
+            onChangeSubscriptionsList={(next) => updateState('subscriptionsList', next)}
+            challengeEnabled={state.challengeEnabled ?? true}
+            onChangeChallengeEnabled={(next) => updateState('challengeEnabled', next)}
+            challengeItems={state.kostenChallengeItems ?? DEFAULT_KOSTEN_CHALLENGE}
+            onChangeChallengeItems={(next) => updateState('kostenChallengeItems', next)}
+            challengeSourceLabel={state.challengeSourceLabel ?? 'beispiel'}
+            onChangeChallengeSourceLabel={(next) => updateState('challengeSourceLabel', next)}
+            isUnlocked={isUnlocked}
+            switchCurrentValue={state.switchCurrentValue ?? 15000}
+            onChangeSwitchCurrentValue={(next) => updateState('switchCurrentValue', next)}
+            switchUnrealizedGain={state.switchUnrealizedGain ?? 4000}
+            onChangeSwitchUnrealizedGain={(next) => updateState('switchUnrealizedGain', next)}
+            switchOldFee={state.switchOldFee ?? 1.7}
+            onChangeSwitchOldFee={(next) => updateState('switchOldFee', next)}
+            switchNewFee={state.switchNewFee ?? 0.2}
+            onChangeSwitchNewFee={(next) => updateState('switchNewFee', next)}
+            switchExpectedReturn={
+              state.switchExpectedReturn ??
+              (wealthAgg.investedReturn > 0
+                ? Math.round(wealthAgg.investedReturn * 100) / 100
+                : 7.0)
+            }
+            onChangeSwitchExpectedReturn={(next) => updateState('switchExpectedReturn', next)}
+            switchFreeAllowance={state.switchFreeAllowance ?? 0}
+            onChangeSwitchFreeAllowance={(next) => updateState('switchFreeAllowance', next)}
+            switchHorizon={state.switchHorizon ?? 20}
+            onChangeSwitchHorizon={(next) => updateState('switchHorizon', next)}
+            oppMode={state.oppMode ?? 'monthly'}
+            onChangeOppMode={(next) => updateState('oppMode', next)}
+            oppOnceAmount={state.oppOnceAmount ?? 20000}
+            onChangeOppOnceAmount={(next) => updateState('oppOnceAmount', next)}
+            previousMonthlySavings={state.previousMonthlySavings ?? null}
+            onApplyExtraSavings={(extraMonthly) => {
+              setState((prev) => ({
+                ...prev,
+                previousMonthlySavings:
+                  prev.previousMonthlySavings ?? prev.monthlySavings,
+                monthlySavings: Math.max(
+                  0,
+                  (prev.previousMonthlySavings ?? prev.monthlySavings) + extraMonthly
+                ),
+                updatedAt: getLocalTodayIso(),
+              }));
+            }}
+            onUndoExtraSavings={() => {
+              setState((prev) => ({
+                ...prev,
+                monthlySavings: prev.previousMonthlySavings ?? prev.monthlySavings,
+                previousMonthlySavings: null,
+                updatedAt: getLocalTodayIso(),
+              }));
+            }}
+            onDismissUndoBanner={() => updateState('previousMonthlySavings', null)}
+            onNavigateTab={handleSelectTab}
+            trackerEtfBridge={
+              portfolioAgg.byGroup.etfs > 0
+                ? {
+                    weightedEtfTerPct: portfolioAgg.weightedEtfTerPct,
+                    weightedEtfTdPct: hasExplicitTrackerEtfTd
+                      ? portfolioAgg.weightedEtfTdPct
+                      : null,
+                  }
+                : null
+            }
+          />
+        </section>
+
+        {/* ======================== TAB 07 · STRESSTEST (bis auf Überschrift gesperrt) ======================== */}
         <section
           aria-hidden={!isTabVisible('stresstest')}
           className={`wb-print-block space-y-6 ${isTabVisible('stresstest') ? 'block' : 'wb-tab-hidden'}`}
         >
           <div className="hidden wb-print-section-title border-b border-[#d4ccc3] pb-2 mb-4">
             <h2 className="font-serif-elegant text-2xl font-bold text-[#1a1a1a]">
-              03 · Stresstest – Crash-Plan &amp; Verhalten
+              07 · Stresstest – Crash-Plan &amp; Verhalten
             </h2>
           </div>
+
+          {!isGuideDismissed && (
+            <FundamentGuideBanner tabId="stresstest" onDismiss={handleDismissGuide} />
+          )}
 
           {/* Sichtbarer Kopfbereich (Eyebrow + Haupttitel) */}
           <div className="space-y-1">
             <p className="wb-print-accent text-[10.5px] font-bold uppercase tracking-[0.22em] text-[#e0937a]">
-              03 · Stresstest &amp; Verhalten
+              07 · STRESSTEST
             </p>
             <h2 className="wb-print-ink font-serif-elegant text-2xl sm:text-3xl font-bold text-[#efe7dd]">
               Wie hält dein Plan einem Sturm stand?
             </h2>
             <p className="wb-print-muted text-xs sm:text-sm text-[#efe7dd]/70">
-              Simuliere starke Marktphasen und lege deine persönlichen Spielregeln schon an ruhigen Tagen fest.
+              Teste starke Rückgänge, Job-Pausen und echte Krisen gegen dein Depot – und entscheide deine Regeln bei klarem Kopf.
             </p>
           </div>
 
           <LockedSectionOverlay
             isUnlocked={isUnlocked}
             title="Stresstest & Krisenplan freischalten"
-            description="Crash-Szenarien, Erholungszeiten, Psychologie-Einordnung, historische Rückblicke und deine Notfall-Regel sind im 1:1 Mentoring freigeschaltet."
+            description="Crash-Szenarien, Verlaufsformen (V/U/L), Erholungszeiten, Schmerz-Skala, historische Krisen und dein Notfallzettel sind im 1:1 Mentoring freigeschaltet."
             onOpenAudit={onOpenAudit}
             onOpenCodeModal={handleOpenCodeModal}
             className="space-y-6"
           >
-            <div className="wb-card rounded-2xl border border-[#e0937a]/15 bg-gradient-to-br from-[#171717] to-[#121212] p-5 sm:p-6 space-y-5">
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                <div>
-                  <h3 className="wb-print-ink font-serif-elegant text-xl font-semibold text-[#efe7dd]">
-                    Rückgang simulieren
-                  </h3>
-                  <p className="wb-print-muted mt-1 text-xs sm:text-sm text-[#efe7dd]/70">
-                    Berücksichtigt deine aktuelle Gewichtung (Schwankungsfaktor{' '}
-                    {portfolioCrashFactor.toFixed(2).replace('.', ',')}x).
-                  </p>
-              </div>
-              <div className="flex items-center gap-2">
-                {[15, 30, 50].map((pct) => (
-                  <button
-                    key={pct}
-                    type="button"
-                    onClick={() => updateState('crashPercent', pct)}
-                    className={`min-h-[44px] rounded-xl border px-3.5 text-xs font-bold tabular-nums transition cursor-pointer ${
-                      state.crashPercent === pct
-                        ? 'border-[#e0937a] bg-[#e0937a]/20 text-[#efe7dd]'
-                        : 'border-white/10 bg-[#0b0b0b] text-[#efe7dd]/65 hover:border-[#e0937a]/50'
-                    }`}
-                  >
-                    −{pct} %
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <div className="mb-1.5 flex justify-between text-xs text-[#efe7dd]/75">
-                <span>Simulierter Aktienmarkt-Rückgang</span>
-                <span className="wb-print-accent font-bold text-[#e0937a] tabular-nums">
-                  −{state.crashPercent} % (Depot gesamt: −{formatPercent(effectiveDropPct, 1)})
-                </span>
-              </div>
-              <input
-                type="range"
-                min={5}
-                max={60}
-                step={5}
-                value={state.crashPercent}
-                onChange={(e) => updateState('crashPercent', Number(e.target.value))}
-                className="wb-slider"
-                style={{
-                  background: `linear-gradient(to right, #e0937a 0%, #e0937a ${((state.crashPercent - 5) / 55) * 100}%, #222222 ${((state.crashPercent - 5) / 55) * 100}%, #222222 100%)`,
-                }}
-              />
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-              <div className="wb-print-bg-soft md:col-span-3 rounded-xl border border-white/10 bg-[#0b0b0b] p-4">
-                <p className="wb-print-muted text-[10px] font-semibold uppercase tracking-wider text-[#efe7dd]/65">
-                  Buchwert-Rückgang
-                </p>
-                <p className="wb-print-ink mt-1 font-serif-elegant text-2xl font-bold text-[#efe7dd] tabular-nums">
-                  −{formatEuro(bookValueDropEuro)}
-                </p>
-                <p className="wb-print-muted mt-1 text-[11px] text-[#efe7dd]/65 tabular-nums">
-                  Tiefpunkt: {formatEuro(troughCapital)}
-                </p>
-              </div>
-              <div className="wb-print-bg-soft md:col-span-3 rounded-xl border border-white/10 bg-[#0b0b0b] p-4">
-                <p className="wb-print-muted text-[10px] font-semibold uppercase tracking-wider text-[#efe7dd]/65">
-                  Verbleibende Liquidität
-                </p>
-                <p className="wb-print-accent mt-1 font-serif-elegant text-2xl font-bold text-[#e0937a] tabular-nums">
-                  {formatEuro(untouchedLiquidity)}
-                </p>
-                <p className="wb-print-muted mt-1 text-[11px] text-[#efe7dd]/65">
-                  Notgroschen + Reserve
-                </p>
-              </div>
-              <div className="wb-print-bg-soft md:col-span-6 rounded-xl border border-[#e0937a]/30 bg-[#0b0b0b] p-4">
-                <p className="wb-print-muted text-[10px] font-semibold uppercase tracking-wider text-[#efe7dd]/65 mb-2">
-                  Rechnerische Erholungszeit (bei {formatPercent(weightedPlanReturn, 2, 2)} p. a.)
-                </p>
-                <div className="grid grid-cols-2 gap-3 divide-x divide-white/10">
-                  <div>
-                    <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#e0937a]">
-                      Mit Sparrate
-                    </span>
-                    <span className="wb-print-ink mt-0.5 block font-serif-elegant text-xl sm:text-2xl font-bold text-[#efe7dd] tabular-nums">
-                      ~{formatMonthsDuration(recoveryMonthsWithSavings)}
-                    </span>
-                    <span className="wb-print-muted text-[10.5px] text-[#efe7dd]/65 tabular-nums">
-                      inkl. {formatEuro(state.monthlySavings)} / Mt.
-                    </span>
-                  </div>
-                  <div className="pl-3">
-                    <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#efe7dd]/70">
-                      Ohne Sparrate
-                    </span>
-                    <span className="wb-print-accent mt-0.5 block font-serif-elegant text-xl sm:text-2xl font-bold text-[#e0937a] tabular-nums">
-                      ~{formatMonthsDuration(recoveryMonthsReturnOnly)}
-                    </span>
-                    <span className="wb-print-muted text-[10.5px] text-[#efe7dd]/65">
-                      rein über Rendite
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Psychologie-Einordnung (Monats-Nettogehälter) */}
-            <div className="wb-print-bg-soft rounded-xl border border-[#e0937a]/25 border-l-4 border-l-[#e0937a] bg-[#141110] px-4 py-3 text-xs sm:text-sm text-[#efe7dd]/85 leading-relaxed">
-              <strong className="text-[#e0937a] wb-print-accent">Psychologie-Einordnung:</strong>{' '}
-              Dieser Buchwert-Rückgang entspricht rechnerisch{' '}
-              <strong className="tabular-nums text-[#efe7dd] wb-print-ink">
-                −{formatEuro(bookValueDropEuro)} ≈ {dropInNetMonths.toFixed(1).replace('.', ',')} Monats-Nettogehältern
-              </strong>{' '}
-              bei {formatEuro(state.monthlyNet)} Netto im Monat. Genau für dieses Gefühl steht dein Notgroschen getrennt bereit.
-            </div>
-
-            {/* Buchwert-Effekt je Baustein */}
-            <div className="wb-print-bg-soft rounded-xl border border-white/10 bg-[#101010] p-4 sm:p-5 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-xs font-bold uppercase tracking-[0.16em] text-[#e0937a] wb-print-accent">
-                  Buchwert-Effekt je Baustein
-                </h3>
-                <span className="text-[11px] text-[#efe7dd]/65 tabular-nums">
-                  Start: {formatEuro(state.startCapital)} → Tief: {formatEuro(troughCapital)}
-                </span>
-              </div>
-              <div className="space-y-2.5">
-                {blockStressEffects.map((item) => {
-                  const barWidth =
-                    item.dropEuro > 0 ? Math.max(4, (item.dropEuro / maxBlockDropEuro) * 100) : 0;
-                  return (
-                    <div key={item.block.id} className="space-y-1">
-                      <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
-                        <span className="flex items-center gap-2 text-[#efe7dd]">
-                          <span
-                            className="h-2.5 w-2.5 shrink-0 rounded-full"
-                            style={{ backgroundColor: item.block.color }}
-                          />
-                          <span>{item.block.name}</span>
-                        </span>
-                        <span
-                          className={`font-semibold whitespace-nowrap ${
-                            item.dropEuro === 0
-                              ? 'text-emerald-300'
-                              : 'text-[#e0937a] wb-print-accent'
-                          }`}
-                        >
-                          {item.dropEuro === 0
-                            ? '0 € (stabil)'
-                            : `−${formatEuro(item.dropEuro)} (−${formatPercent(item.dropPct, 0)})`}
-                        </span>
-                      </div>
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-white/[0.06]">
-                        {barWidth > 0 ? (
-                          <div
-                            className="h-full rounded-full transition-all duration-300"
-                            style={{
-                              width: `${barWidth}%`,
-                              backgroundColor: item.block.color,
-                            }}
-                          />
-                        ) : (
-                          <div className="h-full w-full bg-emerald-400/20" />
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* Historische Markt-Orientierung (3 offene Karten) */}
-          <div className="wb-card rounded-2xl border border-white/10 bg-[#151515] p-5 sm:p-6 space-y-4">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h3 className="wb-print-ink font-serif-elegant text-lg sm:text-xl font-semibold text-[#efe7dd]">
-                Historische Markt-Orientierung
-              </h3>
-              <span className="wb-print-muted text-[10.5px] text-[#efe7dd]/60">
-                Vereinfachte Modell-Orientierung, keine Prognose
-              </span>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-              {HISTORICAL_CRASHES.map((ev) => {
-                const effPct = clamp(ev.marketDropPct * portfolioCrashFactor, 0, 95);
-                const effEuro = (state.startCapital * effPct) / 100;
-                return (
-                  <div
-                    key={ev.title}
-                    className="wb-print-bg-soft rounded-xl border border-white/10 bg-[#0d0d0d] p-4 space-y-1.5"
-                  >
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#e0937a] wb-print-accent">
-                      {ev.period} · grob −{ev.marketDropPct} %
-                    </p>
-                    <h4 className="wb-print-ink font-serif-elegant text-base font-semibold text-[#efe7dd]">
-                      {ev.title}
-                    </h4>
-                    <p className="wb-print-muted text-[11px] leading-relaxed text-[#efe7dd]/70">
-                      {ev.note}
-                    </p>
-                    <p className="pt-1.5 border-t border-white/10 text-xs tabular-nums text-[#efe7dd]/85 wb-print-ink">
-                      Mit deinem Setup grob:{' '}
-                      <strong className="text-[#e0937a] wb-print-accent">
-                        −{formatEuro(effEuro)} (−{formatPercent(effPct, 0)})
-                      </strong>
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Nachkauf-Tranchen-Karten & persönliche Notfall-Regel */}
-          <div className="space-y-5">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="wb-card rounded-2xl border border-[#e0937a]/15 bg-[#1a1a1a] p-5">
-                  <p className="wb-print-accent text-[10px] font-bold uppercase tracking-[0.18em] text-[#e0937a]">
-                    01 · Vorab-Regel
-                  </p>
-                  <h3 className="wb-print-ink mt-1.5 font-serif-elegant text-lg font-semibold text-[#efe7dd]">
-                    Vor dem Sturm festlegen
-                  </h3>
-                  <p className="wb-print-muted mt-2 text-xs leading-relaxed text-[#efe7dd]/75">
-                    Gute Entscheidungen entstehen an ruhigen Tagen. Wer seine Untergrenze und Notgroschen-Höhe vorher aufschreibt, entscheidet im Crash nicht aus Angst.
-                  </p>
-                </div>
-                <div className="wb-card rounded-2xl border border-[#e0937a]/15 bg-[#1a1a1a] p-5">
-                  <p className="wb-print-accent text-[10px] font-bold uppercase tracking-[0.18em] text-[#e0937a]">
-                    02 · Nachkauf-Tranchen
-                  </p>
-                  <h3 className="wb-print-ink mt-1.5 font-serif-elegant text-lg font-semibold text-[#efe7dd]">
-                    Aus der Reserve handeln
-                  </h3>
-                  <p className="wb-print-muted mt-2 text-xs leading-relaxed text-[#efe7dd]/75">
-                    Der Notgroschen bleibt unantastbar. Nur definierte Kurzfrist-Reserve kann in ruhigen Stufen (z. B. −20 %, −30 %) umgeschichtet werden.
-                  </p>
-                </div>
-                <div className="wb-card rounded-2xl border border-[#e0937a]/15 bg-[#1a1a1a] p-5">
-                  <p className="wb-print-accent text-[10px] font-bold uppercase tracking-[0.18em] text-[#e0937a]">
-                    03 · Sparplan-Disziplin
-                  </p>
-                  <h3 className="wb-print-ink mt-1.5 font-serif-elegant text-lg font-semibold text-[#efe7dd]">
-                    Autopilot laufen lassen
-                  </h3>
-                  <p className="wb-print-muted mt-2 text-xs leading-relaxed text-[#efe7dd]/75">
-                    Dein monatlicher Sparplan von {formatEuro(state.monthlySavings)} kauft in Rückgängen automatisch mehr Anteile zum selben Preis – ohne Vorhersagen zu brauchen.
-                  </p>
-                </div>
-              </div>
-
-              <div className="wb-card rounded-2xl border border-[#e0937a]/30 bg-[#1a1a1a] p-5 sm:p-6 space-y-2.5">
-                <label
-                  htmlFor="wb-emergency-rule"
-                  className="wb-print-ink block font-serif-elegant text-lg font-semibold text-[#efe7dd]"
-                >
-                  Meine persönliche Notfall-Regel („Was ich mache, wenn das Depot 30 % fällt“)
-                </label>
-                <textarea
-                  id="wb-emergency-rule"
-                  rows={4}
-                  value={state.emergencyRuleText}
-                  onChange={(e) => updateState('emergencyRuleText', e.target.value)}
-                  className="w-full rounded-xl border border-white/15 bg-[#0b0b0b] p-3.5 text-sm leading-relaxed text-[#efe7dd] outline-none focus:border-[#e0937a] focus:ring-2 focus:ring-[#e0937a]/20"
-                />
-              </div>
-            </div>
+            <StresstestTab
+              wealthItems={wealthItemsList}
+              wealthAgg={wealthAgg}
+              planAlloc={state.planAlloc}
+              monthlyNet={state.monthlyNet}
+              monthlyFixed={state.monthlyFixed}
+              monthlySavings={state.monthlySavings}
+              emergencyTargetMonths={state.emergencyTargetMonths}
+              emergencyTargetEuro={emergencyTargetEuro}
+              targetCapital={state.targetCapital}
+              stressDropPct={state.stressDropPct ?? state.crashPercent ?? 30}
+              onChangeStressDropPct={(next) =>
+                setState((prev) => ({
+                  ...prev,
+                  stressDropPct: clamp(Math.round(next * 10) / 10, 5, 65),
+                  crashPercent: clamp(Math.round(next), 5, 65),
+                  updatedAt: getLocalTodayIso(),
+                }))
+              }
+              stressCurveShape={state.stressCurveShape ?? 'u'}
+              onChangeStressCurveShape={(next) => updateState('stressCurveShape', next)}
+              stressUseReserve={Boolean(state.stressUseReserve)}
+              onChangeStressUseReserve={(next) => updateState('stressUseReserve', next)}
+              stressReserveDeployPct={state.stressReserveDeployPct === 100 ? 100 : 50}
+              onChangeStressReserveDeployPct={(next) =>
+                updateState('stressReserveDeployPct', next)
+              }
+              stressAssetBetas={state.stressAssetBetas ?? DEFAULT_STRESS_ASSET_BETAS}
+              onChangeStressAssetBetas={(next) => updateState('stressAssetBetas', next)}
+              stressHorizonMonths={
+                typeof state.stressHorizonMonths === 'number'
+                  ? state.stressHorizonMonths
+                  : null
+              }
+              onChangeStressHorizonMonths={(next) =>
+                updateState('stressHorizonMonths', next)
+              }
+              stressActiveReplayId={state.stressActiveReplayId ?? null}
+              onChangeStressActiveReplayId={(next) =>
+                updateState('stressActiveReplayId', next)
+              }
+              stressNote={state.stressNote ?? state.emergencyRuleText ?? ''}
+              onChangeStressNote={(next) =>
+                setState((prev) => ({
+                  ...prev,
+                  stressNote: next,
+                  emergencyRuleText: next,
+                  updatedAt: getLocalTodayIso(),
+                }))
+              }
+              stressJobLossEnabled={state.stressJobLossEnabled ?? true}
+              onChangeStressJobLossEnabled={(next) =>
+                updateState('stressJobLossEnabled', next)
+              }
+              stressJobLossMonths={state.stressJobLossMonths ?? 6}
+              onChangeStressJobLossMonths={(next) =>
+                updateState('stressJobLossMonths', clamp(Math.round(next), 1, 18))
+              }
+              stressJobLossIncomePct={state.stressJobLossIncomePct ?? 60}
+              onChangeStressJobLossIncomePct={(next) =>
+                updateState('stressJobLossIncomePct', clamp(Math.round(next), 0, 100))
+              }
+              stressJobLossLivingCost={state.stressJobLossLivingCost ?? 400}
+              onChangeStressJobLossLivingCost={(next) =>
+                updateState('stressJobLossLivingCost', clamp(Math.round(next), 0, 10000))
+              }
+              stressCommitments={
+                state.stressCommitments ?? {
+                  keepSavings: false,
+                  monthlyCheck: false,
+                  protectEmergency: false,
+                  wait72h: false,
+                }
+              }
+              onChangeStressCommitments={(next) =>
+                updateState('stressCommitments', next)
+              }
+              userDisplayName={displayName}
+              coolDownHours={state.ipsCoolDownHours ?? 72}
+              onNavigateTab={(tab) => handleSelectTab(tab)}
+            />
           </LockedSectionOverlay>
         </section>
 
-        {/* ======================== TAB 04 · PROJEKTION ======================== */}
+        {/* ======================== TAB 04 (MODUL) · LEBENSPLAN (gesperrt im Vorschau-Modus) ======================== */}
+        <section
+          aria-hidden={!isTabVisible('lebensplan')}
+          className={`wb-print-block space-y-6 ${isTabVisible('lebensplan') ? 'block' : 'wb-tab-hidden'}`}
+        >
+          {!isGuideDismissed && (
+            <FundamentGuideBanner tabId="lebensplan" onDismiss={handleDismissGuide} />
+          )}
+
+          <div className="space-y-1">
+            <p className="wb-print-accent text-[10.5px] font-bold uppercase tracking-[0.22em] text-[#e0937a]">
+              04 · Lebensplan
+            </p>
+            <h2 className="wb-print-ink font-serif-elegant text-2xl sm:text-3xl font-bold text-[#efe7dd]">
+              Dein Leben auf der Zeitachse
+            </h2>
+            <p className="wb-print-muted text-xs sm:text-sm text-[#efe7dd]/70">
+              Plane Lebensereignisse wie Gehaltssprung, Sabbatical oder Immobilienkauf nüchtern gegen deinen Vermögensplan.
+            </p>
+          </div>
+
+          <LockedSectionOverlay
+            isUnlocked={isUnlocked}
+            title="Lebensplan & Ziele freischalten"
+            description="Interaktive Lebensereignisse, Sparziele & Töpfe sowie der Auszeit-Rechner stehen im 1:1 Mentoring offen."
+            onOpenAudit={onOpenAudit}
+            onOpenCodeModal={handleOpenCodeModal}
+            className="space-y-6"
+          >
+            <LebensplanTab
+              age={state.age}
+              targetAge={state.targetAge}
+              startCapital={state.startCapital}
+              grossAssets={wealthAgg.grossAssets}
+              emergencyTargetEuro={emergencyTargetEuro}
+              currentNotgroschenEuro={wealthAgg.currentNotgroschenEuro}
+              monthlyNet={state.monthlyNet}
+              monthlyFixed={state.monthlyFixed}
+              monthlySavings={state.monthlySavings}
+              targetCapital={state.targetCapital}
+              weightedPlanReturn={weightedPlanReturn}
+              investedReturn={wealthAgg.investedReturn}
+              adjustInflation={state.adjustInflation}
+              onOpenImmobilieTab={() => handleSelectTab('immobilie')}
+              lifeShowRealValue={state.lifeShowRealValue ?? false}
+              onChangeLifeShowRealValue={(next) => updateState('lifeShowRealValue', next)}
+              lifeSavingsDynamicPct={
+                state.lifeSavingsDynamicPct ?? state.projSavingsDynamicPct ?? 0
+              }
+              onChangeLifeSavingsDynamicPct={(next) => {
+                const clamped = clamp(next, 0, 5);
+                setState((prev) => ({
+                  ...prev,
+                  lifeSavingsDynamicPct: clamped,
+                  projSavingsDynamicPct: clamped,
+                  savingsEscalationPct: clamped,
+                  updatedAt: getLocalTodayIso(),
+                }));
+              }}
+              lifeChartZoom={state.lifeChartZoom ?? 'full'}
+              onChangeLifeChartZoom={(next) => updateState('lifeChartZoom', next)}
+              lifeEvents={state.lifeEvents ?? DEFAULT_LIFE_EVENTS}
+              onChangeLifeEvents={(next) => updateState('lifeEvents', next)}
+              lifeGoals={state.lifeGoals ?? DEFAULT_LIFE_GOALS}
+              onChangeLifeGoals={(next) => updateState('lifeGoals', next)}
+              goalFundingMode={state.goalFundingMode ?? 'budget'}
+              onChangeGoalFundingMode={(next) => updateState('goalFundingMode', next)}
+              goalSortBy={state.goalSortBy ?? 'priority'}
+              onChangeGoalSortBy={(next) => updateState('goalSortBy', next)}
+              goalLinkedEventIds={state.goalLinkedEventIds ?? {}}
+              onChangeGoalLinkedEventIds={(next) => updateState('goalLinkedEventIds', next)}
+              sabbaticalMonthlyNeed={state.sabbaticalMonthlyNeed}
+              sabbaticalMonths={state.sabbaticalMonths ?? 6}
+              sabbaticalExtraInsurance={state.sabbaticalExtraInsurance ?? 250}
+              sabbaticalBufferPct={state.sabbaticalBufferPct ?? 10}
+              sabLivingMonthly={state.sabLivingMonthly ?? 500}
+              sabOneTimeTravel={state.sabOneTimeTravel ?? 2500}
+              sabInsuranceMode={state.sabInsuranceMode ?? 'voluntary'}
+              sabInsuranceMonthly={state.sabInsuranceMonthly ?? 260}
+              sabInsuranceAllMonths={state.sabInsuranceAllMonths ?? false}
+              sabExistingSavings={state.sabExistingSavings ?? 0}
+              sabMonthlyIncomeOffset={state.sabMonthlyIncomeOffset ?? 0}
+              sabReturnRate={state.sabReturnRate ?? 1.5}
+              sabStartInYears={state.sabStartInYears ?? 4}
+              partTimeMonthlyNet={state.partTimeMonthlyNet}
+              partTimeReductionPct={state.partTimeReductionPct ?? 80}
+              partTimeExtraSaveLoss={state.partTimeExtraSaveLoss ?? 15}
+              ptTargetPct={state.ptTargetPct ?? 80}
+              ptNetLossPct={state.ptNetLossPct ?? 15}
+              ptStartAge={state.ptStartAge}
+              ptDurationYears={state.ptDurationYears ?? 0}
+              ptFundingSplitMode={state.ptFundingSplitMode ?? 'savings'}
+              ptCustomHoursWeek={state.ptCustomHoursWeek ?? 40}
+              onChangeAuszeit={(patch) =>
+                setState((prev) => ({
+                  ...prev,
+                  ...patch,
+                  updatedAt: getLocalTodayIso(),
+                }))
+              }
+              rentVsBuy={state.rentVsBuy ?? DEFAULT_RENT_VS_BUY}
+              onChangeRentVsBuy={(next) => updateState('rentVsBuy', next)}
+            />
+          </LockedSectionOverlay>
+        </section>
+
+        {/* ======================== TAB 05 · IMMOBILIE (MIETEN VS. KAUFEN) ======================== */}
+        <section
+          aria-hidden={!isTabVisible('immobilie')}
+          className={`wb-print-block space-y-6 ${isTabVisible('immobilie') ? 'block' : 'wb-tab-hidden'}`}
+        >
+          {!isGuideDismissed && (
+            <FundamentGuideBanner tabId="immobilie" onDismiss={handleDismissGuide} />
+          )}
+
+          <div className="space-y-1">
+            <p className="wb-print-accent text-[10.5px] font-bold uppercase tracking-[0.22em] text-[#e0937a]">
+              05 · Immobilie
+            </p>
+            <h2 className="wb-print-ink font-serif-elegant text-2xl sm:text-3xl font-bold text-[#efe7dd]">
+              {immoMode === 'eigenheim'
+                ? 'Mieten vs. Kaufen – die ehrliche Rechnung'
+                : 'Kapitalanlage – rechnet sich die Vermietung?'}
+            </h2>
+            <p className="wb-print-muted text-xs sm:text-sm text-[#efe7dd]/70">
+              {immoMode === 'eigenheim'
+                ? 'Vergleiche Kauf und Mieten + Investieren mit Bundesland-Nebenkosten, Depot-Steuermix, Einliegerwohnung und 9-Szenarien-Matrix.'
+                : '6-Schritte-Kalkulation (§ 21 EStG) mit AfA-Abschreibung, echtem Cashflow-Wasserfall, DSCR-Check und Vergleich gegen dein Depot.'}
+            </p>
+          </div>
+
+          <LockedSectionOverlay
+            isUnlocked={isUnlocked}
+            title="Immobilie & Mieten-vs.-Kaufen freischalten"
+            description="Der vollständige Vergleich inklusive 16 Bundesländern, Depot-Steuermix, Einliegerwohnung und 9-Szenarien-Matrix steht im 1:1 Mentoring offen."
+            onOpenAudit={onOpenAudit}
+            onOpenCodeModal={handleOpenCodeModal}
+            className="space-y-6"
+          >
+            <ImmobilieTab
+              mode={immoMode}
+              onChangeMode={setImmoMode}
+              rentVsBuy={state.rentVsBuy ?? DEFAULT_RENT_VS_BUY}
+              onChangeRentVsBuy={(next) => updateState('rentVsBuy', next)}
+              buyToLet={state.buyToLet ?? DEFAULT_BUY_TO_LET}
+              onChangeBuyToLet={(next) => updateState('buyToLet', next)}
+              grossAssets={wealthAgg.grossAssets}
+              investedAssets={wealthAgg.investedCapitalEuro}
+              emergencyTargetEuro={emergencyTargetEuro}
+              currentNotgroschenEuro={wealthAgg.currentNotgroschenEuro}
+              monthlyNet={state.monthlyNet}
+              monthlySavings={state.monthlySavings}
+              investedReturn={wealthAgg.investedReturn}
+              totalReturn={weightedPlanReturn}
+              fundamentTaxMix={fundamentTaxMix}
+              onOpenSteuernTab={() => handleSelectTab('steuern')}
+              onOpenLebensplanTab={() => handleSelectTab('lebensplan')}
+              ownerName={state.name}
+              onAddImmoEvent={(payload) => {
+                const horizon = clamp(Math.max(1, state.targetAge - state.age), 1, 60);
+                const newEvent: LifeEvent = {
+                  id: `ev-immo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                  title: payload.title,
+                  type: 'lumpSum',
+                  startAge: clamp(state.age + 4, state.age, state.age + horizon),
+                  startMonth: 0,
+                  durationMonths: 1,
+                  amount: -Math.abs(Math.round(payload.equityEuro)),
+                  enabled: true,
+                  category: 'Immobilie',
+                  note:
+                    payload.monthlyDiffEuro !== 0
+                      ? `Monatsdifferenz Jahr 1: ${payload.monthlyDiffEuro >= 0 ? '+' : ''}${formatEuro(payload.monthlyDiffEuro)} / Mt. (im Immobilien-Duell anpassbar)`
+                      : 'Übernommen aus Mieten vs. Kaufen',
+                };
+                setState((prev) => ({
+                  ...prev,
+                  lifeEvents: [...(prev.lifeEvents ?? DEFAULT_LIFE_EVENTS), newEvent],
+                  updatedAt: getLocalTodayIso(),
+                }));
+              }}
+            />
+          </LockedSectionOverlay>
+        </section>
+
+        {/* ======================== TAB 06 · PROJEKTION ======================== */}
         <section
           aria-hidden={!isTabVisible('projektion')}
           className={`wb-print-block space-y-6 ${isTabVisible('projektion') ? 'block' : 'wb-tab-hidden'}`}
         >
-          <div className="hidden wb-print-section-title border-b border-[#d4ccc3] pb-2 mb-4">
-            <h2 className="font-serif-elegant text-2xl font-bold text-[#1a1a1a]">
-              04 · Projektion – Entwicklung &amp; Kaufkraft
-            </h2>
-          </div>
+          {!isGuideDismissed && (
+            <FundamentGuideBanner tabId="projektion" onDismiss={handleDismissGuide} />
+          )}
 
-          <div className="wb-card rounded-2xl border border-[#e0937a]/15 bg-gradient-to-br from-[#171717] to-[#121212] p-5 sm:p-6 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs text-[#efe7dd]/70">
-                {state.projectionUseCustom
-                  ? 'Eigene Projektions-Annahmen aktiv.'
-                  : `Synchronisiert mit Fundament (${syncedYears} Jahre · ${formatPercent(syncedReturn, 2, 2)} Modell-Rendite p. a.).`}
-              </p>
-              {state.projectionUseCustom && (
-                <button
-                  type="button"
-                  onClick={() => updateState('projectionUseCustom', false)}
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-[#e0937a]/40 bg-[#e0937a]/10 px-3 py-1 text-[11px] font-semibold text-[#e0937a] hover:bg-[#e0937a]/20 transition cursor-pointer"
-                >
-                  <RefreshCw className="h-3 w-3" />
-                  <span>Aus Fundament übernehmen</span>
-                </button>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 border-b border-white/10 pb-5">
-              <div>
-                <div className="mb-1.5 flex justify-between text-xs">
-                  <span className="wb-print-muted text-[#efe7dd]/80">Anlagehorizont</span>
-                  <span className="wb-print-accent font-bold text-[#e0937a] tabular-nums">
-                    {activeProjYears} Jahre
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={5}
-                  max={40}
-                  step={1}
-                  value={activeProjYears}
-                  onChange={(e) =>
-                    setState((prev) => ({
-                      ...prev,
-                      projectionYears: Number(e.target.value),
-                      baseReturn: prev.projectionUseCustom ? prev.baseReturn : syncedReturn,
-                      projectionUseCustom: true,
-                      updatedAt: new Date().toISOString().slice(0, 10),
-                    }))
-                  }
-                  className="wb-slider"
-                  style={{
-                    background: `linear-gradient(to right, #e0937a 0%, #e0937a ${((activeProjYears - 5) / 35) * 100}%, #222222 ${((activeProjYears - 5) / 35) * 100}%, #222222 100%)`,
-                  }}
-                />
-              </div>
-              <div>
-                <div className="mb-1.5 flex justify-between text-xs">
-                  <span className="wb-print-muted text-[#efe7dd]/80">Basis-Rendite p. a.</span>
-                  <span className="wb-print-accent font-bold text-[#e0937a] tabular-nums">
-                    {formatPercent(activeBaseReturn, 2, 2)}
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={3}
-                  max={10}
-                  step={0.1}
-                  value={activeBaseReturn}
-                  onChange={(e) =>
-                    setState((prev) => ({
-                      ...prev,
-                      baseReturn: Number(e.target.value),
-                      projectionYears: prev.projectionUseCustom
-                        ? prev.projectionYears
-                        : syncedYears,
-                      projectionUseCustom: true,
-                      updatedAt: new Date().toISOString().slice(0, 10),
-                    }))
-                  }
-                  className="wb-slider"
-                  style={{
-                    background: `linear-gradient(to right, #e0937a 0%, #e0937a ${((activeBaseReturn - 3) / 7) * 100}%, #222222 ${((activeBaseReturn - 3) / 7) * 100}%, #222222 100%)`,
-                  }}
-                />
-              </div>
-              <div className="flex items-center justify-between rounded-xl border border-white/10 bg-[#0b0b0b] px-3.5 py-2.5">
-                <div className="pr-2">
-                  <p className="wb-print-ink text-xs font-medium text-[#efe7dd]">
-                    Inflationsbereinigt
-                  </p>
-                  <p className="wb-print-muted text-[10px] text-[#efe7dd]/65">
-                    2,0 % Kaufkraftverlust p. a.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={state.adjustInflation}
-                  onClick={() => updateState('adjustInflation', !state.adjustInflation)}
-                  className="flex min-h-[44px] min-w-[48px] items-center justify-center cursor-pointer"
-                >
-                  <span
-                    className={`relative inline-flex h-6 w-11 items-center rounded-full border transition ${
-                      state.adjustInflation
-                        ? 'border-[#e0937a] bg-[#e0937a]/25'
-                        : 'border-white/20 bg-[#141414]'
-                    }`}
-                  >
-                    <span
-                      className={`h-4 w-4 rounded-full transition-transform ${
-                        state.adjustInflation
-                          ? 'translate-x-5 bg-[#e0937a]'
-                          : 'translate-x-1 bg-neutral-400'
-                      }`}
-                    />
-                  </span>
-                </button>
-              </div>
-            </div>
-
-            <div>
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                <div className="flex flex-wrap items-center gap-3">
-                  <span className="inline-flex items-center gap-1.5 text-[#efe7dd]/70">
-                    <span className="h-0.5 w-4 bg-[#efe7dd]/45" /> Vorsichtig (
-                    {formatPercent(Math.max(0.5, activeBaseReturn - 2), 2, 2)})
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 text-[#e0937a] font-semibold">
-                    <span className="h-0.5 w-4 bg-[#e0937a]" /> Plan (
-                    {formatPercent(activeBaseReturn, 2, 2)})
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 text-[#c5a059]">
-                    <span className="h-0.5 w-4 bg-[#c5a059]" /> Optimistisch (
-                    {formatPercent(activeBaseReturn + 2, 2, 2)})
-                  </span>
-                </div>
-                <span className="inline-flex items-center gap-1.5 text-[#efe7dd]/80">
-                  <span className="w-4 border-t border-dashed border-[#efe7dd]" /> Ziel (
-                  {formatAxisEuro(state.targetCapital)})
-                </span>
-              </div>
-
-              <svg
-                viewBox={`0 0 ${projW} ${projH}`}
-                className="block h-auto w-full select-none"
-                role="img"
-                aria-label="Projektion über 3 Renditeszenarien"
-                onMouseLeave={() => setScrubYear(null)}
+          <ProjektionTab
+            age={state.age}
+            targetAge={state.targetAge}
+            monthlySavings={state.monthlySavings}
+            targetCapital={state.targetCapital}
+            emergencyTargetEuro={emergencyTargetEuro}
+            wealthItems={wealthItemsList}
+            planAlloc={state.planAlloc}
+            grossAssets={wealthAgg.grossAssets}
+            exactFundamentReturn={weightedPlanReturn}
+            horizonYears={activeProjYears}
+            onChangeHorizonYears={(next) =>
+              setState((prev) => ({
+                ...prev,
+                projectionYears: clamp(next, 1, 60),
+                projectionUseCustom: true,
+                updatedAt: getLocalTodayIso(),
+              }))
+            }
+            returnOverride={
+              typeof state.projReturnOverride === 'number' &&
+              Number.isFinite(state.projReturnOverride)
+                ? state.projReturnOverride
+                : null
+            }
+            onChangeReturnOverride={(next) =>
+              setState((prev) => ({
+                ...prev,
+                projReturnOverride: next === null ? null : clamp(next, 0, 999),
+                baseReturn: next === null ? syncedReturn : clamp(next, 0, 999),
+                updatedAt: getLocalTodayIso(),
+              }))
+            }
+            savingsDynamicPct={activeSavingsEscalation}
+            onChangeSavingsDynamicPct={(next) => {
+              const clamped = clamp(next, 0, 5);
+              setState((prev) => ({
+                ...prev,
+                projSavingsDynamicPct: clamped,
+                savingsEscalationPct: clamped,
+                lifeSavingsDynamicPct: clamped,
+                updatedAt: getLocalTodayIso(),
+              }));
+            }}
+            growthModel={state.projGrowthModel === 'drifting' ? 'drifting' : 'rebalanced'}
+            onChangeGrowthModel={(next) => updateState('projGrowthModel', next)}
+            capEmergencyFund={Boolean(state.projCapEmergencyFund)}
+            onChangeCapEmergencyFund={(next) => updateState('projCapEmergencyFund', next)}
+            showReal={Boolean(state.projShowReal ?? state.adjustInflation)}
+            onChangeShowReal={(next) =>
+              setState((prev) => ({
+                ...prev,
+                projShowReal: next,
+                adjustInflation: next,
+                updatedAt: getLocalTodayIso(),
+              }))
+            }
+            inflationPct={
+              typeof state.projInflationPct === 'number' &&
+              Number.isFinite(state.projInflationPct)
+                ? clamp(state.projInflationPct, 0, 6)
+                : 2.0
+            }
+            onChangeInflationPct={(next) => {
+              const clamped = clamp(next, 0, 6);
+              setState((prev) => ({
+                ...prev,
+                projInflationPct: clamped,
+                retireInflationPct: clamped,
+                retirementConfig: {
+                  ...(prev.retirementConfig ?? DEFAULT_RETIREMENT_CONFIG),
+                  inflationPct: clamped,
+                },
+                updatedAt: getLocalTodayIso(),
+              }));
+            }}
+            selectedYear={
+              typeof state.projSelectedYear === 'number' &&
+              Number.isFinite(state.projSelectedYear)
+                ? state.projSelectedYear
+                : null
+            }
+            onChangeSelectedYear={(next) => updateState('projSelectedYear', next)}
+            onApplyMonthlySavings={(nextMonthly) => updateState('monthlySavings', Math.max(0, Math.round(nextMonthly)))}
+            onNavigateTab={(tab) => handleSelectTab(tab)}
+            ownerName={state.name}
+            renderLockedSection={(children) => (
+              <LockedSectionOverlay
+                isUnlocked={isUnlocked}
+                title="Tiefen-Projektion & Wealth Roadmap freischalten"
+                description="Asset-Wertbeiträge, Ziel-Rückwärtsrechner mit 3 Hebeln, Monte-Carlo-Schwankungsbreite, Coast FIRE und Meilenstein-Zeitachse sind im 1:1 Mentoring enthalten."
+                onOpenAudit={onOpenAudit}
+                onOpenCodeModal={handleOpenCodeModal}
+                className="space-y-5"
               >
-                {niceProjAxis.ticks.map((v) => {
-                  const y = toProjY(v);
-                  return (
-                    <g key={v}>
-                      <line x1={projPadL} x2={projW - projPadR} y1={y} y2={y} stroke="rgba(255,255,255,0.08)" strokeWidth={1} />
-                      <text x={projPadL - 8} y={y + 4} textAnchor="end" fill="#b8afa6" fontSize={10.5} className="tabular-nums">
-                        {formatAxisEuro(v)}
-                      </text>
-                    </g>
-                  );
-                })}
-                {corridorPath && <path d={corridorPath} fill="rgba(224,147,122,0.09)" stroke="none" />}
-                <line x1={projPadL} x2={projW - projPadR} y1={projTargetY} y2={projTargetY} stroke="#efe7dd" strokeWidth={1.3} strokeDasharray="5 4" opacity={0.75} />
-                <path d={buildPath((p) => p.low)} fill="none" stroke="rgba(239,231,221,0.45)" strokeWidth={2} />
-                <path d={buildPath((p) => p.high)} fill="none" stroke="#c5a059" strokeWidth={2} />
-                <path d={buildPath((p) => p.mid)} fill="none" stroke="#e0937a" strokeWidth={2.8} />
-
-                {projTargetHitYear !== null && (() => {
-                  const pt = projectionSeries.find((p) => p.year === projTargetHitYear);
-                  if (!pt) return null;
-                  return (
-                    <g>
-                      <circle cx={toProjX(pt.year)} cy={toProjY(pt.mid)} r={5} fill="#efe7dd" stroke="#e0937a" strokeWidth={2} />
-                      <text x={Math.min(projW - 50, toProjX(pt.year))} y={Math.max(14, toProjY(pt.mid) - 10)} textAnchor="middle" fill="#e0937a" fontSize={10.5} fontWeight={600}>
-                        Ziel Jahr {pt.year}
-                      </text>
-                    </g>
-                  );
-                })()}
-
-                {scrubYear !== null && (
-                  <line x1={toProjX(scrubYear)} x2={toProjX(scrubYear)} y1={projPadT} y2={projH - projPadB} stroke="rgba(224,147,122,0.5)" strokeDasharray="3 3" />
-                )}
-
-                {projectionSeries.map((pt) => {
-                  const slot = projPlotW / Math.max(1, projectionSeries.length);
-                  return (
-                    <rect
-                      key={pt.year}
-                      x={toProjX(pt.year) - slot / 2}
-                      y={projPadT}
-                      width={slot}
-                      height={projPlotH}
-                      fill="transparent"
-                      className="cursor-pointer"
-                      onMouseEnter={() => setScrubYear(pt.year)}
-                      onClick={() => setScrubYear(pt.year)}
-                    />
-                  );
-                })}
-
-                {[0, Math.round(activeProjYears / 2), activeProjYears].map((yr) => (
-                  <text key={yr} x={toProjX(yr)} y={projH - 6} textAnchor={yr === 0 ? 'start' : yr === activeProjYears ? 'end' : 'middle'} fill="#b8afa6" fontSize={10.5} className="tabular-nums">
-                    {yr === 0 ? 'Heute' : `Jahr ${yr}`}
-                  </text>
-                ))}
-              </svg>
-
-              <div className="wb-print-bg-soft mt-3 rounded-xl border border-[#e0937a]/25 bg-[#151210] px-4 py-2.5 text-xs text-[#efe7dd]/85 leading-relaxed">
-                {extendedTargetHitYear === 0 ? (
-                  <>Dein Zielkapital von <strong className="tabular-nums">{formatEuro(state.targetCapital)}</strong> ist bereits erreicht.</>
-                ) : extendedTargetHitYear !== null ? (
-                  <>
-                    Laut Plan-Szenario ({formatPercent(activeBaseReturn, 2, 2)} p. a.{state.adjustInflation ? ', real' : ''}) erreichst du dein Zielkapital von{' '}
-                    <strong className="tabular-nums text-[#efe7dd]">{formatEuro(state.targetCapital)}</strong> in{' '}
-                    <strong className="tabular-nums text-[#e0937a]">Jahr {extendedTargetHitYear}</strong> (mit Alter{' '}
-                    <strong className="tabular-nums">{state.age + extendedTargetHitYear}</strong>)
-                    {extendedTargetHitYear > activeProjYears
-                      ? ` – außerhalb des aktuell gewählten Horizonts von ${activeProjYears} Jahren.`
-                      : '.'}
-                  </>
-                ) : (
-                  'Mit diesen Annahmen liegt das Zielkapital über 60 Jahre entfernt.'
-                )}
-              </div>
-
-              <div className="wb-print-bg-soft mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-xl border border-white/10 bg-[#0b0b0b] p-3 text-xs tabular-nums">
-                <div>
-                  <span className="wb-print-muted block text-[10px] text-[#efe7dd]/65">Zeitpunkt (Alter {state.age + activeScrubPoint.year})</span>
-                  <strong className="wb-print-ink text-[#efe7dd]">{activeScrubPoint.year === 0 ? 'Heute' : `Jahr ${activeScrubPoint.year}`}</strong>
-                </div>
-                <div>
-                  <span className="wb-print-muted block text-[10px] text-[#efe7dd]/65">Vorsichtig</span>
-                  <strong className="wb-print-ink text-[#efe7dd]/90">{formatEuro(activeScrubPoint.low)}</strong>
-                </div>
-                <div>
-                  <span className="wb-print-accent block text-[10px] text-[#e0937a]">Plan</span>
-                  <strong className="wb-print-accent text-[#e0937a]">{formatEuro(activeScrubPoint.mid)}</strong>
-                </div>
-                <div>
-                  <span className="wb-print-muted block text-[10px] text-[#efe7dd]/65">Optimistisch</span>
-                  <strong className="wb-print-ink text-[#c5a059]">{formatEuro(activeScrubPoint.high)}</strong>
-                </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 border-t border-white/10 pt-5">
-              <div className="wb-print-bg-soft rounded-xl border border-white/10 bg-[#0b0b0b] p-4">
-                <p className="wb-print-muted text-[10px] font-semibold uppercase tracking-wider text-[#efe7dd]/65">Eigene Einzahlungen</p>
-                <p className="wb-print-ink mt-1 text-lg font-bold text-[#efe7dd] tabular-nums">{formatEuro(projLast.contrib)}</p>
-                <p className="wb-print-muted text-[11px] text-[#efe7dd]/65 tabular-nums">{formatPercent(projContribShare, 0)} vom Plan-Endwert</p>
-              </div>
-              <div className="wb-print-bg-soft rounded-xl border border-[#e0937a]/30 bg-[#0b0b0b] p-4">
-                <p className="wb-print-muted text-[10px] font-semibold uppercase tracking-wider text-[#efe7dd]/65">Wertzuwachs (Zinseszins)</p>
-                <p className="wb-print-accent mt-1 text-lg font-bold text-[#e0937a] tabular-nums">+{formatEuro(projGain)}</p>
-                <p className="wb-print-muted text-[11px] text-[#efe7dd]/65 tabular-nums">{formatPercent(projGainShare, 0)} vom Plan-Endwert</p>
-              </div>
-              <div className="wb-print-bg-soft rounded-xl border border-white/10 bg-[#0b0b0b] p-4">
-                <p className="wb-print-muted text-[10px] font-semibold uppercase tracking-wider text-[#efe7dd]/65">Geschätzte Monats-Entnahme</p>
-                <p className="wb-print-ink mt-1 text-sm font-bold text-[#efe7dd] tabular-nums">3,5 %: {formatEuro(withdrawal35Monthly)} / Mt.</p>
-                <p className="wb-print-accent mt-0.5 text-sm font-bold text-[#e0937a] tabular-nums">4,0 %: {formatEuro(withdrawal40Monthly)} / Mt.</p>
-                <p className="wb-print-muted mt-1 text-[10px] text-[#efe7dd]/60">vor Steuern · Modellannahme</p>
-              </div>
-            </div>
-
-            {/* Meilenstein-Zeitachse (Wealth Roadmap) */}
-            <div className="border-t border-white/10 pt-5 space-y-4">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h3 className="wb-print-ink font-serif-elegant text-lg sm:text-xl font-semibold text-[#efe7dd]">
-                  Meilenstein-Zeitachse (Wealth Roadmap)
-                </h3>
-                <span className="wb-print-muted text-[11px] text-[#efe7dd]/65">
-                  nach Plan-Kurve ({formatPercent(activeBaseReturn, 2, 2)} p. a.{state.adjustInflation ? ', real' : ''})
-                </span>
-              </div>
-
-              {/* Horizontal ab md:, Vertikal auf Mobile */}
-              <div className="relative flex flex-col md:flex-row md:items-start gap-4 md:gap-2">
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-[11px] top-3 bottom-3 w-[2px] bg-[#e0937a]/25 md:left-4 md:right-4 md:top-[11px] md:bottom-auto md:h-[2px] md:w-auto"
-                />
-                {roadmapMilestones.map((ms) => (
-                  <div
-                    key={ms.key}
-                    className="relative flex md:flex-col md:flex-1 items-start md:items-center gap-3.5 md:gap-2 md:text-center min-w-0"
-                  >
-                    <span
-                      className={`relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 ${
-                        ms.reached
-                          ? 'border-[#e0937a] bg-[#e0937a] text-[#111111]'
-                          : 'border-[#e0937a]/65 bg-[#121212] text-[#e0937a]'
-                      }`}
-                    >
-                      {ms.reached ? (
-                        <Check className="h-3.5 w-3.5 stroke-[3]" />
-                      ) : (
-                        <span className="h-2 w-2 rounded-full bg-[#e0937a]" />
-                      )}
-                    </span>
-                    <div className="min-w-0 pb-1 md:pb-0">
-                      <p className="wb-print-ink text-xs font-bold text-[#efe7dd]">
-                        {ms.label}
-                      </p>
-                      <p className="wb-print-muted text-[10.5px] text-[#efe7dd]/65 tabular-nums">
-                        {ms.sublabel}
-                      </p>
-                      <p className="wb-print-accent mt-0.5 text-[11px] font-semibold text-[#e0937a] tabular-nums">
-                        {ms.reached
-                          ? 'Bereits erreicht'
-                          : ms.years !== null
-                            ? `Jahr ${ms.years} · Alter ${ms.age}`
-                            : '> 60 Jahre'}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <p className="wb-print-muted text-[11px] leading-relaxed text-[#efe7dd]/65">
-              Hinweis: Modellannahme <strong>vor Steuern</strong> (ohne Abzug von Abgeltungssteuer, Soli oder Produktkosten; im echten Depot greifen u. a. Sparer-Pauschbetrag und ETF-Teilfreistellung).
-            </p>
-          </div>
+                {children}
+              </LockedSectionOverlay>
+            )}
+          />
         </section>
 
-        {/* ======================== TAB 05 · STELLSCHRAUBEN ======================== */}
+        {/* ======================== TAB 08 · STELLSCHRAUBEN ======================== */}
         <section
           aria-hidden={!isTabVisible('stellschrauben')}
           className={`wb-print-block space-y-6 ${isTabVisible('stellschrauben') ? 'block' : 'wb-tab-hidden'}`}
         >
           <div className="hidden wb-print-section-title border-b border-[#d4ccc3] pb-2 mb-4">
             <h2 className="font-serif-elegant text-2xl font-bold text-[#1a1a1a]">
-              05 · Stellschrauben – Vergleich &amp; eigene Aufteilung
+              08 · Stellschrauben – Hebel-Ranking &amp; eigene Aufteilung
             </h2>
           </div>
 
-          <div className="wb-card rounded-2xl border border-[#e0937a]/15 bg-gradient-to-br from-[#171717] to-[#121212] p-5 sm:p-6 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="wb-print-ink font-serif-elegant text-xl font-semibold text-[#efe7dd]">
-                Eigene Aufteilung testen
-              </h2>
-              <span
-                className={`rounded-full border px-3 py-0.5 text-xs font-semibold tabular-nums ${
-                  customTotalPct === 100
-                    ? 'border-[#e0937a]/40 bg-[#e0937a]/10 text-[#e0937a]'
-                    : 'border-[#e0937a] bg-[#e0937a]/25 text-[#efe7dd]'
-                }`}
-              >
-                {customTotalPct === 100 ? 'Summe: 100 %' : `Achtung: Summe ${customTotalPct} %`}
-              </span>
-            </div>
+          {!isGuideDismissed && (
+            <FundamentGuideBanner tabId="stellschrauben" onDismiss={handleDismissGuide} />
+          )}
 
-            <div className="wb-no-print grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-              {(Object.keys(ALLOC_PRESETS) as Array<keyof typeof ALLOC_PRESETS>).map((key) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => {
-                    updateState('customAlloc', { ...ALLOC_PRESETS[key].alloc });
-                    updateState('lockedBlocks', { ...DEFAULT_STATE.lockedBlocks });
-                  }}
-                  className="min-h-[44px] rounded-xl border border-white/10 bg-[#0b0b0b] px-3.5 py-2.5 text-left transition hover:border-[#e0937a]/60 cursor-pointer"
-                >
-                  <span className="block text-xs font-semibold text-[#efe7dd]">{ALLOC_PRESETS[key].label}</span>
-                  <span className="block text-[10px] text-[#efe7dd]/65">{ALLOC_PRESETS[key].desc}</span>
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => {
-                  updateState('customAlloc', { ...state.planAlloc });
-                  updateState('lockedBlocks', { ...DEFAULT_STATE.lockedBlocks });
-                }}
-                className="min-h-[44px] rounded-xl border border-[#e0937a]/35 bg-[#e0937a]/10 px-3.5 py-2.5 text-left transition hover:bg-[#e0937a]/20 cursor-pointer"
-              >
-                <span className="block text-xs font-semibold text-[#e0937a]">Auf Plan zurücksetzen</span>
-                <span className="block text-[10px] text-[#efe7dd]/80">Übernimmt Tab 01</span>
-              </button>
-            </div>
+          {/* Sichtbarer Kopfbereich (Eyebrow + Haupttitel) */}
+          <div className="space-y-1">
+            <p className="wb-print-accent text-[10.5px] font-bold uppercase tracking-[0.22em] text-[#e0937a]">
+              08 · STELLSCHRAUBEN
+            </p>
+            <h2 className="wb-print-ink font-serif-elegant text-2xl sm:text-3xl font-bold text-[#efe7dd]">
+              Wo ein kleiner Dreh am meisten bewegt
+            </h2>
+            <p className="wb-print-muted text-xs sm:text-sm text-[#efe7dd]/70">
+              Vergleiche alle großen Vermögens-Hebel auf einer Skala und finde die Depot-Aufteilung, die zu deinem Risiko-Budget passt.
+            </p>
+          </div>
 
-            <div className="space-y-3">
-              {BLOCKS.map((b) => {
-                const val = state.customAlloc[b.id] ?? 0;
-                const locked = state.lockedBlocks[b.id] ?? false;
-                return (
-                  <div key={b.id} className="wb-print-bg-soft rounded-xl border border-white/10 bg-[#0b0b0b]/80 p-3.5">
-                    <div className="mb-2 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: b.color }} />
-                        <span className="wb-print-ink text-xs sm:text-sm font-medium text-[#efe7dd] truncate">{b.name}</span>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="wb-print-accent text-xs font-bold text-[#e0937a] tabular-nums w-10 text-right">{val} %</span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateState('lockedBlocks', {
-                              ...state.lockedBlocks,
-                              [b.id]: !locked,
-                            })
-                          }
-                          aria-label={`${b.name} ${locked ? 'entsperren' : 'fixieren'}`}
-                          className={`wb-no-print flex h-9 w-9 items-center justify-center rounded-lg border transition cursor-pointer ${
-                            locked
-                              ? 'border-[#e0937a] bg-[#e0937a]/20 text-[#e0937a]'
-                              : 'border-white/10 bg-[#141414] text-[#efe7dd]/65 hover:text-[#efe7dd]'
-                          }`}
-                        >
-                          {locked ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
-                        </button>
-                      </div>
-                    </div>
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      step={1}
-                      disabled={locked}
-                      value={val}
-                      onChange={(e) => {
-                        const rebalanced = rebalanceAlloc(
-                          state.customAlloc,
-                          b.id,
-                          Number(e.target.value),
-                          state.lockedBlocks
-                        );
-                        updateState('customAlloc', rebalanced);
-                      }}
-                      className={`wb-slider ${locked ? 'opacity-45 cursor-not-allowed' : ''}`}
-                      style={{
-                        background: `linear-gradient(to right, #e0937a 0%, #e0937a ${val}%, #222222 ${val}%, #222222 100%)`,
-                      }}
-                    />
-                  </div>
+          <MobileZoneProvider tabKey="stellschrauben" zones={STELLSCHRAUBEN_MOBILE_ZONES}>
+          <MobileZoneJumpBar
+            ariaLabel="Abschnitte im Bereich Stellschrauben"
+            zones={STELLSCHRAUBEN_MOBILE_ZONES}
+          />
+
+          <MobileZonePanel zoneId="stellschrauben-zone-01" className="space-y-6 pb-6 lg:pb-0 print:pb-0">
+          {/* Zone 01 · Hebel-Ranking & Kombi-Labor (inkl. Stellschrauben-Check) */}
+          <LeversLabCard
+            age={state.age}
+            monthlyNet={state.monthlyNet}
+            monthlySavings={state.monthlySavings}
+            targetCapital={state.targetCapital}
+            emergencyActualEuro={currentNotgroschenEuro}
+            emergencyTargetEuro={emergencyTargetEuro}
+            wealthItems={wealthItemsList}
+            planAlloc={state.planAlloc}
+            grossAssets={wealthAgg.grossAssets}
+            exactFundamentReturn={weightedPlanReturn}
+            horizonYears={activeProjYears}
+            baseReturnOverride={
+              typeof state.projReturnOverride === 'number' &&
+              Number.isFinite(state.projReturnOverride)
+                ? state.projReturnOverride
+                : null
+            }
+            baseSavingsDynamicPct={activeSavingsEscalation}
+            growthModel={state.projGrowthModel === 'drifting' ? 'drifting' : 'rebalanced'}
+            capEmergencyFund={Boolean(state.projCapEmergencyFund)}
+            showReal={Boolean(state.projShowReal ?? state.adjustInflation)}
+            inflationPct={
+              typeof state.projInflationPct === 'number' &&
+              Number.isFinite(state.projInflationPct)
+                ? clamp(state.projInflationPct, 0, 6)
+                : 2.0
+            }
+            leverExtraSave={state.leverExtraSave ?? 0}
+            onChangeLeverExtraSave={(next) =>
+              updateState('leverExtraSave', clamp(Math.round(next), 0, 1000))
+            }
+            leverExtraYears={state.leverExtraYears ?? 0}
+            onChangeLeverExtraYears={(next) =>
+              updateState('leverExtraYears', clamp(Math.round(next), -5, 15))
+            }
+            leverReturnDeltaPct={state.leverReturnDeltaPct ?? 0}
+            onChangeLeverReturnDeltaPct={(next) =>
+              updateState('leverReturnDeltaPct', clamp(Math.round(next * 100) / 100, -99, 999))
+            }
+            leverDynamicPct={state.leverDynamicPct ?? 0}
+            onChangeLeverDynamicPct={(next) =>
+              updateState('leverDynamicPct', clamp(Math.round(next * 10) / 10, 0, 4))
+            }
+            leverOneTimeBoost={state.leverOneTimeBoost ?? 0}
+            onChangeLeverOneTimeBoost={(next) =>
+              updateState('leverOneTimeBoost', clamp(Math.round(next), 0, 50000))
+            }
+            leverRankHorizon={
+              state.leverRankHorizon === 10 || state.leverRankHorizon === 35
+                ? state.leverRankHorizon
+                : 'plan'
+            }
+            onChangeLeverRankHorizon={(next) => updateState('leverRankHorizon', next)}
+            leverCompareSave={
+              state.leverCompareSave === 50 ||
+              state.leverCompareSave === 200 ||
+              state.leverCompareSave === 300
+                ? state.leverCompareSave
+                : 100
+            }
+            onChangeLeverCompareSave={(next) => updateState('leverCompareSave', next)}
+            leverCompareReturn={
+              state.leverCompareReturn === 0.5 || state.leverCompareReturn === 2
+                ? state.leverCompareReturn
+                : 1
+            }
+            onChangeLeverCompareReturn={(next) => updateState('leverCompareReturn', next)}
+            leverSnapshot={state.leverSnapshot ?? null}
+            onApplyPreset={(preset) =>
+              setState((prev) => ({
+                ...prev,
+                leverExtraSave: preset.extraSave,
+                leverExtraYears: preset.extraYears,
+                leverReturnDeltaPct: preset.returnDeltaPct,
+                leverDynamicPct: preset.dynamicPct,
+                leverOneTimeBoost: preset.oneTimeBoost,
+                updatedAt: getLocalTodayIso(),
+              }))
+            }
+            onApplyToFundament={() =>
+              setState((prev) => {
+                const extraSave = prev.leverExtraSave ?? 0;
+                const extraYears = prev.leverExtraYears ?? 0;
+                if (extraSave === 0 && extraYears === 0) return prev;
+                const baseYears = prev.projectionUseCustom
+                  ? clamp(prev.projectionYears, 5, 45)
+                  : clamp(prev.targetAge - prev.age, 5, 45);
+                const nextYears = clamp(baseYears + Math.round(extraYears), 5, 45);
+                return {
+                  ...prev,
+                  leverSnapshot: {
+                    monthlySavings: prev.monthlySavings,
+                    targetAge: prev.targetAge,
+                    projectionYears: prev.projectionYears,
+                    projectionUseCustom: prev.projectionUseCustom,
+                  },
+                  monthlySavings: Math.max(0, Math.round(prev.monthlySavings + extraSave)),
+                  targetAge:
+                    extraYears !== 0
+                      ? clamp(prev.age + nextYears, prev.age + 1, 100)
+                      : prev.targetAge,
+                  projectionYears: extraYears !== 0 ? nextYears : prev.projectionYears,
+                  projectionUseCustom: extraYears !== 0 ? true : prev.projectionUseCustom,
+                  leverExtraSave: 0,
+                  leverExtraYears: 0,
+                  updatedAt: getLocalTodayIso(),
+                };
+              })
+            }
+            onUndoApply={() =>
+              setState((prev) => {
+                if (!prev.leverSnapshot) return prev;
+                const snap = prev.leverSnapshot;
+                return {
+                  ...prev,
+                  monthlySavings: snap.monthlySavings,
+                  targetAge: snap.targetAge,
+                  projectionYears: snap.projectionYears,
+                  projectionUseCustom: snap.projectionUseCustom,
+                  leverSnapshot: null,
+                  updatedAt: getLocalTodayIso(),
+                };
+              })
+            }
+            onResetLevers={() =>
+              setState((prev) => ({
+                ...prev,
+                leverExtraSave: 0,
+                leverExtraYears: 0,
+                leverReturnDeltaPct: 0,
+                leverDynamicPct: 0,
+                leverOneTimeBoost: 0,
+                updatedAt: getLocalTodayIso(),
+              }))
+            }
+            onNavigateTab={(tab) => handleSelectTab(tab)}
+            onScrollToZone02={() => {
+              activateMobileZone('stellschrauben-zone-02', { tabKey: 'stellschrauben' });
+              window.requestAnimationFrame(() => {
+                window.setTimeout(() => {
+                  const el = document.getElementById('stellschrauben-zone-02');
+                  if (el) {
+                    const offset = window.innerWidth < 1024 ? 132 : 96;
+                    const y = Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY - offset));
+                    window.scrollTo({ top: y, behavior: 'smooth' });
+                  }
+                }, 40);
+              });
+            }}
+          />
+          </MobileZonePanel>
+
+          <MobileZonePanel zoneId="stellschrauben-zone-02">
+          {/* ===== TRENN-LABEL ZONE 02 ===== */}
+          <ZoneHeader id="stellschrauben-zone-02" num="02" title="Depot-Aufteilung & Risiko-Optimierer" className="scroll-mt-24 pt-2" />
+          </MobileZonePanel>
+
+          <StellschraubenTab
+            age={state.age}
+            monthlyNet={state.monthlyNet}
+            startCapital={state.startCapital}
+            monthlySavings={state.monthlySavings}
+            targetCapital={state.targetCapital}
+            emergencyTargetEuro={emergencyTargetEuro}
+            horizonYears={activeProjYears}
+            adjustInflation={Boolean(state.projShowReal ?? state.adjustInflation)}
+            onChangeAdjustInflation={(next) =>
+              setState((prev) => ({
+                ...prev,
+                projShowReal: next,
+                adjustInflation: next,
+                updatedAt: getLocalTodayIso(),
+              }))
+            }
+            inflationRate={
+              typeof state.projInflationPct === 'number' &&
+              Number.isFinite(state.projInflationPct)
+                ? clamp(state.projInflationPct, 0, 6) / 100
+                : INFLATION_RATE
+            }
+            savingsEscalationPct={activeSavingsEscalation}
+            exactFundamentReturn={weightedPlanReturn}
+            baseReturnOverride={
+              typeof state.projReturnOverride === 'number' &&
+              Number.isFinite(state.projReturnOverride)
+                ? state.projReturnOverride
+                : null
+            }
+            wealthItems={wealthItemsList}
+            blocks={BLOCKS.map((b) => ({
+              id: b.id,
+              name: b.name,
+              shortName: b.shortName,
+              color: b.color,
+              expectedReturn: b.expectedReturn,
+              crashBeta: b.crashFactor,
+              crashMaxCapPct:
+                b.id === 'notgroschen'
+                  ? 0
+                  : b.id === 'reserve'
+                    ? 50
+                    : b.id === 'krypto'
+                      ? 90
+                      : 95,
+              isGrowth: b.isGrowth,
+              isLiquid: b.isLiquid,
+            }))}
+            presets={ALLOC_PRESETS}
+            planAlloc={state.planAlloc}
+            customAlloc={state.customAllocTouched ? state.customAlloc : state.planAlloc}
+            lockedBlocks={state.lockedBlocks}
+            allocSnapshotA={state.allocSnapshotA ?? null}
+            allocMaxPainPct={state.allocMaxPainPct ?? 25}
+            allocImplementMode={state.allocImplementMode === 'lump' ? 'lump' : 'dca'}
+            canUndoApplyPlan={Boolean(state.allocApplyUndoSnapshot)}
+            applyPlanMessage={applyPlanMessage}
+            onChangeCustomAlloc={(next) => {
+              setApplyPlanMessage(null);
+              setState((prev) => {
+                const matchesPlan = BLOCKS.every(
+                  (b) => Math.round(next[b.id] ?? 0) === Math.round(prev.planAlloc[b.id] ?? 0)
                 );
-              })}
-            </div>
-          </div>
+                return {
+                  ...prev,
+                  customAlloc: next,
+                  customAllocTouched: !matchesPlan,
+                  updatedAt: getLocalTodayIso(),
+                };
+              });
+            }}
+            onChangeLockedBlocks={(next) => updateState('lockedBlocks', next)}
+            onSaveSnapshotA={(alloc) => updateState('allocSnapshotA', { ...alloc })}
+            onClearSnapshotA={() => updateState('allocSnapshotA', null)}
+            onChangeMaxPainPct={(next) =>
+              updateState('allocMaxPainPct', clamp(Math.round(next), 10, 45))
+            }
+            onChangeImplementMode={(next) => updateState('allocImplementMode', next)}
+            onApplyPlanToFundament={() => {
+              setState((prev) => {
+                const currentItems = (prev.wealthItems ?? DEFAULT_WEALTH_ITEMS).map((it) => ({
+                  ...it,
+                }));
+                const currentAgg = aggregateWealth(currentItems);
+                const gross = Math.max(0, Math.round(currentAgg.grossAssets));
+                const targetTotalPct = BLOCKS.reduce(
+                  (s, b) => s + Math.max(0, prev.customAlloc[b.id] ?? 0),
+                  0
+                );
+                if (gross <= 0 || targetTotalPct !== 100) return prev;
 
-          {/* Vergleichstabelle: obere 3 Zeilen offen, tiefere Auswertung + Dual-Line Chart + Ampel gesperrt */}
-          <div className="wb-card overflow-hidden rounded-2xl border border-[#e0937a]/15 bg-[#1a1a1a]">
-            <div className="border-b border-white/10 px-5 py-4">
-              <h3 className="wb-print-ink font-serif-elegant text-lg font-semibold text-[#efe7dd]">
-                Aktueller Plan vs. Deine Anpassung
-              </h3>
-            </div>
+                const positiveTargets = BLOCKS.map((b) => ({
+                  block: b,
+                  pct: Math.max(0, prev.customAlloc[b.id] ?? 0),
+                }));
+                const targetByGroup = {} as Record<BlockId, number>;
+                let assignedSum = 0;
+                const nonZeroBlocks = positiveTargets.filter((t) => t.pct > 0);
+                nonZeroBlocks.forEach((t, idx) => {
+                  if (idx === nonZeroBlocks.length - 1) {
+                    targetByGroup[t.block.id] = Math.max(0, gross - assignedSum);
+                  } else {
+                    const val = Math.round((gross * t.pct) / 100);
+                    targetByGroup[t.block.id] = val;
+                    assignedSum += val;
+                  }
+                });
+                for (const t of positiveTargets) {
+                  if (t.pct === 0) targetByGroup[t.block.id] = 0;
+                }
 
-            {/* OFFENER OBERER TEIL */}
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-xs sm:text-sm tabular-nums">
-                <thead>
-                  <tr className="border-b border-white/10 bg-[#111111] text-left text-[11px] uppercase tracking-wider text-[#efe7dd]/65">
-                    <th className="px-4 py-3 font-semibold">Kennzahl</th>
-                    <th className="px-4 py-3 text-right font-semibold">Aktueller Plan</th>
-                    <th className="px-4 py-3 text-right font-semibold text-[#e0937a] wb-print-accent">
-                      Deine Anpassung
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/5">
-                  <tr>
-                    <td className="wb-print-muted px-4 py-3 text-[#efe7dd]/80">Erwartete Rendite p. a.</td>
-                    <td className="wb-print-ink px-4 py-3 text-right">{formatPercent(planReturn, 2, 2)}</td>
-                    <td className="wb-print-accent px-4 py-3 text-right font-semibold text-[#e0937a]">
-                      {formatPercent(customReturn, 2, 2)}
-                      {Math.abs(dReturn) >= 0.01 && (
-                        <DeltaBadge
-                          text={`${dReturn > 0 ? '+' : ''}${dReturn.toFixed(2).replace('.', ',')} %`}
-                          tone={dReturn > 0 ? 'pos' : 'neg'}
-                        />
-                      )}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="wb-print-muted px-4 py-3 text-[#efe7dd]/80">Jährl. Durchschnittsertrag (Start)</td>
-                    <td className="wb-print-ink px-4 py-3 text-right">
-                      {formatEuro((state.startCapital * planReturn) / 100)}
-                    </td>
-                    <td className="wb-print-accent px-4 py-3 text-right font-semibold text-[#e0937a]">
-                      {formatEuro((state.startCapital * customReturn) / 100)}
-                      {Math.abs(dStartYield) >= 1 && (
-                        <DeltaBadge
-                          text={`${dStartYield > 0 ? '+' : '−'}${formatEuro(Math.abs(dStartYield))}`}
-                          tone={dStartYield > 0 ? 'pos' : 'neg'}
-                        />
-                      )}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="wb-print-muted px-4 py-3 text-[#efe7dd]/80">Investitionsquote</td>
-                    <td className="wb-print-ink px-4 py-3 text-right">{planInvestShare} %</td>
-                    <td className="wb-print-accent px-4 py-3 text-right font-semibold text-[#e0937a]">
-                      {customInvestShare} %
-                      {dInvest !== 0 && (
-                        <DeltaBadge text={`${dInvest > 0 ? '+' : ''}${dInvest} %`} />
-                      )}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
+                const nextItems: WealthItem[] = [];
+                const seenGroup: Record<BlockId, boolean> = {
+                  notgroschen: false,
+                  reserve: false,
+                  etfs: false,
+                  einzelaktien: false,
+                  krypto: false,
+                };
+                const groupSumNow: Record<BlockId, number> = {
+                  notgroschen: 0,
+                  reserve: 0,
+                  etfs: 0,
+                  einzelaktien: 0,
+                  krypto: 0,
+                };
+                const groupItems: Record<BlockId, WealthItem[]> = {
+                  notgroschen: [],
+                  reserve: [],
+                  etfs: [],
+                  einzelaktien: [],
+                  krypto: [],
+                };
 
-            {/* GESPERRTER UNTERER TEIL */}
-            <LockedSectionOverlay
-              isUnlocked={isUnlocked}
-              title="Tiefen-Vergleich & Verlaufskurve"
-              description="Stresstest-Vergleich, Endwert, Zielkapital-Alter, Verdopplungszeit, Dual-Line-Chart und Ampel-Einordnung sind im 1:1 Mentoring freigeschaltet."
-              onOpenAudit={onOpenAudit}
-              onOpenCodeModal={handleOpenCodeModal}
-              className="rounded-t-none border-t border-white/10"
-            >
-              <div className="overflow-x-auto">
-                <table className="w-full border-collapse text-xs sm:text-sm tabular-nums">
-                  <tbody className="divide-y divide-white/5">
-                    <tr>
-                      <td className="wb-print-muted px-4 py-3 text-[#efe7dd]/80">Rückgang im Stresstest (−30 %)</td>
-                      <td className="wb-print-ink px-4 py-3 text-right">
-                        −{formatPercent(planStressDrop30Pct, 1)} / −{formatEuro(planStressDrop30Euro)}
-                      </td>
-                      <td className="wb-print-accent px-4 py-3 text-right font-semibold text-[#e0937a]">
-                        −{formatPercent(customStressDrop30Pct, 1)} / −{formatEuro(customStressDrop30Euro)}
-                        {Math.abs(dStressPct) >= 0.1 && (
-                          <DeltaBadge
-                            text={`${dStressPct > 0 ? '+' : ''}${dStressPct.toFixed(1).replace('.', ',')} %`}
-                            tone={dStressPct < 0 ? 'pos' : 'neg'}
-                          />
-                        )}
-                      </td>
-                    </tr>
-                    <tr>
-                      <td className="wb-print-muted px-4 py-3 text-[#efe7dd]/80">
-                        Endwert nach {activeProjYears} Jahren
-                      </td>
-                      <td className="wb-print-ink px-4 py-3 text-right">{formatEuro(planEnd.total)}</td>
-                      <td className="wb-print-accent px-4 py-3 text-right font-semibold text-[#e0937a]">
-                        {formatEuro(customEnd.total)}
-                        {Math.abs(dEnd) >= 100 && (
-                          <DeltaBadge
-                            text={`${dEnd > 0 ? '+' : '−'}${formatEuro(Math.abs(dEnd))}`}
-                            tone={dEnd > 0 ? 'pos' : 'neg'}
-                          />
-                        )}
-                      </td>
-                    </tr>
-                    <tr>
-                      <td className="wb-print-muted px-4 py-3 text-[#efe7dd]/80">
-                        Zielkapital ({formatEuro(state.targetCapital)}) erreicht in
-                      </td>
-                      <td className="wb-print-ink px-4 py-3 text-right">
-                        {planGoalYearsExact !== null
-                          ? `ca. ${Math.ceil(planGoalYearsExact)} J. (Alter ${state.age + Math.ceil(planGoalYearsExact)})`
-                          : '> 60 J.'}
-                      </td>
-                      <td className="wb-print-accent px-4 py-3 text-right font-semibold text-[#e0937a]">
-                        {customGoalYearsExact !== null
-                          ? `ca. ${Math.ceil(customGoalYearsExact)} J. (Alter ${state.age + Math.ceil(customGoalYearsExact)})`
-                          : '> 60 J.'}
-                        {dGoal !== null && Math.abs(dGoal) >= 0.1 && (
-                          <DeltaBadge
-                            text={`${dGoal > 0 ? '+' : '−'}${Math.abs(dGoal).toFixed(1).replace('.', ',')} J.`}
-                            tone={dGoal < 0 ? 'pos' : 'neg'}
-                          />
-                        )}
-                      </td>
-                    </tr>
-                    <tr>
-                      <td className="wb-print-muted px-4 py-3 text-[#efe7dd]/80">Verdopplungszeit (ohne Sparrate)</td>
-                      <td className="wb-print-ink px-4 py-3 text-right">
-                        {planDoublingYears.toFixed(1).replace('.', ',')} Jahre
-                      </td>
-                      <td className="wb-print-accent px-4 py-3 text-right font-semibold text-[#e0937a]">
-                        {customDoublingYears.toFixed(1).replace('.', ',')} Jahre
-                        {Math.abs(dDouble) >= 0.1 && (
-                          <DeltaBadge
-                            text={`${dDouble > 0 ? '+' : '−'}${Math.abs(dDouble).toFixed(1).replace('.', ',')} J.`}
-                            tone={dDouble < 0 ? 'pos' : 'neg'}
-                          />
-                        )}
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
+                for (const it of currentItems) {
+                  if (it.group === 'schuld') {
+                    nextItems.push(it);
+                  } else {
+                    const grp = (
+                      it.group === 'edelmetalle' ? 'etfs' : it.group
+                    ) as BlockId;
+                    groupItems[grp].push(it);
+                    groupSumNow[grp] += Math.max(0, it.amount || 0);
+                  }
+                }
 
-              {/* Dual-Line SVG-Vergleichskurve */}
-              <div className="border-t border-white/10 bg-[#121212] p-5 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                  <h4 className="font-bold uppercase tracking-[0.16em] text-[#efe7dd]/80">
-                    Verlaufsvergleich ({activeProjYears} Jahre)
-                  </h4>
-                  <div className="flex items-center gap-4">
-                    <span className="inline-flex items-center gap-1.5 text-[#efe7dd]/75">
-                      <span className="w-4 border-t-2 border-dashed border-[#efe7dd]/65" /> Aktueller Plan
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 font-semibold text-[#e0937a]">
-                      <span className="h-0.5 w-4 bg-[#e0937a]" /> Deine Anpassung
-                    </span>
-                  </div>
-                </div>
+                for (const b of BLOCKS) {
+                  const gTarget = targetByGroup[b.id];
+                  const items = groupItems[b.id];
+                  const gNow = groupSumNow[b.id];
+                  if (items.length === 0) {
+                    if (gTarget > 0) {
+                      nextItems.push({
+                        id: `wi-${b.id}-auto`,
+                        name: b.name,
+                        group: b.id,
+                        amount: gTarget,
+                        expectedReturn: b.expectedReturn,
+                        color: b.color,
+                      });
+                    }
+                  } else if (gNow > 0) {
+                    let gAssigned = 0;
+                    items.forEach((it, idx) => {
+                      if (idx === items.length - 1) {
+                        nextItems.push({
+                          ...it,
+                          amount: Math.max(0, gTarget - gAssigned),
+                        });
+                      } else {
+                        const scaled = Math.round((Math.max(0, it.amount || 0) / gNow) * gTarget);
+                        nextItems.push({ ...it, amount: Math.max(0, scaled) });
+                        gAssigned += Math.max(0, scaled);
+                      }
+                    });
+                  } else {
+                    items.forEach((it, idx) => {
+                      nextItems.push({ ...it, amount: idx === 0 ? gTarget : 0 });
+                    });
+                  }
+                  seenGroup[b.id] = true;
+                }
 
-                <svg
-                  viewBox={`0 0 ${cmpW} ${cmpH}`}
-                  className="block h-auto w-full select-none"
-                  role="img"
-                  aria-label="Vergleich Aktueller Plan gegen Deine Anpassung"
-                >
-                  {niceCompareAxis.ticks.map((v) => {
-                    const y = toCmpY(v);
-                    return (
-                      <g key={v}>
-                        <line x1={cmpPadL} x2={cmpW - cmpPadR} y1={y} y2={y} stroke="rgba(255,255,255,0.08)" strokeWidth={1} />
-                        <text x={cmpPadL - 8} y={y + 4} textAnchor="end" fill="#b8afa6" fontSize={10.5} className="tabular-nums">
-                          {formatAxisEuro(v)}
-                        </text>
-                      </g>
-                    );
-                  })}
-                  <path
-                    d={buildCmpPath((p) => p.plan)}
-                    fill="none"
-                    stroke="rgba(239,231,221,0.6)"
-                    strokeWidth={2}
-                    strokeDasharray="6 4"
-                  />
-                  <path
-                    d={buildCmpPath((p) => p.custom)}
-                    fill="none"
-                    stroke="#e0937a"
-                    strokeWidth={2.8}
-                    style={{ filter: 'drop-shadow(0 0 6px rgba(224,147,122,0.45))' }}
-                  />
-                  {[0, Math.round(activeProjYears / 2), activeProjYears].map((yr) => (
-                    <text key={yr} x={toCmpX(yr)} y={cmpH - 6} textAnchor={yr === 0 ? 'start' : yr === activeProjYears ? 'end' : 'middle'} fill="#b8afa6" fontSize={10.5} className="tabular-nums">
-                      {yr === 0 ? 'Heute' : `Jahr ${yr}`}
-                    </text>
-                  ))}
-                </svg>
-              </div>
-
-              {/* Authentische Yagibasan-Ampel */}
-              <div className="wb-print-bg-soft border-t border-white/10 bg-[#111111] px-5 py-4 space-y-2 text-xs leading-relaxed">
-                {customNotgroschenEuro < emergencyTargetEuro && (
-                  <p className="flex items-start gap-2 text-amber-200 wb-print-ink">
-                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
-                    <span>
-                      <strong>Achtung:</strong> Dein Notgroschen ({formatEuro(customNotgroschenEuro)}) liegt unter deinem Ziel von{' '}
-                      <strong className="tabular-nums">{formatEuro(emergencyTargetEuro)}</strong> – im Aufbau hat Sicherheit Vorrang vor Risiko.
-                    </span>
-                  </p>
-                )}
-                {customSatelliteShare > 20 && (
-                  <p className="flex items-start gap-2 text-amber-200 wb-print-ink">
-                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
-                    <span>
-                      <strong>Hinweis Satelliten:</strong> Mit {customSatelliteShare} % Wachstums-Satelliten liegt dein Beimischungs-Anteil sehr hoch. Prüfe, ob du diese Schwankungen ruhig aushältst.
-                    </span>
-                  </p>
-                )}
-                {customNotgroschenEuro >= emergencyTargetEuro && customSatelliteShare <= 20 && (
-                  <p className="flex items-start gap-2 text-[#efe7dd]/85 wb-print-muted">
-                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />
-                    <span>
-                      {customReserveShare < 15
-                        ? `Dein Notgroschen ist gedeckt, aber mit ${customReserveShare} % Gesamt-Liquidität ist die Anpassung offensiv aufgestellt.`
-                        : `Stimmiges Verhältnis: Dein Notgroschen erreicht dein Ziel, die Satelliten bleiben begrenzt und ${customInvestShare} % arbeiten langfristig für dich.`}
-                    </span>
-                  </p>
-                )}
-              </div>
-            </LockedSectionOverlay>
-          </div>
+                void seenGroup;
+                const nextAgg = aggregateWealth(nextItems);
+                return {
+                  ...prev,
+                  allocApplyUndoSnapshot: {
+                    wealthItems: currentItems,
+                    planAlloc: { ...prev.planAlloc },
+                    startCapital: prev.startCapital,
+                  },
+                  wealthItems: nextItems,
+                  startCapital: Math.max(0, nextAgg.grossAssets),
+                  planAlloc: { ...prev.customAlloc },
+                  customAlloc: { ...prev.customAlloc },
+                  customAllocTouched: false,
+                  updatedAt: getLocalTodayIso(),
+                };
+              });
+              setApplyPlanMessage('Ziel-Aufteilung in Fundament übernommen.');
+            }}
+            onUndoApplyPlan={() => {
+              setState((prev) => {
+                if (!prev.allocApplyUndoSnapshot) return prev;
+                const snap = prev.allocApplyUndoSnapshot;
+                return {
+                  ...prev,
+                  wealthItems: snap.wealthItems,
+                  planAlloc: snap.planAlloc,
+                  startCapital: snap.startCapital,
+                  allocApplyUndoSnapshot: null,
+                  updatedAt: getLocalTodayIso(),
+                };
+              });
+              setApplyPlanMessage('Vorherige Aufteilung in Fundament wiederhergestellt.');
+            }}
+            onNavigateTab={(tab) => handleSelectTab(tab)}
+            renderLockedSection={(children) => (
+              <LockedSectionOverlay
+                isUnlocked={isUnlocked}
+                title="Tiefen-Vergleich & Verlaufskurve"
+                description="Stresstest-Vergleich, Endwert, Zielkapital-Alter, Verdopplungszeit, Dual-Line-Chart und Ampel-Einordnung sind im 1:1 Mentoring freigeschaltet."
+                onOpenAudit={onOpenAudit}
+                onOpenCodeModal={handleOpenCodeModal}
+                className="rounded-t-none border-t border-white/10"
+              >
+                {children}
+              </LockedSectionOverlay>
+            )}
+          />
+          <MobileZoneFooterNav tabTitle="Stellschrauben" />
+          </MobileZoneProvider>
         </section>
 
-        {/* ======================== TAB 06 · REGELN & AUDIT (komplett gesperrt im Vorschau-Modus) ======================== */}
+        {/* ======================== TAB 09 (MODUL) · ENTNAHME & RENTE (gesperrt im Vorschau-Modus) ======================== */}
+        <section
+          aria-hidden={!isTabVisible('entnahme')}
+          className={`wb-print-block space-y-6 ${isTabVisible('entnahme') ? 'block' : 'wb-tab-hidden'}`}
+        >
+          {!isGuideDismissed && (
+            <FundamentGuideBanner tabId="entnahme" onDismiss={handleDismissGuide} />
+          )}
+
+          <div className="space-y-1">
+            <p className="wb-print-accent text-[10.5px] font-bold uppercase tracking-[0.22em] text-[#e0937a]">
+              09 · ENTNAHME &amp; RENTE
+            </p>
+            <h2 className="wb-print-ink font-serif-elegant text-2xl sm:text-3xl font-bold text-[#efe7dd]">
+              Wie dein Kapital dein Leben trägt
+            </h2>
+            <p className="wb-print-muted text-xs sm:text-sm text-[#efe7dd]/70">
+              Plane realistisch vom Früh-Ausstieg bis ins hohe Alter – mit Kaufkraft, Rentenlücke, Sicherheitspuffer und dem echten Risiko-Timing (vor Kapitalertragsteuer).
+            </p>
+          </div>
+
+          <LockedSectionOverlay
+            isUnlocked={isUnlocked}
+            title="Entnahme & Rente freischalten"
+            description="Entnahme-Check, Coast / Barista / Full FIRE, Zwei-Phasen-Rentenlücken-Rechner, 3-Töpfe-Puffer und Reihenfolge-Risiko-Labor sind im 1:1 Mentoring freigeschaltet."
+            onOpenAudit={onOpenAudit}
+            onOpenCodeModal={handleOpenCodeModal}
+            className="space-y-6"
+          >
+            <EntnahmeRenteTab
+              age={state.age}
+              monthlyNet={state.monthlyNet}
+              monthlyFixed={state.monthlyFixed}
+              startCapital={state.startCapital}
+              monthlySavings={state.monthlySavings}
+              targetCapital={state.targetCapital}
+              weightedPlanReturn={weightedPlanReturn}
+              retireSpendingToday={state.retireSpendingToday ?? 2500}
+              retireBaristaIncome={state.retireBaristaIncome ?? 1000}
+              retireSwrPct={state.retireSwrPct ?? 3.5}
+              retireUseInflation={state.retireUseInflation ?? true}
+              retireInflationPct={state.retireInflationPct ?? 2.0}
+              retireIncludeHealthInsurance={state.retireIncludeHealthInsurance ?? false}
+              retireHealthInsuranceMonthly={state.retireHealthInsuranceMonthly ?? 250}
+              retireExitAge={state.retireExitAge ?? 67}
+              retirePensionAge={state.retirePensionAge ?? 67}
+              retirePensionNetToday={state.retirePensionNetToday ?? 1400}
+              retireOtherIncomeToday={state.retireOtherIncomeToday ?? 0}
+              retirePlanMode={state.retirePlanMode ?? 'preserve'}
+              retireEndAge={state.retireEndAge ?? 95}
+              retireCreditPensionInFire={state.retireCreditPensionInFire ?? false}
+              bucketCashYears={state.bucketCashYears ?? 2}
+              bucketReserveYears={state.bucketReserveYears ?? 4}
+              bucketRefillRule={state.bucketRefillRule ?? 'upYear'}
+              wdCapitalSource={state.wdCapitalSource ?? 'target'}
+              wdReturnSource={state.wdReturnSource ?? 'fundament'}
+              wdSwrPct={state.wdSwrPct ?? state.retireSwrPct ?? 3.5}
+              wdDurationYears={state.wdDurationYears ?? 30}
+              wdStrategy={state.wdStrategy ?? 'fixed'}
+              wdUseBuckets={state.wdUseBuckets ?? false}
+              wdUseInflation={state.wdUseInflation ?? true}
+              wdSpendingSmile={state.wdSpendingSmile ?? false}
+              wdCrashYear={state.wdCrashYear ?? 1}
+              wdCrashDropPct={state.wdCrashDropPct ?? 30}
+              wdChartView={state.wdChartView ?? 'timing'}
+              wdShowReal={state.wdShowReal ?? false}
+              onPatchRetireState={(patch: Partial<RetireStateFields>) =>
+                setState((prev) => ({
+                  ...prev,
+                  ...patch,
+                  ...(typeof patch.retireInflationPct === 'number'
+                    ? { projInflationPct: clamp(patch.retireInflationPct, 0, 6) }
+                    : {}),
+                  updatedAt: getLocalTodayIso(),
+                }))
+              }
+              config={state.retirementConfig ?? DEFAULT_RETIREMENT_CONFIG}
+              onChangeConfig={(next) => updateState('retirementConfig', next)}
+              onNavigateTab={(tab) => handleSelectTab(tab)}
+              ownerName={state.name}
+              trackerDividendBridge={
+                portfolioAgg.positionCount > 0
+                  ? {
+                      annualDividendEuro: portfolioAgg.expectedAnnualDividendEuro,
+                      monthlyDividendEuro:
+                        portfolioAgg.expectedAnnualDividendEuro / 12,
+                    }
+                  : null
+              }
+            />
+          </LockedSectionOverlay>
+        </section>
+
+        {/* ======================== TAB 10 (MODUL) · STEUERN & FIFO (gesperrt im Vorschau-Modus) ======================== */}
+        <section
+          aria-hidden={!isTabVisible('steuern')}
+          className={`wb-print-block space-y-6 ${isTabVisible('steuern') ? 'block' : 'wb-tab-hidden'}`}
+        >
+          {!isGuideDismissed && (
+            <FundamentGuideBanner tabId="steuern" onDismiss={handleDismissGuide} />
+          )}
+
+          <div className="space-y-1">
+            <p className="wb-print-accent text-[10.5px] font-bold uppercase tracking-[0.22em] text-[#e0937a]">
+              10 · STEUERN &amp; FIFO
+            </p>
+            <h2 className="wb-print-ink font-serif-elegant text-2xl sm:text-3xl font-bold text-[#efe7dd]">
+              Wie du Steuern legal &amp; ruhig strukturierst
+            </h2>
+            <p className="wb-print-muted text-xs sm:text-sm text-[#efe7dd]/70">
+              Plane Verkaufs-Reihenfolge (FIFO), Vorabpauschale, Freibeträge und deutsche Sonderregeln – transparent vorab im Browser (Stand 12/2026).
+            </p>
+          </div>
+
+          <LockedSectionOverlay
+            isUnlocked={isUnlocked}
+            title="Steuern & FIFO freischalten"
+            description="Steuer-Check, FIFO-Depot-Splitting & Teildepotübertrag, Vorabpauschale-Planer, Freistellungsauftrag-Verteiler, Verlusttöpfe und Sonderregeln stehen im 1:1 Mentoring offen."
+            onOpenAudit={onOpenAudit}
+            onOpenCodeModal={handleOpenCodeModal}
+            className="space-y-6"
+          >
+            {(() => {
+              const etfItems = wealthItemsList.filter((it) => it.group === 'etfs');
+              const etfStartCap = etfItems.reduce(
+                (s, it) => s + Math.max(0, it.amount || 0),
+                0
+              );
+              const etfWeightedReturn =
+                etfStartCap > 0
+                  ? etfItems.reduce(
+                      (s, it) =>
+                        s +
+                        Math.max(0, it.amount || 0) *
+                          (Number.isFinite(it.expectedReturn) ? it.expectedReturn : 7.0),
+                      0
+                    ) / etfStartCap
+                  : etfItems[0]?.expectedReturn ?? 7.0;
+              const fundamentYears = state.projectionUseCustom
+                ? clamp(state.projectionYears, 1, 60)
+                : clamp(Math.max(1, state.targetAge - state.age), 1, 60);
+              const cashInterestEst = fundamentCashInterestEstEuro;
+              const stocksEuro = wealthItemsList
+                .filter((it) => it.group === 'einzelaktien')
+                .reduce((sum, it) => sum + Math.max(0, it.amount || 0), 0);
+              const cryptoEuro = wealthItemsList
+                .filter((it) => it.group === 'krypto')
+                .reduce((sum, it) => sum + Math.max(0, it.amount || 0), 0);
+
+              return (
+                <SteuernFifoTab
+                  config={state.taxConfig ?? DEFAULT_TAX_CONFIG}
+                  onChangeConfig={(next) =>
+                    setState((prev) => {
+                      const prevRvb = prev.rentVsBuy ?? DEFAULT_RENT_VS_BUY;
+                      const prevMix =
+                        prevRvb.rvbTaxMix ?? DEFAULT_RENT_VS_BUY.rvbTaxMix!;
+                      const isNextMarried = next.pauschbetrag === 2000;
+                      return {
+                        ...prev,
+                        taxConfig: next,
+                        taxFifoSplitYears: next.splitYears,
+                        taxFifoKiStPct: next.kirchensteuerPct,
+                        taxFifoAllowanceUsed: next.usedPauschbetrag,
+                        vpAllowanceTotal: isNextMarried ? 2000 : 1000,
+                        vpAllowanceUsed: next.usedPauschbetrag,
+                        erbFamilyStatus: isNextMarried
+                          ? prev.erbFamilyStatus === 'marriedGuetertrennung'
+                            ? 'marriedGuetertrennung'
+                            : 'marriedZugewinn'
+                          : 'single',
+                        rentVsBuy: {
+                          ...prevRvb,
+                          rvbTaxMix: {
+                            ...prevMix,
+                            churchTaxPct: next.kirchensteuerPct,
+                          },
+                        },
+                        updatedAt: getLocalTodayIso(),
+                      };
+                    })
+                  }
+                  fifoState={{
+                    taxFifoMode: state.taxFifoMode ?? 'gross',
+                    taxFifoSplitYears:
+                      state.taxFifoSplitYears ??
+                      state.taxConfig?.splitYears ??
+                      10,
+                    taxFifoRemainingYears: state.taxFifoRemainingYears ?? 15,
+                    taxFifoApplyAllowance: state.taxFifoApplyAllowance ?? false,
+                    taxFifoAllowanceUsed:
+                      state.taxFifoAllowanceUsed ??
+                      state.vpAllowanceUsed ??
+                      state.taxConfig?.usedPauschbetrag ??
+                      0,
+                    taxFifoUseFundament: state.taxFifoUseFundament ?? false,
+                    taxFifoIncludeStartCapital:
+                      state.taxFifoIncludeStartCapital ?? false,
+                    taxFifoKiStPct:
+                      state.taxFifoKiStPct ??
+                      state.taxConfig?.kirchensteuerPct ??
+                      0,
+                    taxFifoStrategy: state.taxFifoStrategy ?? 'multiEtf',
+                    fifoViewMode: state.fifoViewMode ?? 'sparplan',
+                    fifoLotAssetType: state.fifoLotAssetType ?? 'stock',
+                    fifoLots:
+                      state.fifoLots ?? DEFAULT_STOCK_LOTS.map((it) => ({ ...it })),
+                    fifoCurrentPrice: state.fifoCurrentPrice ?? 260,
+                    fifoSellQty: state.fifoSellQty ?? 22,
+                    fifoTransferOldestQty: state.fifoTransferOldestQty ?? 0,
+                    fifoCryptoTaxRatePct: state.fifoCryptoTaxRatePct ?? 35,
+                    fifoMixMode: state.fifoMixMode ?? 'single',
+                    fifoMixEtfPct: state.fifoMixEtfPct ?? 60,
+                    fifoMixStockPct: state.fifoMixStockPct ?? 30,
+                    fifoMixCryptoPct: state.fifoMixCryptoPct ?? 10,
+                    fifoMixCryptoTaxFree: state.fifoMixCryptoTaxFree ?? true,
+                    fifoMixOrder: state.fifoMixOrder ?? 'proportional',
+                    fifoMixIncludeCryptoInSale:
+                      state.fifoMixIncludeCryptoInSale ?? true,
+                  }}
+                  onPatchFifoState={(patch: Partial<TaxFifoExtraState>) =>
+                    setState((prev) => {
+                      const nextKiSt = patch.taxFifoKiStPct;
+                      const prevRvb = prev.rentVsBuy ?? DEFAULT_RENT_VS_BUY;
+                      const prevMix =
+                        prevRvb.rvbTaxMix ?? DEFAULT_RENT_VS_BUY.rvbTaxMix!;
+                      return {
+                        ...prev,
+                        ...patch,
+                        ...(nextKiSt !== undefined
+                          ? {
+                              taxConfig: {
+                                ...(prev.taxConfig ?? DEFAULT_TAX_CONFIG),
+                                kirchensteuerPct: nextKiSt,
+                              },
+                              rentVsBuy: {
+                                ...prevRvb,
+                                rvbTaxMix: {
+                                  ...prevMix,
+                                  churchTaxPct: nextKiSt,
+                                },
+                              },
+                            }
+                          : {}),
+                        updatedAt: getLocalTodayIso(),
+                      };
+                    })
+                  }
+                  vpState={{
+                    vpInputMode: state.vpInputMode ?? 'fundament',
+                    vpUseFundamentEtf: state.vpUseFundamentEtf ?? true,
+                    vpEtfValue: state.vpEtfValue ?? Math.round(etfStartCap || 15000),
+                    vpTaxYearPreset: state.vpTaxYearPreset ?? '2026',
+                    vpBasiszinsPct: state.vpBasiszinsPct ?? 3.2,
+                    vpAnnualGainPct: state.vpAnnualGainPct ?? 7.0,
+                    vpDistributionsEuro: state.vpDistributionsEuro ?? 0,
+                    vpFundType: state.vpFundType ?? 'equity',
+                    vpMonthlySavings: state.vpMonthlySavings ?? 0,
+                    vpAllowanceTotal:
+                      state.vpAllowanceTotal ??
+                      (state.taxConfig?.pauschbetrag === 2000 ? 2000 : 1000),
+                    vpAllowanceUsed:
+                      state.vpAllowanceUsed ??
+                      state.taxConfig?.usedPauschbetrag ??
+                      0,
+                  }}
+                  onPatchVpState={(patch: Partial<VorabpauschaleState>) =>
+                    setState((prev) => {
+                      const nextFsa = patch.vpAllowanceTotal;
+                      return {
+                        ...prev,
+                        ...patch,
+                        ...(nextFsa === 1000 || nextFsa === 2000
+                          ? {
+                              taxConfig: {
+                                ...(prev.taxConfig ?? DEFAULT_TAX_CONFIG),
+                                pauschbetrag: nextFsa,
+                              },
+                              erbFamilyStatus:
+                                nextFsa === 2000
+                                  ? prev.erbFamilyStatus === 'marriedGuetertrennung'
+                                    ? 'marriedGuetertrennung'
+                                    : 'marriedZugewinn'
+                                  : 'single',
+                            }
+                          : {}),
+                        updatedAt: getLocalTodayIso(),
+                      };
+                    })
+                  }
+                  rulesState={{
+                    fsaItems:
+                      state.fsaItems ?? DEFAULT_FSA_ITEMS.map((it) => ({ ...it })),
+                    guenstIncome: state.guenstIncome ?? 18000,
+                    cryptoPurchaseDate:
+                      state.cryptoPurchaseDate ?? getDefaultCryptoPurchaseDate(),
+                    cryptoGainEuro: state.cryptoGainEuro ?? 850,
+                    kapChecklist: state.kapChecklist ?? {},
+                  }}
+                  onPatchRulesState={(patch: Partial<TaxRulesExtraState>) =>
+                    setState((prev) => ({
+                      ...prev,
+                      ...patch,
+                      updatedAt: getLocalTodayIso(),
+                    }))
+                  }
+                  fundamentMonthlySavings={state.monthlySavings}
+                  fundamentEtfAllocPct={clamp(Math.round(state.planAlloc?.etfs ?? 50), 0, 100)}
+                  fundamentHorizonYears={fundamentYears}
+                  fundamentEtfReturnPct={Math.round(etfWeightedReturn * 10) / 10}
+                  fundamentEtfStartCapital={Math.round(etfStartCap)}
+                  fundamentCashInterestEuro={Math.round(cashInterestEst)}
+                  fundamentStocksEuro={Math.round(stocksEuro)}
+                  fundamentCryptoEuro={Math.round(cryptoEuro)}
+                  fundamentFreeTaxChecked={Boolean(state.fundamentFreeTaxChecked)}
+                  onNavigateTab={(tab) => handleSelectTab(tab)}
+                  onJumpToRegeln={() => handleSelectTab('regeln')}
+                  trackerTaxBridge={
+                    portfolioAgg.accEtfValueEuro > 0 ||
+                    portfolioAgg.distEtfValueEuro > 0 ||
+                    portfolioAgg.expectedDistEtfAnnualEuro > 0
+                      ? {
+                          accEtfValueEuro: portfolioAgg.accEtfValueEuro,
+                          distEtfValueEuro: portfolioAgg.distEtfValueEuro,
+                          expectedDistAnnualEuro:
+                            portfolioAgg.expectedDistEtfAnnualEuro > 0
+                              ? portfolioAgg.expectedDistEtfAnnualEuro
+                              : portfolioAgg.expectedAnnualDividendEuro,
+                        }
+                      : null
+                  }
+                />
+              );
+            })()}
+          </LockedSectionOverlay>
+        </section>
+
+        {/* ======================== TAB 11 (MODUL) · VERMÄCHTNIS & WERTE (gesperrt im Vorschau-Modus) ======================== */}
+        <section
+          aria-hidden={!isTabVisible('vermaechtnis')}
+          className={`wb-print-block space-y-6 ${isTabVisible('vermaechtnis') ? 'block' : 'wb-tab-hidden'}`}
+        >
+          {!isGuideDismissed && (
+            <FundamentGuideBanner tabId="vermaechtnis" onDismiss={handleDismissGuide} />
+          )}
+
+          <div className="space-y-1">
+            <p className="wb-print-accent text-[10.5px] font-bold uppercase tracking-[0.22em] text-[#e0937a]">
+              11 · VERMÄCHTNIS &amp; WERTE
+            </p>
+            <h2 className="wb-print-ink font-serif-elegant text-2xl sm:text-3xl font-bold text-[#efe7dd]">
+              Werte für Generationen – über dich hinaus
+            </h2>
+            <p className="wb-print-muted text-xs sm:text-sm text-[#efe7dd]/70">
+              Der 3-Generationen-Hebel, dein druckbarer Notfall-Ordner für den Ernstfall und eine ehrliche Erbschafts- &amp; Schenkungs-Orientierung (Stand 12/2026).
+            </p>
+          </div>
+
+          <LockedSectionOverlay
+            isUnlocked={isUnlocked}
+            title="Vermächtnis & Notfall-Ordner freischalten"
+            description="3-Generationen-Hebel, PDF-fähiger Notfall-Ordner sowie Schenkungs- und Erbschafts-Orientierung sind im 1:1 Mentoring freigeschaltet."
+            onOpenAudit={onOpenAudit}
+            onOpenCodeModal={handleOpenCodeModal}
+            className="space-y-6"
+          >
+            {(() => {
+              const securitiesEuro = wealthItemsList
+                .filter(
+                  (it) =>
+                    it.group === 'etfs' ||
+                    it.group === 'einzelaktien' ||
+                    it.group === 'edelmetalle'
+                )
+                .reduce((sum, it) => sum + Math.max(0, it.amount || 0), 0);
+              const cryptoEuro = wealthItemsList
+                .filter((it) => it.group === 'krypto')
+                .reduce((sum, it) => sum + Math.max(0, it.amount || 0), 0);
+
+              return (
+                <VermaechtnisTab
+                  legacyConfig={state.legacyConfig ?? DEFAULT_LEGACY_CONFIG}
+                  onChangeLegacyConfig={(next) => updateState('legacyConfig', next)}
+                  emergencyFolder={state.emergencyFolder ?? DEFAULT_EMERGENCY_FOLDER}
+                  onChangeEmergencyFolder={(next) => updateState('emergencyFolder', next)}
+                  extraState={{
+                    legacySyncFundament: state.legacySyncFundament ?? true,
+                    legacyDrawdownPct: state.legacyDrawdownPct ?? 0,
+                    legacyModelErbSt: state.legacyModelErbSt ?? false,
+                    legacyJuniorMonthly: state.legacyJuniorMonthly ?? 100,
+                    legacyJuniorReturnMode:
+                      state.legacyJuniorReturnMode ?? 'world7',
+                    legacyOwnerName: state.legacyOwnerName ?? '',
+                    legacyEmergencyDate:
+                      state.legacyEmergencyDate ?? getLocalTodayIso(),
+                    legacyFamilyLetterWhy: state.legacyFamilyLetterWhy ?? '',
+                    legacyFamilyLetterWishes:
+                      state.legacyFamilyLetterWishes ?? '',
+                    legacyFamilyLetterTrustedHelp:
+                      state.legacyFamilyLetterTrustedHelp ?? '',
+                    legacyPrintIncludeLetter:
+                      state.legacyPrintIncludeLetter ?? true,
+                    erbTransferMode: state.erbTransferMode ?? 'gift',
+                    erbRelation: state.erbRelation ?? 'child',
+                    erbBothParents: state.erbBothParents ?? false,
+                    erbCustomAllowance: state.erbCustomAllowance ?? 400000,
+                    erbTransferAmount: state.erbTransferAmount ?? 500000,
+                    erbCyclesCount: state.erbCyclesCount ?? 2,
+                    erbRecipients:
+                      state.erbRecipients ??
+                      DEFAULT_ERB_RECIPIENTS.map((it) => ({ ...it })),
+                    erbFamilyStatus: state.erbFamilyStatus ?? 'single',
+                    erbChildrenCount: state.erbChildrenCount ?? 0,
+                    erbHasParents: state.erbHasParents ?? true,
+                    erbParentsCount: state.erbParentsCount ?? 2,
+                    erbHasSiblings: state.erbHasSiblings ?? true,
+                    erbAssetGainSharePct: state.erbAssetGainSharePct ?? 40,
+                    erbEstateSource: state.erbEstateSource ?? 'fundament',
+                    erbCustomEstateEuro: state.erbCustomEstateEuro ?? 400000,
+                  }}
+                  onPatchExtraState={(patch: Partial<LegacyExtraState>) =>
+                    setState((prev) => {
+                      const nextErbFam = patch.erbFamilyStatus;
+                      const nextFsa: VpAllowanceTotal | undefined =
+                        nextErbFam === 'single'
+                          ? 1000
+                          : nextErbFam === 'marriedZugewinn' ||
+                              nextErbFam === 'marriedGuetertrennung'
+                            ? 2000
+                            : undefined;
+                      return {
+                        ...prev,
+                        ...patch,
+                        ...(nextFsa !== undefined
+                          ? {
+                              vpAllowanceTotal: nextFsa,
+                              taxConfig: {
+                                ...(prev.taxConfig ?? DEFAULT_TAX_CONFIG),
+                                pauschbetrag: nextFsa,
+                              },
+                            }
+                          : {}),
+                        updatedAt: getLocalTodayIso(),
+                      };
+                    })
+                  }
+                  fundamentName={state.name}
+                  fundamentAge={state.age}
+                  fundamentTargetAge={state.targetAge}
+                  fundamentStartCapital={Math.round(wealthAgg.grossAssets)}
+                  fundamentMonthlySavings={state.monthlySavings}
+                  fundamentReturnPct={weightedPlanReturn}
+                  fundamentLiquidEuro={Math.round(liquidityCapitalEuro)}
+                  fundamentSecuritiesEuro={Math.round(securitiesEuro)}
+                  fundamentCryptoEuro={Math.round(cryptoEuro)}
+                  fundamentDebtsEuro={Math.round(wealthAgg.totalDebts)}
+                  trackerRealGainSharePct={
+                    hasTrackerKnownCostBasis
+                      ? Math.round(portfolioAgg.unrealizedGainSharePct)
+                      : null
+                  }
+                  onNavigateTab={(tab) => handleSelectTab(tab)}
+                  onJumpToRegeln={() => handleSelectTab('regeln')}
+                />
+              );
+            })()}
+          </LockedSectionOverlay>
+        </section>
+
+        {/* ======================== TAB 12 · REGELN & AUDIT (komplett gesperrt im Vorschau-Modus) ======================== */}
         <section
           aria-hidden={!isTabVisible('regeln')}
           className={`wb-print-block space-y-6 ${isTabVisible('regeln') ? 'block' : 'wb-tab-hidden'}`}
         >
           <div className="hidden wb-print-section-title border-b border-[#d4ccc3] pb-2 mb-4">
             <h2 className="font-serif-elegant text-2xl font-bold text-[#1a1a1a]">
-              06 · Regeln &amp; Audit – Investment-Manifest &amp; 16-Modul-Checkliste
+              12 · Regeln &amp; Audit – Anlagestrategie (IPS), Investment-Manifest &amp; 16-Modul-Checkliste
             </h2>
           </div>
 
-          {/* Das Investment-Manifest (Kartenkopf als Teaser, 3×2-Grid + PDF-Hinweis gesperrt) */}
-          <div className="wb-card wb-print-bg-soft relative overflow-hidden rounded-2xl border border-[#e0937a]/30 bg-gradient-to-br from-[#191512] via-[#141414] to-[#111111] p-6 sm:p-8 space-y-5">
-            <div className="flex flex-wrap items-end justify-between gap-2 border-b border-[#e0937a]/20 pb-4">
-              <div>
-                <p className="wb-print-accent text-[10.5px] font-bold uppercase tracking-[0.22em] text-[#e0937a]">
-                  Leitgedanken · Im Mentoring freigeschaltet
-                </p>
-                <h2 className="wb-print-ink mt-1 font-serif-elegant text-2xl sm:text-3xl font-bold text-[#efe7dd]">
-                  Das Investment-Manifest
-                </h2>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="wb-print-muted text-[11px] text-[#efe7dd]/70">
-                  6 Grundsätze für ruhige Entscheidungen
-                </span>
-                {!isUnlocked && (
-                  <span className="wb-no-print inline-flex items-center gap-1 rounded-full border border-[#e0937a]/40 bg-[#e0937a]/10 px-2.5 py-0.5 text-[10px] font-semibold text-[#e0937a] whitespace-nowrap">
-                    <Lock className="h-2.5 w-2.5" /> Mit Zugangscode
-                  </span>
-                )}
-              </div>
-            </div>
+          {!isGuideDismissed && (
+            <FundamentGuideBanner tabId="regeln" onDismiss={handleDismissGuide} />
+          )}
 
-            <LockedSectionOverlay
-              isUnlocked={isUnlocked}
-              title="Das Investment-Manifest freischalten"
-              description="Die 6 Grundsätze für ruhige Entscheidungen sind Teil des 1:1 Mentorings – schalte sie mit deinem Zugangscode frei."
-              onOpenAudit={onOpenAudit}
-              onOpenCodeModal={handleOpenCodeModal}
-              className="space-y-4"
-            >
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
-                {MANIFEST_PRINCIPLES.map((p) => (
-                  <div
-                    key={p.num}
-                    className="rounded-xl border border-white/10 bg-[#0d0d0d]/75 p-4 space-y-1.5 wb-print-bg-soft"
-                  >
-                    <span className="font-serif-elegant text-2xl font-bold text-[#e0937a]/85 wb-print-accent leading-none">
-                      {p.num}
-                    </span>
-                    <h3 className="wb-print-ink font-serif-elegant text-base sm:text-lg font-semibold text-[#efe7dd]">
-                      {p.title}
-                    </h3>
-                    <p className="wb-print-muted text-xs leading-relaxed text-[#efe7dd]/75">
-                      {p.text}
-                    </p>
-                  </div>
-                ))}
-              </div>
+          {(() => {
+            const fsaList = state.fsaItems ?? DEFAULT_FSA_ITEMS;
+            const fsaTotalEuro = fsaList.reduce(
+              (sum, it) => sum + Math.max(0, it.amount || 0),
+              0
+            );
+            const fsaLimitEuro =
+              state.vpAllowanceTotal ??
+              (state.taxConfig?.pauschbetrag === 2000 ? 2000 : 1000);
+            const fundamentHoldingsByBlock: Record<BlockId, number> = {
+              notgroschen: Math.round(
+                wealthItemsList
+                  .filter((it) => it.group === 'notgroschen')
+                  .reduce((s, it) => s + Math.max(0, it.amount || 0), 0)
+              ),
+              reserve: Math.round(
+                wealthItemsList
+                  .filter((it) => it.group === 'reserve')
+                  .reduce((s, it) => s + Math.max(0, it.amount || 0), 0)
+              ),
+              etfs: Math.round(
+                wealthItemsList
+                  .filter(
+                    (it) => it.group === 'etfs' || it.group === 'edelmetalle'
+                  )
+                  .reduce((s, it) => s + Math.max(0, it.amount || 0), 0)
+              ),
+              einzelaktien: Math.round(
+                wealthItemsList
+                  .filter((it) => it.group === 'einzelaktien')
+                  .reduce((s, it) => s + Math.max(0, it.amount || 0), 0)
+              ),
+              krypto: Math.round(
+                wealthItemsList
+                  .filter((it) => it.group === 'krypto')
+                  .reduce((s, it) => s + Math.max(0, it.amount || 0), 0)
+              ),
+            };
 
-              <div className="rounded-xl border border-[#e0937a]/30 bg-[#e0937a]/[0.07] px-4 py-3 text-xs leading-relaxed text-[#efe7dd]/85 wb-print-bg-soft">
-                Kurzübersicht der Leitgedanken – das vollständige, detaillierte Investment-Manifest erhältst du persönlich als PDF nach dem Mentoring, und wir gehen jeden Punkt gemeinsam durch.
-              </div>
-            </LockedSectionOverlay>
-          </div>
-
-          {/* 16-Modul-Checkliste */}
-          <div className="wb-card rounded-2xl border border-[#e0937a]/15 bg-gradient-to-br from-[#171717] to-[#121212] p-5 sm:p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="wb-print-ink font-serif-elegant text-xl sm:text-2xl font-semibold text-[#efe7dd]">
-                  16-Modul-Checkliste
-                </h2>
-                <p className="wb-print-muted mt-0.5 text-xs text-[#efe7dd]/70">
-                  {isUnlocked
-                    ? 'Hake ab, was du bereits sauber umgesetzt hast – dein Fortschritt bleibt lokal gespeichert.'
-                    : '4 Mentoring-Phasen mit je 4 praktischen Modulen.'}
-                </p>
-              </div>
-              <span className="wb-print-accent rounded-full border border-[#e0937a]/40 bg-[#e0937a]/10 px-3 py-1 text-xs font-bold text-[#e0937a] tabular-nums">
-                {isUnlocked ? `${modulesDoneCount} / ${MODULES_16.length} (${modulesProgressPct} %)` : '4 Phasen · 16 Module'}
-              </span>
-            </div>
-
-            {isUnlocked && (
-              <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/10">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-[#c07a63] to-[#e0937a] transition-all duration-300"
-                  style={{ width: `${modulesProgressPct}%` }}
-                />
-              </div>
-            )}
-
-            <LockedSectionOverlay
-              isUnlocked={isUnlocked}
-              title="16-Modul-Checkliste freischalten"
-              description="Arbeite alle 4 Mentoring-Phasen Schritt für Schritt mit persönlichem Zugangscode ab."
-              onOpenAudit={onOpenAudit}
-              onOpenCodeModal={handleOpenCodeModal}
-            >
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
-                {modulePhases.map((phaseName) => {
-                  const items = MODULES_16.filter((m) => m.phase === phaseName);
-                  const doneInPhase = items.filter((m) => state.moduleChecked[m.id]).length;
-                  return (
-                    <div key={phaseName} className="wb-print-bg-soft rounded-xl border border-white/10 bg-[#111111] p-4 space-y-2.5">
-                      <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
-                        <h3 className="wb-print-ink text-xs sm:text-sm font-semibold text-[#efe7dd]">{phaseName}</h3>
-                        <span className="wb-print-accent text-[11px] font-semibold text-[#e0937a] tabular-nums">
-                          {isUnlocked ? `${doneInPhase}/${items.length}` : `${items.length} Module`}
-                        </span>
-                      </div>
-                      <div className="space-y-2">
-                        {items.map((mod) => {
-                          const checked = Boolean(state.moduleChecked[mod.id]);
-                          return (
-                            <button
-                              key={mod.id}
-                              type="button"
-                              onClick={() =>
-                                updateState('moduleChecked', {
-                                  ...state.moduleChecked,
-                                  [mod.id]: !checked,
-                                })
-                              }
-                              className={`flex min-h-[44px] w-full items-start gap-2.5 rounded-lg border px-3 py-2 text-left transition cursor-pointer ${
-                                checked
-                                  ? 'border-[#e0937a]/40 bg-[#e0937a]/[0.08]'
-                                  : 'border-white/10 bg-[#0a0a0a]/60 hover:border-[#e0937a]/40'
-                              }`}
-                            >
-                              <span
-                                className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
-                                  checked
-                                    ? 'border-[#e0937a] bg-[#e0937a] text-[#0a0a0a]'
-                                    : 'border-[#e0937a]/40 bg-[#141414]'
-                                }`}
-                              >
-                                {checked && <Check className="h-3 w-3 stroke-[3]" />}
-                              </span>
-                              <span className="min-w-0">
-                                <span
-                                  className={`block text-xs font-semibold ${
-                                    checked ? 'text-neutral-400 line-through' : 'wb-print-ink text-[#efe7dd]'
-                                  }`}
-                                >
-                                  {mod.title}
-                                </span>
-                                <span className="wb-print-muted mt-0.5 block text-[11px] text-[#efe7dd]/65">
-                                  {mod.desc}
-                                </span>
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </LockedSectionOverlay>
-          </div>
-
-          {/* Grundregeln, Quartals-/Jahres-Audit-Protokoll & Call-Notizen */}
-          <LockedSectionOverlay
-            isUnlocked={isUnlocked}
-            title="Grundregeln, Audit-Protokoll & Call-Notizen"
-            description="Unsere FIFO-/Steuer- & Rebalancing-Leitplanken, das Quartals-Audit sowie dein privater Call-Bereich stehen Mentoring-Teilnehmern offen."
-            onOpenAudit={onOpenAudit}
-            onOpenCodeModal={handleOpenCodeModal}
-            className="space-y-5"
-          >
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-              {[
-                {
-                  title: 'Rebalancing-Rhythmus',
-                  text: '1–2× pro Jahr ruhig prüfen und Abweichungen über Sparraten oder gezielte Umschichtungen zurückführen.',
-                },
-                {
-                  title: 'Kein Hebel / kein FOMO',
-                  text: 'Keine Kredite für den Markt, keine schnellen Trend-Käufe aus Angst etwas zu verpassen.',
-                },
-                {
-                  title: 'FIFO- & Steuer-Ordnung',
-                  text: 'Freistellungsauftrag jährlich prüfen, Kaufbelege & Einstandskurse geordnet ablegen.',
-                },
-                {
-                  title: 'Jährlicher Kassensturz',
-                  text: 'Einmal im Jahr Einnahmen, Fixkosten, Sparrate, Notgroschen und Zielalter nüchtern aktualisieren.',
-                },
-              ].map((rule) => (
-                <div key={rule.title} className="wb-card rounded-2xl border border-[#e0937a]/15 bg-[#1a1a1a] p-4">
-                  <div className="flex items-center gap-2 text-[#e0937a] wb-print-accent">
-                    <ShieldCheck className="h-4 w-4 shrink-0" />
-                    <h3 className="text-xs font-semibold uppercase tracking-wider">{rule.title}</h3>
-                  </div>
-                  <p className="wb-print-muted mt-2 text-xs leading-relaxed text-[#efe7dd]/75">{rule.text}</p>
-                </div>
-              ))}
-            </div>
-
-            <div className="wb-card rounded-2xl border border-[#e0937a]/15 bg-[#1a1a1a] p-5 sm:p-6 space-y-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="wb-print-ink font-serif-elegant text-xl font-semibold text-[#efe7dd]">
-                    Quartals- &amp; Jahres-Audit-Protokoll
-                  </h3>
-                  <p className="wb-print-muted mt-0.5 text-xs text-[#efe7dd]/65">
-                    4 ruhige Kontrollpunkte für deine laufende Pflege.
-                  </p>
-                </div>
-                <span className="wb-print-accent text-xs font-semibold text-[#e0937a] tabular-nums">
-                  {auditDoneCount} / {AUDIT_PROTOCOL_ITEMS.length} erledigt
-                </span>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                {AUDIT_PROTOCOL_ITEMS.map((item) => (
-                  <StyledCheckbox
-                    key={item.id}
-                    checked={Boolean(state.auditChecklist[item.id])}
-                    onChange={() =>
-                      updateState('auditChecklist', {
-                        ...state.auditChecklist,
-                        [item.id]: !state.auditChecklist[item.id],
-                      })
+            return (
+              <RegelnAuditTab
+                isUnlocked={isUnlocked}
+                LockedOverlay={LockedSectionOverlay}
+                onOpenAudit={onOpenAudit}
+                onOpenCodeModal={handleOpenCodeModal}
+                signals={{
+                  ownerName: displayName,
+                  age: state.age,
+                  targetAge: state.targetAge,
+                  netWorthEuro: Math.round(wealthAgg.netWorth),
+                  grossAssetsEuro: Math.round(wealthAgg.grossAssets),
+                  debtsEuro: Math.round(wealthAgg.totalDebts),
+                  startCapitalEuro: Math.round(state.startCapital),
+                  targetCapitalEuro: Math.round(state.targetCapital),
+                  monthlySavingsEuro: Math.round(state.monthlySavings),
+                  savingsRatePct,
+                  emergencyTargetEuro: Math.round(emergencyTargetEuro),
+                  emergencyTargetMonths: state.emergencyTargetMonths,
+                  emergencyCoveragePct: emergencyProgressPct,
+                  currentNotgroschenEuro: Math.round(currentNotgroschenEuro),
+                  separateEmergencyChecked: Boolean(state.separateEmergencyChecked),
+                  planAlloc: state.planAlloc,
+                  costOrderFeeEuro: state.costOrderFeeEuro ?? 1.5,
+                  costDepotFeeAnnual: state.costDepotFeeAnnual ?? 0,
+                  subscriptionsCount: (state.subscriptionsList ?? []).length,
+                  stressDropPct: state.stressDropPct ?? state.crashPercent ?? 30,
+                  stressNote: state.stressNote ?? state.emergencyRuleText ?? '',
+                  stressCommitments: state.stressCommitments ?? {
+                    keepSavings: false,
+                    monthlyCheck: false,
+                    protectEmergency: false,
+                    wait72h: false,
+                  },
+                  retireSwrPct:
+                    state.retireSwrPct ?? state.retirementConfig?.swrPct ?? 3.5,
+                  retireExitAge:
+                    state.retireExitAge ??
+                    state.retirementConfig?.retirementAge ??
+                    67,
+                  retirePensionAge:
+                    state.retirePensionAge ??
+                    state.retirementConfig?.retirementAge ??
+                    67,
+                  retireIncludeHealthInsurance: Boolean(
+                    state.retireIncludeHealthInsurance
+                  ),
+                  retirePensionNetToday:
+                    state.retirePensionNetToday ??
+                    state.retirementConfig?.statutoryPensionToday ??
+                    1400,
+                  taxFifoStrategy: state.taxFifoStrategy ?? 'multiEtf',
+                  fsaTotalEuro,
+                  fsaLimitEuro,
+                  fundamentFreeTaxChecked: Boolean(state.fundamentFreeTaxChecked),
+                  kapChecklist: state.kapChecklist ?? {},
+                  efDoneCount: emergencyFolderDoneCount,
+                  efTotalCount: emergencyFolderList.length,
+                  lastBackupDate: state.lastBackupDate ?? null,
+                }}
+                guardrails={{
+                  ipsMaxStockPct: state.ipsMaxStockPct ?? 25,
+                  ipsMaxCryptoPct: state.ipsMaxCryptoPct ?? 5,
+                  ipsRebalanceBandPct: state.ipsRebalanceBandPct ?? 5,
+                  ipsRebalanceCadence: state.ipsRebalanceCadence ?? 'yearly',
+                  ipsCoolDownHours: state.ipsCoolDownHours ?? 72,
+                  ipsBrokerNote: state.ipsBrokerNote ?? '',
+                }}
+                onPatchGuardrails={(patch) =>
+                  setState((prev) => ({
+                    ...prev,
+                    ...patch,
+                    updatedAt: getLocalTodayIso(),
+                  }))
+                }
+                blocks={BLOCKS}
+                modules16={MODULES_16}
+                auditProtocolItems={AUDIT_PROTOCOL_ITEMS}
+                manifestPrinciples={MANIFEST_PRINCIPLES}
+                moduleChecked={state.moduleChecked}
+                onToggleModule={(modId) =>
+                  updateState('moduleChecked', {
+                    ...state.moduleChecked,
+                    [modId]: !state.moduleChecked[modId],
+                  })
+                }
+                fundamentHoldingsByBlock={fundamentHoldingsByBlock}
+                actualHoldings={state.actualHoldings ?? {}}
+                onChangeActualHoldings={(next) =>
+                  updateState('actualHoldings', next)
+                }
+                auditChecklist={state.auditChecklist}
+                onToggleAuditItem={(itemId) =>
+                  updateState('auditChecklist', {
+                    ...state.auditChecklist,
+                    [itemId]: !state.auditChecklist[itemId],
+                  })
+                }
+                onResetAuditChecklist={() => updateState('auditChecklist', {})}
+                auditHistory={state.auditHistory ?? []}
+                onChangeAuditHistory={(next) =>
+                  updateState('auditHistory', next)
+                }
+                decisionLog={state.decisionLog ?? []}
+                onChangeDecisionLog={(next) =>
+                  updateState('decisionLog', next)
+                }
+                auditNotes={state.auditNotes}
+                onChangeAuditNotes={(notes) => updateState('auditNotes', notes)}
+                manifestSigned={Boolean(state.manifestSigned)}
+                effectiveManifestDate={effectiveManifestDate}
+                onToggleManifestSigned={() => {
+                  const nextSigned = !state.manifestSigned;
+                  setState((prev) => ({
+                    ...prev,
+                    manifestSigned: nextSigned,
+                    manifestSignedDate: nextSigned ? getLocalTodayIso() : '',
+                    updatedAt: getLocalTodayIso(),
+                  }));
+                }}
+                onExportBackup={handleExportBackup}
+                onNavigateTab={(tab) => handleSelectTab(tab)}
+                onNavigateToBackup={() => {
+                  setActiveTab('fundament');
+                  activateMobileZone('fundament-zone-4', { tabKey: 'fundament' });
+                  window.setTimeout(() => {
+                    const el = document.getElementById('fundament-backup-zone');
+                    if (el) {
+                      const offset = window.innerWidth < 1024 ? 132 : 96;
+                      const top =
+                        el.getBoundingClientRect().top + window.scrollY - offset;
+                      window.scrollTo({
+                        top: Math.max(0, top),
+                        behavior: 'smooth',
+                      });
                     }
-                    label={item.label}
-                    badge={item.cadence}
-                  />
-                ))}
-              </div>
-            </div>
-
-            <div className="wb-card rounded-2xl border border-[#e0937a]/15 bg-[#1a1a1a] p-5 sm:p-6 space-y-3">
-              <label
-                htmlFor="wb-audit-notes"
-                className="wb-print-ink block font-serif-elegant text-xl font-semibold text-[#efe7dd]"
-              >
-                Persönliche Notizen, Call-Mitschnitte &amp; offene Fragen
-              </label>
-              <textarea
-                id="wb-audit-notes"
-                rows={7}
-                placeholder="Schreibe hier Erkenntnisse aus den Gesprächen, offene Fragen für das nächste Audit oder konkrete Entscheidungen auf …"
-                value={state.auditNotes}
-                onChange={(e) => updateState('auditNotes', e.target.value)}
-                className="w-full rounded-xl border border-white/15 bg-[#0b0b0b] p-4 text-sm leading-relaxed text-[#efe7dd] outline-none focus:border-[#e0937a] focus:ring-2 focus:ring-[#e0937a]/20"
+                  }, 80);
+                }}
+                trackerXRayBridge={
+                  portfolioXRay.positionCount > 0 ||
+                  wealthAgg.currentEdelmetalleEuro > 0
+                    ? {
+                        positionCount: portfolioXRay.positionCount,
+                        topHoldingName:
+                          portfolioXRay.maxSingleStockHolding?.name ?? null,
+                        topHoldingTicker:
+                          portfolioXRay.maxSingleStockHolding?.ticker ?? null,
+                        topHoldingPct:
+                          portfolioXRay.maxSingleStockHolding?.totalPct ?? 0,
+                        maxSingleStockLimitPct:
+                          activePortfolioState.ipsMaxSingleStockPct || 10,
+                        breachedSingleStockCount:
+                          portfolioXRay.breachedSingleStocks.length,
+                        usPct: portfolioXRay.usPct,
+                        maxUsLimitPct: activePortfolioState.ipsMaxUsPct || 75,
+                        exceedsUsLimit: portfolioXRay.exceedsUsLimit,
+                        edelmetalleEuro: Math.round(
+                          wealthAgg.currentEdelmetalleEuro
+                        ),
+                        onJumpToXRay: handleJumpToTrackerXRay,
+                      }
+                    : null
+                }
               />
-            </div>
-          </LockedSectionOverlay>
+            );
+          })()}
         </section>
 
-        {/* Einmalige dezente Hinweis-Box direkt über dem gemeinsamen <SiteFooter /> */}
-        <div className="wb-print-bg-soft rounded-xl border border-white/10 bg-[#0d0d0d] px-4 py-3.5 text-center text-xs leading-relaxed text-[#efe7dd]/70">
-          Modellrechnung zur allgemeinen Finanzbildung – ausdrücklich keine Anlageberatung, Anlagevermittlung oder Finanzportfolioverwaltung im Sinne des KWG, WpIG oder § 34f/h GewO. Alle Eingaben bleiben lokal auf deinem Gerät (localStorage).
+        {/* Dezente „Weiter im Plan“ Vor-/Zurück-Navigation (wb-no-print) */}
+        <nav
+          aria-label="Bereich wechseln"
+          className={`wb-no-print grid grid-cols-2 lg:flex lg:items-center lg:justify-between gap-2.5 sm:gap-3 border-t border-white/10 pt-5 ${
+            activeTab === 'fundament' &&
+            Boolean(
+              mobileZoneMetaByTab.fundament &&
+                !mobileZoneMetaByTab.fundament.showAll &&
+                mobileZoneMetaByTab.fundament.totalZones >= 2 &&
+                mobileZoneMetaByTab.fundament.activeIndex >=
+                  mobileZoneMetaByTab.fundament.totalZones - 1
+            )
+              ? 'lg:hidden'
+              : ''
+          }`}
+        >
+          {prevModule ? (
+            <button
+              type="button"
+              onClick={() => handleSelectTab(prevModule.id)}
+              className="inline-flex min-h-[50px] lg:min-h-[44px] items-center justify-start gap-2 rounded-xl border border-white/10 bg-[#141414] px-3 sm:px-4 py-2 text-left text-xs font-medium text-[#efe7dd]/80 hover:border-[#e0937a]/50 hover:text-[#efe7dd] transition cursor-pointer min-w-0"
+            >
+              <ArrowLeft className="h-4 w-4 shrink-0 text-[#efe7dd]/55 lg:text-[#e0937a]" />
+              <span className="min-w-0">
+                <span className="block text-[9.5px] uppercase tracking-wider text-[#efe7dd]/45 whitespace-nowrap">
+                  <span className="lg:hidden">Zurück</span>
+                  <span className="hidden lg:inline">Vorheriger Bereich</span>
+                </span>
+                <span className="block truncate font-semibold text-[#efe7dd]">
+                  {prevModule.desktopLabel}
+                </span>
+              </span>
+            </button>
+          ) : (
+            <div />
+          )}
+
+          {nextModule ? (() => {
+            const activeZoneMeta = mobileZoneMetaByTab[activeTab];
+            const isLastMobileZone = Boolean(
+              !activeZoneMeta ||
+                activeZoneMeta.showAll ||
+                activeZoneMeta.totalZones < 2 ||
+                activeZoneMeta.activeIndex >= activeZoneMeta.totalZones - 1
+            );
+            return (
+              <button
+                type="button"
+                onClick={() => handleSelectTab(nextModule.id)}
+                className={`inline-flex min-h-[50px] lg:min-h-[44px] items-center justify-end gap-2 rounded-xl px-3 sm:px-4 py-2 text-right text-xs font-medium transition cursor-pointer min-w-0 lg:ml-auto ${
+                  isLastMobileZone
+                    ? 'border border-[#e0937a] bg-[#e0937a] text-[#090808] hover:bg-[#efe7dd] lg:border-[#e0937a]/40 lg:bg-[#181412] lg:text-[#efe7dd] lg:hover:border-[#e0937a] lg:hover:bg-[#e0937a]/15'
+                    : 'border border-[#e0937a]/55 bg-[#e0937a]/10 text-[#efe7dd] hover:border-[#e0937a] hover:bg-[#e0937a]/20 lg:border-[#e0937a]/40 lg:bg-[#181412] lg:hover:bg-[#e0937a]/15'
+                }`}
+              >
+                <span className="min-w-0">
+                  <span
+                    className={`block text-[9.5px] uppercase tracking-wider whitespace-nowrap ${
+                      isLastMobileZone
+                        ? 'text-[#090808]/85 font-bold lg:font-normal lg:text-[#e0937a]/80'
+                        : 'text-[#e0937a] lg:text-[#e0937a]/80'
+                    }`}
+                  >
+                    <span className="lg:hidden">Weiter</span>
+                    <span className="hidden lg:inline">Nächster Bereich</span>
+                  </span>
+                  <span
+                    className={`block truncate ${
+                      isLastMobileZone
+                        ? 'text-[13.5px] tracking-normal font-bold text-[#090808] lg:text-xs lg:font-semibold lg:text-[#efe7dd]'
+                        : 'font-semibold text-[#efe7dd]'
+                    }`}
+                  >
+                    {nextModule.desktopLabel}
+                  </span>
+                </span>
+                <ArrowRight
+                  className={`h-4 w-4 shrink-0 ${
+                    isLastMobileZone ? 'text-[#090808] lg:text-[#e0937a]' : 'text-[#e0937a]'
+                  }`}
+                />
+              </button>
+            );
+          })() : (
+            <button
+              type="button"
+              onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+              className="inline-flex min-h-[50px] lg:min-h-[44px] items-center justify-end gap-2 rounded-xl border border-white/10 bg-[#141414] px-3 sm:px-4 py-2 text-right text-xs font-medium text-[#efe7dd]/80 hover:border-[#e0937a]/50 hover:text-[#efe7dd] transition cursor-pointer min-w-0 lg:ml-auto"
+            >
+              <span className="min-w-0">
+                <span className="block text-[9.5px] uppercase tracking-wider text-[#efe7dd]/45 whitespace-nowrap">
+                  Seitenanfang
+                </span>
+                <span className="block truncate font-semibold text-[#efe7dd] whitespace-nowrap">
+                  Nach oben
+                </span>
+              </span>
+              <ArrowUp className="h-4 w-4 shrink-0 text-[#e0937a]" />
+            </button>
+          )}
+        </nav>
+
+        {/* Ruhige Mobile-Links (ersetzen die auf Mobil ausgeblendete Topbar) */}
+        <div className="wb-no-print flex lg:hidden flex-wrap items-center justify-center gap-x-5 gap-y-1 text-xs text-[#efe7dd]/65 pt-1">
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex min-h-[44px] items-center gap-1.5 hover:text-[#e0937a] transition cursor-pointer bg-transparent border-0"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>Startseite</span>
+          </button>
+          <span aria-hidden="true" className="text-white/20">·</span>
+          <button
+            type="button"
+            onClick={onOpenAudit}
+            className="inline-flex min-h-[44px] items-center gap-1.5 font-medium text-[#e0937a] hover:text-[#efe7dd] transition cursor-pointer bg-transparent border-0"
+          >
+            <span>Kostenloses Erstgespräch</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
         </div>
-      </main>
+
+        {/* Mobile (< lg): kompakter Mini-Brand-Footer mit Modal „Rechtlicher Hinweis“ */}
+        <MobileMiniBrandFooter />
+
+        {/* Desktop (lg+) & Print: unveränderte Hinweis-Box */}
+        <div className="hidden lg:block wb-print-block wb-print-bg-soft rounded-xl border border-white/10 bg-[#0d0d0d] px-4 py-3.5 text-center text-xs leading-relaxed text-[#efe7dd]/70">
+          Modellrechnung zur allgemeinen Finanzbildung – ausdrücklich keine Anlageberatung, Anlagevermittlung oder Finanzportfolioverwaltung im Sinne des KWG, WpIG oder § 34f/h GewO. Alle Eingaben bleiben lokal auf deinem Gerät gesichert.
+        </div>
+        </main>
+      </div>
 
       {/* Modal: Mentoring-Zugangscode eingeben */}
       {isCodeModalOpen && (
@@ -4082,7 +10129,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
               PDF-Export im Mentoring
             </h3>
             <p className="mt-2 text-xs sm:text-sm leading-relaxed text-[#efe7dd]/75">
-              Der saubere Handout-Export mit Manifest, Dossier, allen 6 Bereichen, Checklisten und Notizen ist für Teilnehmer des 1:1 Mentorings reserviert.
+              Der saubere Handout-Export mit Manifest, Dossier, allen 12 Bereichen, Checklisten und Notizen ist für Teilnehmer des 1:1 Mentorings reserviert.
             </p>
             <div className="mt-5 flex flex-col gap-2.5">
               <button
@@ -4108,6 +10155,58 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
           </div>
         </div>
       )}
+
+      {/* Fixe einhändige Bottom-Navigation ausschließlich auf Mobil & Tablet (< lg) */}
+      <MobileBottomNav
+        activeId={
+          isMobileNavOpen
+            ? 'alle'
+            : activeTab === 'fundament'
+              ? activeFundamentZone === 'fundament-zone-2'
+                ? 'depot'
+                : 'fundament'
+              : activeTab === 'projektion'
+                ? 'projektion'
+                : activeTab === 'stellschrauben'
+                  ? 'stellschrauben'
+                  : 'alle'
+        }
+        onSelectFundament={() => {
+          setIsMobileNavOpen(false);
+          const alreadyOnFundament = activeTab === 'fundament';
+          handleSelectTab('fundament', { zoneId: 'fundament-zone-1', skipScroll: alreadyOnFundament });
+          if (alreadyOnFundament) {
+            window.setTimeout(() => {
+              const el = document.getElementById('fundament-zones-start');
+              if (el) {
+                const y = Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY - 72));
+                window.scrollTo({ top: y, behavior: 'smooth' });
+              }
+            }, 60);
+          }
+        }}
+        onSelectDepot={() => {
+          setIsMobileNavOpen(false);
+          handleSelectTab('fundament', { zoneId: 'fundament-zone-2', skipScroll: true });
+          const el = document.getElementById('fundament-zones-start') ?? document.getElementById('fundament-zone-2');
+          if (el) {
+            const y = Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY - 72));
+            window.scrollTo({ top: y, behavior: 'smooth' });
+          }
+        }}
+        onSelectProjektion={() => {
+          setIsMobileNavOpen(false);
+          handleSelectTab('projektion', { zoneId: 'projektion-zone-1' });
+        }}
+        onSelectStellschrauben={() => {
+          setIsMobileNavOpen(false);
+          handleSelectTab('stellschrauben', { zoneId: 'stellschrauben-zone-01' });
+        }}
+        onToggleDrawer={() => setIsMobileNavOpen((prev) => !prev)}
+      />
+
+      {/* Dediziertes Quiet-Luxury Executive-Finanz-Dossier (8–12 A4-Seiten, nur unter @media print aktiv) */}
+      {isUnlocked && <PrintDossierView data={dossierPrintData} />}
     </div>
   );
 };

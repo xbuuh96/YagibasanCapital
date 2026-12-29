@@ -497,7 +497,7 @@ const WealthResultCard: React.FC<WealthResultCardProps> = ({
       }`}
     >
       {/* Dezenter Kupfer-Lichtakzent im Hintergrund */}
-      <div className="pointer-events-none absolute -top-24 left-1/2 h-48 w-72 -translate-x-1/2 rounded-full bg-[#e0937a]/12 blur-3xl" />
+      <div className="pointer-events-none absolute -top-24 left-1/2 h-48 w-72 -translate-x-1/2 rounded-full bg-[#e0937a]/[0.12] blur-3xl" />
 
       <div
         className={`relative z-10 flex flex-col ${
@@ -1237,7 +1237,7 @@ export const WealthRankTool: React.FC<WealthRankToolProps> = ({
     <div
       onMouseDown={handleBackdropMouseDown}
       onClick={handleBackdropClick}
-      className="fixed inset-0 z-[200] flex items-start sm:items-center justify-center overflow-y-auto bg-[#0a0a0a]/92 p-0 sm:p-6 backdrop-blur-md font-['Montserrat',sans-serif] text-[#efe7dd]"
+      className="fixed inset-0 z-[200] flex items-start sm:items-center justify-center overflow-y-auto bg-[#0a0a0a]/[0.92] p-0 sm:p-6 backdrop-blur-md font-['Montserrat',sans-serif] text-[#efe7dd]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="wealth-rank-title"
@@ -1368,8 +1368,8 @@ export const WealthRankTool: React.FC<WealthRankToolProps> = ({
               </span>
             </div>
 
-            <div className="mt-2.5 flex flex-wrap items-start justify-between gap-3">
-              <div className="min-w-0 flex-1 pr-2">
+            <div className="mt-2.5 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+              <div className="min-w-0 flex-1 sm:pr-2">
                 <h2
                   id="wealth-rank-title"
                   className="font-serif-elegant text-2xl sm:text-3xl font-semibold tracking-tight text-[#efe7dd]"
@@ -1710,7 +1710,7 @@ export const WealthRankTool: React.FC<WealthRankToolProps> = ({
                           aria-pressed={isActive}
                           className={`min-h-[44px] w-full rounded-xl border px-3.5 py-2.5 text-left transition cursor-pointer ${
                             isActive
-                              ? 'border-[#e0937a]/75 bg-[#e0937a]/12 shadow-[0_0_20px_rgba(224,147,122,0.12)]'
+                              ? 'border-[#e0937a]/75 bg-[#e0937a]/[0.12] shadow-[0_0_20px_rgba(224,147,122,0.12)]'
                               : tier.isReached
                               ? 'border-white/10 bg-[#111111]/70 hover:border-white/20'
                               : 'border-white/10 bg-[#141414]/90 hover:border-[#e0937a]/45'
