@@ -1,0 +1,2026 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  AlertTriangle,
+  ArrowRight,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Plus,
+  Search,
+  X,
+} from 'lucide-react';
+import { InfoTooltip } from '../../InfoTooltip';
+import { QuietSelect } from '../../QuietSelect';
+import { getLocalTodayIso } from '../../dateUtils';
+import {
+  STATUS_CAUTION,
+  STATUS_HINT,
+  STATUS_POSITIVE,
+  SURFACE_DATA,
+  SURFACE_RULE,
+} from '../../dashboardTheme';
+import {
+  ALL_CATALOG_ASSETS,
+  getCatalogAssetById,
+  getUcitsAlternatives,
+  searchCatalog,
+} from '../catalog';
+import { calcPositionMetrics } from '../portfolioMath';
+import type {
+  AssetKind,
+  CatalogAsset,
+  DistPolicy,
+  PortfolioAccount,
+  PortfolioPosition,
+  PortfolioSyncGroup,
+  PortfolioSyncGroups,
+  WealthGroupTarget,
+} from '../types';
+import { AssetLogoBadge } from './AssetLogoBadge';
+import {
+  MONTH_SHORT_LABELS_DE,
+  WEALTH_GROUP_LABELS,
+  formatDecimalForInput,
+  formatEuroDe,
+  formatPctDe,
+  formatSignedEuroDe,
+  formatSignedPctDe,
+  parseFlexibleDecimal,
+} from './portfolioFormatters';
+
+type SearchFilterId =
+  | 'all'
+  | 'etf_ucits'
+  | 'etf_us'
+  | 'stock_us'
+  | 'stock_eu'
+  | 'crypto'
+  | 'metal';
+
+const SEARCH_FILTERS: readonly {
+  id: SearchFilterId;
+  label: string;
+  kinds?: AssetKind[];
+}[] = [
+  { id: 'all', label: 'Alle' },
+  { id: 'etf_ucits', label: 'ETFs (UCITS)', kinds: ['etf_ucits'] },
+  { id: 'etf_us', label: 'US-ETFs', kinds: ['etf_us'] },
+  { id: 'stock_us', label: 'US-Aktien', kinds: ['stock_us'] },
+  { id: 'stock_eu', label: 'DE/EU-Aktien', kinds: ['stock_eu'] },
+  { id: 'crypto', label: 'Krypto', kinds: ['crypto'] },
+  { id: 'metal', label: 'Edelmetalle', kinds: ['metal'] },
+];
+
+function isSyncableWealthGroup(
+  grp: WealthGroupTarget
+): grp is PortfolioSyncGroup {
+  return (
+    grp === 'etfs' ||
+    grp === 'einzelaktien' ||
+    grp === 'krypto' ||
+    grp === 'edelmetalle'
+  );
+}
+
+function formatPrefillDe(
+  val: number | undefined,
+  minDecimals = 2,
+  maxDecimals = 2
+): string {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return '';
+  const absFormatted = new Intl.NumberFormat('de-DE', {
+    useGrouping: false,
+    minimumFractionDigits: minDecimals,
+    maximumFractionDigits: maxDecimals,
+  }).format(Math.abs(val));
+  return val < 0 ? `\u2212${absFormatted}` : absFormatted;
+}
+
+function areMonthArraysEqual(
+  a: readonly number[] | undefined,
+  b: readonly number[] | undefined
+): boolean {
+  const normA = Array.from(new Set(a ?? [])).sort((x, y) => x - y);
+  const normB = Array.from(new Set(b ?? [])).sort((x, y) => x - y);
+  if (normA.length !== normB.length) return false;
+  return normA.every((v, i) => v === normB[i]);
+}
+
+const CatalogBadge: React.FC<{ label?: string }> = ({
+  label = 'aus Katalog',
+}) => (
+  <span className="rounded border border-[#e0937a]/30 bg-[#e0937a]/10 px-1.5 py-0.5 text-[9.5px] font-semibold text-[#e0937a] whitespace-nowrap">
+    {label}
+  </span>
+);
+
+export interface AddPositionModalProps {
+  isOpen: boolean;
+  accounts: PortfolioAccount[];
+  defaultAccountId: string;
+  fxUsdToEur: number;
+  syncGroups: PortfolioSyncGroups;
+  editingPosition?: PortfolioPosition | null;
+  initialAsset?: CatalogAsset | null;
+  initialQuery?: string;
+  initialManualMode?: boolean;
+  initialLumpSumEuro?: number | null;
+  onClose: () => void;
+  onSavePosition: (
+    position: PortfolioPosition,
+    keepOpen: boolean
+  ) => void;
+}
+
+export const AddPositionModal: React.FC<AddPositionModalProps> = ({
+  isOpen,
+  accounts,
+  defaultAccountId,
+  fxUsdToEur,
+  syncGroups,
+  editingPosition = null,
+  initialAsset = null,
+  initialQuery = '',
+  initialManualMode = false,
+  initialLumpSumEuro = null,
+  onClose,
+  onSavePosition,
+}) => {
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const wasOpenRef = useRef<boolean>(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  const [query, setQuery] = useState<string>('');
+  const [filterId, setFilterId] = useState<SearchFilterId>('all');
+  const [selectedAsset, setSelectedAsset] = useState<CatalogAsset | null>(null);
+  const [isManualMode, setIsManualMode] = useState<boolean>(false);
+
+  const [accountId, setAccountId] = useState<string>(defaultAccountId);
+  const [wealthGroup, setWealthGroup] = useState<WealthGroupTarget>('etfs');
+  const [customName, setCustomName] = useState<string>('');
+  const [customTicker, setCustomTicker] = useState<string>('');
+  const [customIsin, setCustomIsin] = useState<string>('');
+
+  const [inputMode, setInputMode] = useState<'units' | 'lumpSum'>('units');
+  const [unitsStr, setUnitsStr] = useState<string>('');
+  const [currentPriceStr, setCurrentPriceStr] = useState<string>('');
+  const [priceCurrency, setPriceCurrency] = useState<'EUR' | 'USD'>('EUR');
+  const [avgBuyPriceStr, setAvgBuyPriceStr] = useState<string>('');
+  const [buyCurrency, setBuyCurrency] = useState<'EUR' | 'USD'>('EUR');
+  const [lumpSumValueStr, setLumpSumValueStr] = useState<string>('');
+  const [lumpSumCostStr, setLumpSumCostStr] = useState<string>('');
+  const [autoUseCurrentAsBuyIn, setAutoUseCurrentAsBuyIn] =
+    useState<boolean>(true);
+  const [firstBuyDateStr, setFirstBuyDateStr] = useState<string>('');
+
+  const [isAdvancedOpen, setIsAdvancedOpen] = useState<boolean>(true);
+  const [overrideTerStr, setOverrideTerStr] = useState<string>('');
+  const [overrideTdStr, setOverrideTdStr] = useState<string>('');
+  const [distPolicyVal, setDistPolicyVal] = useState<DistPolicy>('acc');
+  const [overrideDivYieldStr, setOverrideDivYieldStr] = useState<string>('');
+  const [overrideDivMonths, setOverrideDivMonths] = useState<number[]>([]);
+  const [overrideReturnStr, setOverrideReturnStr] = useState<string>('');
+  const [note, setNote] = useState<string>('');
+
+  const [validationError, setValidationError] = useState<string>('');
+  const [savedNotice, setSavedNotice] = useState<string>('');
+  const [mobileStep, setMobileStep] = useState<1 | 2>(1);
+  const [mobileExtraOpen, setMobileExtraOpen] = useState<boolean>(false);
+
+  const applyCatalogPrefill = useCallback((asset: CatalogAsset) => {
+    setSelectedAsset(asset);
+    setIsManualMode(false);
+    // ZWINGEND: Anlagegruppe immer exakt auf asset.wealthGroup setzen (verhindert alten State!)
+    setWealthGroup(asset.wealthGroup);
+    setOverrideTerStr(formatPrefillDe(asset.terPct, 2, 3));
+    setOverrideTdStr(formatPrefillDe(asset.tdPct, 2, 3));
+    setDistPolicyVal(asset.distPolicy);
+    setOverrideDivYieldStr(formatPrefillDe(asset.dividendYieldPct, 2, 2));
+    setOverrideDivMonths(asset.dividendMonths ? [...asset.dividendMonths] : []);
+    setOverrideReturnStr(formatPrefillDe(asset.defaultExpectedReturnPct, 1, 2));
+    setIsAdvancedOpen(true);
+    setValidationError('');
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) {
+      wasOpenRef.current = false;
+      return;
+    }
+    if (wasOpenRef.current) return;
+    wasOpenRef.current = true;
+
+    setValidationError('');
+    setSavedNotice('');
+    setFilterId('all');
+
+    if (editingPosition) {
+      const cat = getCatalogAssetById(editingPosition.catalogId) ?? null;
+      const effectiveGrp: WealthGroupTarget = editingPosition.wealthGroup;
+      setSelectedAsset(cat);
+      setIsManualMode(!cat);
+      setQuery(cat ? cat.ticker : '');
+      setAccountId(editingPosition.accountId || defaultAccountId);
+      setWealthGroup(effectiveGrp);
+      setCustomName(editingPosition.customName ?? '');
+      setCustomTicker(editingPosition.customTicker ?? '');
+      setCustomIsin(editingPosition.customIsin ?? '');
+      setInputMode(editingPosition.inputMode);
+      setUnitsStr(formatDecimalForInput(editingPosition.units, 6));
+      setCurrentPriceStr(formatDecimalForInput(editingPosition.currentPrice, 4));
+      setPriceCurrency(editingPosition.priceCurrency);
+      setAvgBuyPriceStr(formatDecimalForInput(editingPosition.avgBuyPrice, 4));
+      setBuyCurrency(editingPosition.buyCurrency);
+      setLumpSumValueStr(
+        formatDecimalForInput(editingPosition.lumpSumValueEuro, 2)
+      );
+      setLumpSumCostStr(
+        formatDecimalForInput(editingPosition.lumpSumCostEuro, 2)
+      );
+      setAutoUseCurrentAsBuyIn(false);
+      setFirstBuyDateStr(editingPosition.firstBuyDate ?? '');
+      setOverrideTerStr(
+        formatPrefillDe(editingPosition.overrideTerPct ?? cat?.terPct, 2, 3)
+      );
+      setOverrideTdStr(
+        formatPrefillDe(editingPosition.overrideTdPct ?? cat?.tdPct, 2, 3)
+      );
+      setDistPolicyVal(
+        editingPosition.overrideDistPolicy ??
+          cat?.distPolicy ??
+          (effectiveGrp === 'etfs' ? 'acc' : 'none')
+      );
+      setOverrideDivYieldStr(
+        formatPrefillDe(
+          editingPosition.overrideDividendYieldPct ?? cat?.dividendYieldPct,
+          2,
+          2
+        )
+      );
+      setOverrideDivMonths(
+        editingPosition.overrideDividendMonths
+          ? [...editingPosition.overrideDividendMonths]
+          : cat?.dividendMonths
+            ? [...cat.dividendMonths]
+            : []
+      );
+      setOverrideReturnStr(
+        formatPrefillDe(
+          editingPosition.overrideExpectedReturnPct ??
+            cat?.defaultExpectedReturnPct,
+          1,
+          2
+        )
+      );
+      setNote(editingPosition.note ?? '');
+      setIsAdvancedOpen(true);
+      setMobileStep(2);
+      setMobileExtraOpen(false);
+    } else if (initialAsset && !initialManualMode) {
+      setAccountId(defaultAccountId);
+      setQuery(initialQuery || initialAsset.ticker);
+      setCustomName('');
+      setCustomTicker('');
+      setCustomIsin('');
+      const hasPrefillLump =
+        typeof initialLumpSumEuro === 'number' &&
+        Number.isFinite(initialLumpSumEuro) &&
+        initialLumpSumEuro > 0;
+      setInputMode(hasPrefillLump ? 'lumpSum' : 'units');
+      setUnitsStr('');
+      setCurrentPriceStr('');
+      setPriceCurrency('EUR');
+      setAvgBuyPriceStr('');
+      setBuyCurrency('EUR');
+      setLumpSumValueStr(
+        hasPrefillLump ? String(Math.round(initialLumpSumEuro!)) : ''
+      );
+      setLumpSumCostStr('');
+      setAutoUseCurrentAsBuyIn(true);
+      setFirstBuyDateStr('');
+      setNote('');
+      applyCatalogPrefill(initialAsset);
+      setMobileStep(2);
+      setMobileExtraOpen(false);
+    } else {
+      setSelectedAsset(null);
+      setIsManualMode(initialManualMode);
+      setQuery(initialQuery);
+      setAccountId(defaultAccountId);
+      setWealthGroup('etfs');
+      setCustomName('');
+      setCustomTicker('');
+      setCustomIsin('');
+      setInputMode('units');
+      setUnitsStr('');
+      setCurrentPriceStr('');
+      setPriceCurrency('EUR');
+      setAvgBuyPriceStr('');
+      setBuyCurrency('EUR');
+      setLumpSumValueStr('');
+      setLumpSumCostStr('');
+      setAutoUseCurrentAsBuyIn(true);
+      setFirstBuyDateStr('');
+      setIsAdvancedOpen(true);
+      setOverrideTerStr('');
+      setOverrideTdStr('');
+      setDistPolicyVal('acc');
+      setOverrideDivYieldStr('');
+      setOverrideDivMonths([]);
+      setOverrideReturnStr('');
+      setNote('');
+      setMobileStep(initialManualMode ? 2 : 1);
+      setMobileExtraOpen(false);
+    }
+  }, [
+    isOpen,
+    editingPosition,
+    initialAsset,
+    initialQuery,
+    initialManualMode,
+    initialLumpSumEuro,
+    defaultAccountId,
+    applyCatalogPrefill,
+  ]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCloseRef.current();
+    };
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', handleKeyDown);
+
+    const focusTimer =
+      !editingPosition && !initialAsset && !initialManualMode
+        ? window.setTimeout(() => {
+            searchInputRef.current?.focus();
+          }, 40)
+        : null;
+
+    return () => {
+      if (focusTimer !== null) window.clearTimeout(focusTimer);
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, editingPosition, initialAsset, initialManualMode]);
+
+  const activeFilter = SEARCH_FILTERS.find((f) => f.id === filterId);
+
+  const searchResults = useMemo(
+    () =>
+      searchCatalog(query, {
+        kinds: activeFilter?.kinds,
+        limit: 20,
+      }),
+    [query, activeFilter]
+  );
+
+  // Zeigt den PRIIPs-Schutz sowohl bei ausgewähltem US-ETF als auch sofort beim Eintippen (z. B. "VOO")
+  const priipsWarningAsset = useMemo(() => {
+    if (isManualMode) return null;
+    if (selectedAsset?.isUsDomiciledPriipsWarning) return selectedAsset;
+    if (
+      query.trim().length >= 2 &&
+      searchResults.length > 0 &&
+      searchResults[0].isUsDomiciledPriipsWarning
+    ) {
+      return searchResults[0];
+    }
+    return null;
+  }, [isManualMode, selectedAsset, query, searchResults]);
+
+  const priipsAlternatives = useMemo(
+    () => (priipsWarningAsset ? getUcitsAlternatives(priipsWarningAsset) : []),
+    [priipsWarningAsset]
+  );
+
+  const handleSelectCatalogAsset = (asset: CatalogAsset) => {
+    applyCatalogPrefill(asset);
+    setMobileStep(2);
+    setMobileExtraOpen(false);
+  };
+
+  const toggleOverrideMonth = (month: number) => {
+    setOverrideDivMonths((prev) =>
+      prev.includes(month)
+        ? prev.filter((m) => m !== month)
+        : [...prev, month].sort((a, b) => a - b)
+    );
+  };
+
+  const draftPosition = useMemo((): PortfolioPosition => {
+    const parsedUnits = parseFlexibleDecimal(unitsStr);
+    const parsedCurrentPrice = parseFlexibleDecimal(currentPriceStr);
+    const parsedAvgBuy = parseFlexibleDecimal(avgBuyPriceStr);
+    const parsedLumpVal = parseFlexibleDecimal(lumpSumValueStr);
+    const parsedLumpCost = parseFlexibleDecimal(lumpSumCostStr);
+    const parsedTer = parseFlexibleDecimal(overrideTerStr);
+    const parsedTd = parseFlexibleDecimal(overrideTdStr);
+    const parsedYield = parseFlexibleDecimal(overrideDivYieldStr);
+    const parsedRet = parseFlexibleDecimal(overrideReturnStr);
+
+    const cat = isManualMode ? null : selectedAsset;
+
+    const shouldStoreTer =
+      parsedTer !== undefined &&
+      parsedTer >= 0 &&
+      (!cat ||
+        cat.terPct === undefined ||
+        Math.abs(parsedTer - cat.terPct) > 0.0001);
+
+    const shouldStoreTd =
+      parsedTd !== undefined &&
+      (!cat ||
+        cat.tdPct === undefined ||
+        Math.abs(parsedTd - cat.tdPct) > 0.0001);
+
+    const shouldStoreYield =
+      parsedYield !== undefined &&
+      parsedYield >= 0 &&
+      (!cat ||
+        cat.dividendYieldPct === undefined ||
+        Math.abs(parsedYield - cat.dividendYieldPct) > 0.0001);
+
+    const shouldStoreMonths =
+      overrideDivMonths.length > 0 &&
+      (!cat || !areMonthArraysEqual(overrideDivMonths, cat.dividendMonths));
+
+    const shouldStoreReturn =
+      parsedRet !== undefined &&
+      (!cat || Math.abs(parsedRet - cat.defaultExpectedReturnPct) > 0.0001);
+
+    const shouldStoreDistPolicy = !cat || distPolicyVal !== cat.distPolicy;
+
+    const effectiveAvgBuy = autoUseCurrentAsBuyIn
+      ? parsedCurrentPrice
+      : parsedAvgBuy;
+    const effectiveBuyCurrency = autoUseCurrentAsBuyIn
+      ? priceCurrency
+      : buyCurrency;
+    const effectiveLumpCost = autoUseCurrentAsBuyIn
+      ? parsedLumpVal
+      : parsedLumpCost;
+
+    const changedUnitsPrice =
+      editingPosition &&
+      inputMode === 'units' &&
+      typeof editingPosition.currentPrice === 'number' &&
+      editingPosition.currentPrice > 0 &&
+      parsedCurrentPrice !== undefined &&
+      Math.abs(parsedCurrentPrice - editingPosition.currentPrice) > 0.000001;
+
+    const changedLumpVal =
+      editingPosition &&
+      inputMode === 'lumpSum' &&
+      typeof editingPosition.lumpSumValueEuro === 'number' &&
+      editingPosition.lumpSumValueEuro > 0 &&
+      parsedLumpVal !== undefined &&
+      Math.abs(parsedLumpVal - editingPosition.lumpSumValueEuro) > 0.005;
+
+    return {
+      id: editingPosition?.id ?? `pos-${Date.now()}`,
+      accountId: accountId || accounts[0]?.id || 'acc-main',
+      catalogId: isManualMode ? undefined : selectedAsset?.id,
+      customName: isManualMode ? customName.trim() || undefined : undefined,
+      customTicker: isManualMode
+        ? customTicker.trim().toUpperCase() || undefined
+        : undefined,
+      customIsin: isManualMode
+        ? customIsin.trim().toUpperCase() || undefined
+        : undefined,
+      wealthGroup,
+      inputMode,
+      units:
+        parsedUnits !== undefined && parsedUnits >= 0
+          ? Math.round(parsedUnits * 1_000_000) / 1_000_000
+          : undefined,
+      currentPrice:
+        parsedCurrentPrice !== undefined && parsedCurrentPrice >= 0
+          ? parsedCurrentPrice
+          : undefined,
+      priceCurrency,
+      avgBuyPrice:
+        effectiveAvgBuy !== undefined && effectiveAvgBuy > 0
+          ? effectiveAvgBuy
+          : undefined,
+      buyCurrency: effectiveBuyCurrency,
+      lumpSumValueEuro:
+        parsedLumpVal !== undefined && parsedLumpVal >= 0
+          ? parsedLumpVal
+          : undefined,
+      lumpSumCostEuro:
+        effectiveLumpCost !== undefined && effectiveLumpCost > 0
+          ? effectiveLumpCost
+          : undefined,
+      previousPrice: changedUnitsPrice
+        ? editingPosition?.currentPrice
+        : editingPosition?.previousPrice,
+      previousLumpSumValueEuro: changedLumpVal
+        ? editingPosition?.lumpSumValueEuro
+        : editingPosition?.previousLumpSumValueEuro,
+      previousUpdatedAt:
+        changedUnitsPrice || changedLumpVal
+          ? editingPosition?.lastUpdatedAt
+          : editingPosition?.previousUpdatedAt,
+      firstBuyDate:
+        firstBuyDateStr && /^\d{4}-\d{2}-\d{2}$/.test(firstBuyDateStr)
+          ? firstBuyDateStr
+          : undefined,
+      overrideTerPct: shouldStoreTer ? parsedTer : undefined,
+      overrideTdPct: shouldStoreTd ? parsedTd : undefined,
+      overrideDistPolicy: shouldStoreDistPolicy ? distPolicyVal : undefined,
+      overrideDividendYieldPct: shouldStoreYield ? parsedYield : undefined,
+      overrideDividendMonths: shouldStoreMonths ? overrideDivMonths : undefined,
+      overrideExpectedReturnPct: shouldStoreReturn ? parsedRet : undefined,
+      lastUpdatedAt: getLocalTodayIso(),
+      priceSource: 'manual',
+      note: note.trim() || undefined,
+    };
+  }, [
+    editingPosition,
+    accountId,
+    accounts,
+    isManualMode,
+    selectedAsset,
+    customName,
+    customTicker,
+    customIsin,
+    wealthGroup,
+    inputMode,
+    unitsStr,
+    currentPriceStr,
+    priceCurrency,
+    avgBuyPriceStr,
+    buyCurrency,
+    lumpSumValueStr,
+    lumpSumCostStr,
+    autoUseCurrentAsBuyIn,
+    firstBuyDateStr,
+    overrideTerStr,
+    overrideTdStr,
+    distPolicyVal,
+    overrideDivYieldStr,
+    overrideDivMonths,
+    overrideReturnStr,
+    note,
+  ]);
+
+  const previewMetrics = useMemo(
+    () =>
+      calcPositionMetrics(
+        draftPosition,
+        isManualMode ? undefined : selectedAsset ?? undefined,
+        fxUsdToEur
+      ),
+    [draftPosition, isManualMode, selectedAsset, fxUsdToEur]
+  );
+
+  const handleCommit = (keepOpen: boolean) => {
+    let targetAsset = selectedAsset;
+    let resolvedWealthGroup = wealthGroup;
+
+    // Falls ein exakter Ticker/ISIN/WKN eingetippt wurde, ohne die Zeile nochmals anzuklicken:
+    // Katalog-Eintrag UND dessen korrekte Anlagegruppe (asset.wealthGroup) zwingend übernehmen!
+    if (!isManualMode && !targetAsset && searchResults.length > 0 && query.trim()) {
+      const qUpper = query.trim().toUpperCase();
+      const exactMatch = searchResults.find(
+        (a) =>
+          a.ticker.toUpperCase() === qUpper ||
+          a.isin?.toUpperCase() === qUpper ||
+          a.wkn?.toUpperCase() === qUpper
+      );
+      if (exactMatch) {
+        targetAsset = exactMatch;
+        resolvedWealthGroup = exactMatch.wealthGroup;
+        setSelectedAsset(exactMatch);
+        setWealthGroup(exactMatch.wealthGroup);
+      }
+    }
+
+    if (!isManualMode && !targetAsset) {
+      setValidationError(
+        'Bitte wähle ein Wertpapier aus der Liste oder klicke auf „Manuell anlegen“.'
+      );
+      return;
+    }
+    if (isManualMode && !customName.trim()) {
+      setValidationError('Bitte gib eine Bezeichnung für deine Position ein.');
+      return;
+    }
+
+    if (inputMode === 'units') {
+      if (!draftPosition.units || draftPosition.units <= 0) {
+        setValidationError('Bitte gib eine gültige Stückzahl größer 0 ein.');
+        return;
+      }
+      if (!draftPosition.currentPrice || draftPosition.currentPrice <= 0) {
+        setValidationError('Bitte gib einen aktuellen Kurs größer 0 ein.');
+        return;
+      }
+    } else if (
+      !draftPosition.lumpSumValueEuro ||
+      draftPosition.lumpSumValueEuro <= 0
+    ) {
+      setValidationError('Bitte gib einen aktuellen Positionswert in Euro ein.');
+      return;
+    }
+
+    const finalPosition: PortfolioPosition = {
+      ...draftPosition,
+      id:
+        editingPosition?.id ??
+        `pos-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      catalogId: isManualMode ? undefined : targetAsset?.id,
+      wealthGroup: resolvedWealthGroup,
+    };
+
+    onSavePosition(finalPosition, keepOpen);
+
+    if (keepOpen) {
+      setSavedNotice(
+        `„${targetAsset?.shortName ?? customName.trim()}“ gespeichert.`
+      );
+      setSelectedAsset(null);
+      setQuery('');
+      setCustomName('');
+      setCustomTicker('');
+      setCustomIsin('');
+      setUnitsStr('');
+      setCurrentPriceStr('');
+      setAvgBuyPriceStr('');
+      setLumpSumValueStr('');
+      setLumpSumCostStr('');
+      setAutoUseCurrentAsBuyIn(true);
+      setFirstBuyDateStr('');
+      setOverrideTerStr('');
+      setOverrideTdStr('');
+      setDistPolicyVal('acc');
+      setOverrideDivYieldStr('');
+      setOverrideDivMonths([]);
+      setOverrideReturnStr('');
+      setNote('');
+      setValidationError('');
+      setMobileStep(1);
+      setMobileExtraOpen(false);
+      window.setTimeout(() => {
+        searchInputRef.current?.focus();
+      }, 30);
+    }
+  };
+
+  if (!isOpen || typeof document === 'undefined') {
+    return null;
+  }
+
+  const distMatchesCatalog =
+    Boolean(selectedAsset) && distPolicyVal === selectedAsset?.distPolicy;
+
+  const isAccPolicyActive = distPolicyVal === 'acc';
+
+  const terMatchesCatalog =
+    Boolean(selectedAsset) &&
+    selectedAsset?.terPct !== undefined &&
+    overrideTerStr === formatPrefillDe(selectedAsset.terPct, 2, 3);
+
+  const tdMatchesCatalog =
+    Boolean(selectedAsset) &&
+    selectedAsset?.tdPct !== undefined &&
+    overrideTdStr === formatPrefillDe(selectedAsset.tdPct, 2, 3);
+
+  const divYieldMatchesCatalog =
+    Boolean(selectedAsset) &&
+    selectedAsset?.dividendYieldPct !== undefined &&
+    overrideDivYieldStr === formatPrefillDe(selectedAsset.dividendYieldPct, 2, 2);
+
+  const monthsMatchCatalog =
+    Boolean(selectedAsset?.dividendMonths?.length) &&
+    areMonthArraysEqual(overrideDivMonths, selectedAsset?.dividendMonths);
+
+  const returnMatchesCatalog =
+    Boolean(selectedAsset) &&
+    overrideReturnStr ===
+      formatPrefillDe(selectedAsset?.defaultExpectedReturnPct, 1, 2);
+
+  const isGroupSyncable = isSyncableWealthGroup(wealthGroup);
+  const todayIsoMax = getLocalTodayIso();
+  void syncGroups;
+
+  return createPortal(
+    <div
+      className="wb-no-print fixed inset-0 z-[260] flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-4"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label={
+        editingPosition ? 'Depot-Position bearbeiten' : 'Depot-Position hinzufügen'
+      }
+    >
+      <style>{`
+        .yc-modal-scroll {
+          scrollbar-width: thin;
+          scrollbar-color: rgba(224, 147, 122, 0.35) #111111;
+        }
+        .yc-modal-scroll::-webkit-scrollbar {
+          width: 7px;
+          height: 7px;
+        }
+        .yc-modal-scroll::-webkit-scrollbar-track {
+          background: #111111;
+          border-radius: 9999px;
+        }
+        .yc-modal-scroll::-webkit-scrollbar-thumb {
+          background: rgba(224, 147, 122, 0.35);
+          border-radius: 9999px;
+        }
+        .yc-modal-scroll::-webkit-scrollbar-thumb:hover {
+          background: rgba(224, 147, 122, 0.55);
+        }
+      `}</style>
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="relative flex max-h-[94vh] sm:max-h-[90vh] w-full sm:max-w-2xl flex-col overflow-hidden rounded-t-2xl sm:rounded-2xl border border-[#e0937a]/35 bg-[#131110] text-[#efe7dd] shadow-[0_24px_70px_rgba(0,0,0,0.92)]"
+      >
+        {/* Kopfbereich */}
+        <div className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-4 sm:px-6">
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#e0937a]">
+              {editingPosition
+                ? 'POSITION BEARBEITEN'
+                : `0-€-DEPOT-KATALOG · ${ALL_CATALOG_ASSETS.length} TITEL`}
+            </p>
+            <h3 className="mt-0.5 font-serif-elegant text-lg sm:text-xl font-semibold text-[#efe7dd]">
+              {editingPosition
+                ? 'Depot-Position anpassen'
+                : 'Position ins Depot aufnehmen'}
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Modal schließen"
+            className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#181615] text-[#efe7dd]/75 hover:border-[#e0937a]/45 hover:text-[#efe7dd] transition cursor-pointer"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Scrollbarer Body */}
+        <div className="yc-modal-scroll flex-1 overflow-y-auto px-5 py-4 sm:px-6 space-y-4">
+          {savedNotice && (
+            <div
+              className={`flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-medium ${STATUS_POSITIVE.box}`}
+            >
+              <Check className="h-4 w-4 shrink-0" />
+              <span>{savedNotice} Du kannst direkt die nächste Position anlegen.</span>
+            </div>
+          )}
+
+          {/* 1) Katalog-Suche vs. Freitext (auf Mobil < md nur in Schritt 1 sichtbar!) */}
+          <div className={mobileStep === 1 ? 'block' : 'hidden md:block'}>
+          {!isManualMode ? (
+            <div className="space-y-3">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#efe7dd]/45" />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={query}
+                  onChange={(e) => {
+                    const nextQ = e.target.value;
+                    setQuery(nextQ);
+                    setValidationError('');
+                    // Verhindert, dass ein zuvor gewählter Titel (z. B. Einzelaktie) aktiv bleibt,
+                    // wenn der Nutzer einen anderen Suchbegriff (z. B. "IUSA") eintippt!
+                    if (selectedAsset) {
+                      const qUpper = nextQ.trim().toUpperCase();
+                      const stillMatches =
+                        selectedAsset.ticker.toUpperCase() === qUpper ||
+                        selectedAsset.isin?.toUpperCase() === qUpper ||
+                        selectedAsset.wkn?.toUpperCase() === qUpper;
+                      if (!stillMatches) {
+                        setSelectedAsset(null);
+                      }
+                    }
+                  }}
+                  placeholder="Name, Ticker, ISIN, WKN oder Alias (z. B. IUSA, VWCE, google, Gold)…"
+                  className="min-h-[44px] w-full rounded-xl border border-white/15 bg-[#0b0b0b] pl-10 pr-10 text-sm text-[#efe7dd] placeholder:text-[#efe7dd]/40 outline-none transition focus:border-[#e0937a] focus:ring-2 focus:ring-[#e0937a]/25"
+                />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuery('');
+                      setSelectedAsset(null);
+                    }}
+                    aria-label="Suchfeld leeren"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#efe7dd]/55 hover:text-[#efe7dd] cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+
+              {/* Filter-Pills (Krypto & Edelmetalle strikt getrennt!) */}
+              <div className="flex flex-wrap gap-1.5">
+                {SEARCH_FILTERS.map((f) => {
+                  const active = filterId === f.id;
+                  return (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setFilterId(f.id)}
+                      className={`min-h-[44px] sm:min-h-[36px] rounded-full border px-3 text-[11px] font-semibold transition cursor-pointer whitespace-nowrap ${
+                        active
+                          ? 'border-[#e0937a]/60 bg-[#e0937a]/[0.18] text-[#efe7dd]'
+                          : 'border-white/10 bg-[#0d0d0d] text-[#efe7dd]/65 hover:border-[#e0937a]/35 hover:text-[#efe7dd]'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* PRIIPs-Schutz bei US-ETFs (VOO, QQQ, SCHD, SPY usw.) */}
+              {priipsWarningAsset && (
+                <div
+                  className={`rounded-xl border p-3.5 text-xs space-y-2.5 ${STATUS_HINT.box}`}
+                >
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                    <div className="space-y-1">
+                      <p className="font-semibold text-[#efe7dd]">
+                        US-domizilierter ETF ({priipsWarningAsset.ticker}) – PRIIPs-Hinweis
+                      </p>
+                      <p className="text-[#efe7dd]/80 leading-relaxed">
+                        US-domizilierte ETFs sind in Deutschland/EU für Privatanleger meist
+                        nicht direkt über Sparpläne handelbar (fehlendes EU-Basisinformationsblatt / KID).
+                      </p>
+                    </div>
+                  </div>
+                  {priipsAlternatives.length > 0 && (
+                    <div className="flex flex-wrap gap-2 pt-0.5">
+                      {priipsAlternatives.map((alt) => (
+                        <button
+                          key={alt.id}
+                          type="button"
+                          onClick={() => {
+                            handleSelectCatalogAsset(alt);
+                            setQuery(alt.ticker);
+                          }}
+                          className="inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 rounded-xl border border-[#e0937a]/50 bg-[#181412] px-3 py-1.5 text-[11px] font-semibold text-[#efe7dd] hover:bg-[#e0937a] hover:text-[#141414] transition cursor-pointer"
+                        >
+                          <span>
+                            Stattdessen {alt.shortName} ({alt.ticker}) wählen
+                          </span>
+                          <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Suchtreffer-Liste */}
+              <div className="yc-modal-scroll max-h-[196px] overflow-y-auto rounded-xl border border-white/10 bg-[#0d0c0c] divide-y divide-white/[0.06]">
+                {searchResults.length === 0 ? (
+                  <div className="p-4 text-center text-xs text-[#efe7dd]/60 space-y-2">
+                    <p>Kein Katalog-Treffer für „{query}“.</p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsManualMode(true);
+                        setSelectedAsset(null);
+                        setMobileStep(2);
+                        if (!customName && query.trim()) {
+                          setCustomName(query.trim());
+                        }
+                      }}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#e0937a]/45 bg-[#e0937a]/15 px-3.5 text-xs font-semibold text-[#e0937a] hover:bg-[#e0937a] hover:text-[#141414] transition cursor-pointer"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>„{query.trim() || 'Eigenen Titel'}“ manuell anlegen</span>
+                    </button>
+                  </div>
+                ) : (
+                  searchResults.map((item) => {
+                    const isSelected = selectedAsset?.id === item.id;
+                    const isEtf =
+                      item.kind === 'etf_ucits' || item.kind === 'etf_us';
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleSelectCatalogAsset(item)}
+                        className={`flex min-h-[48px] w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition cursor-pointer ${
+                          isSelected
+                            ? 'bg-[#e0937a]/[0.16] text-[#efe7dd]'
+                            : 'hover:bg-white/[0.04] text-[#efe7dd]/85'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <AssetLogoBadge asset={item} size="sm" />
+                          <div className="min-w-0">
+                            <p className="truncate text-xs sm:text-[13px] font-semibold text-[#efe7dd]">
+                              {item.shortName}
+                            </p>
+                            <p className="truncate text-[10.5px] text-[#efe7dd]/55 tabular-nums">
+                              {[
+                                item.ticker,
+                                item.isin ?? null,
+                                item.wkn ? `WKN ${item.wkn}` : null,
+                                !isEtf ? item.sector ?? item.country : null,
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0 tabular-nums">
+                          {item.isUsDomiciledPriipsWarning && (
+                            <span
+                              className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${STATUS_HINT.pill}`}
+                            >
+                              PRIIPs
+                            </span>
+                          )}
+                          {isEtf &&
+                            (typeof item.terPct === 'number' ? (
+                              <span className="rounded-md border border-white/[0.12] bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-medium text-[#efe7dd]/75">
+                                TER {formatPctDe(item.terPct, 2, 2)}
+                              </span>
+                            ) : (
+                              <span className="rounded-md border border-white/10 bg-white/[0.025] px-1.5 py-0.5 text-[10px] font-medium text-[#efe7dd]/50">
+                                TER: editierbar
+                              </span>
+                            ))}
+                          {typeof item.tdPct === 'number' && (
+                            <span className="rounded-md border border-[#d8a47f]/25 bg-[#d8a47f]/[0.07] px-1.5 py-0.5 text-[10px] font-medium text-[#d8a47f]">
+                              TD {formatPctDe(item.tdPct, 2, 2)}
+                            </span>
+                          )}
+                          {(isEtf || item.distPolicy === 'dist') && (
+                            <span className="rounded-md border border-[#e0937a]/30 bg-[#e0937a]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#e0937a]">
+                              {item.distPolicy === 'acc' ? 'Acc' : 'Dist'}
+                            </span>
+                          )}
+                          {isSelected && (
+                            <Check className="h-4 w-4 text-[#e0937a]" />
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                {selectedAsset ? (
+                  <div className="inline-flex items-center gap-2 rounded-xl border border-[#e0937a]/40 bg-[#e0937a]/10 px-3 py-1.5 text-xs text-[#efe7dd]">
+                    <Check className="h-3.5 w-3.5 text-[#e0937a] shrink-0" />
+                    <span className="truncate">
+                      Ausgewählt: <strong>{selectedAsset.shortName}</strong> (
+                      {selectedAsset.ticker}
+                      {selectedAsset.isin ? ` · ${selectedAsset.isin}` : ''})
+                    </span>
+                  </div>
+                ) : (
+                  <span className="text-[11px] text-[#efe7dd]/55">
+                    Klicke auf einen Treffer, um Stammdaten automatisch vorzubelegen.
+                  </span>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsManualMode(true);
+                    setSelectedAsset(null);
+                    setValidationError('');
+                    setMobileStep(2);
+                  }}
+                  className="min-h-[44px] sm:min-h-[34px] text-[11px] font-semibold text-[#e0937a] hover:text-[#efe7dd] underline underline-offset-4 cursor-pointer bg-transparent border-0"
+                >
+                  Titel nicht gefunden? Manuell anlegen
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className={`${SURFACE_DATA} p-4 space-y-3`}>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#e0937a]">
+                  Eigene Freitext-Position
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsManualMode(false);
+                    setValidationError('');
+                  }}
+                  className="min-h-[44px] sm:min-h-[34px] text-[11px] font-semibold text-[#e0937a] hover:text-[#efe7dd] underline underline-offset-4 cursor-pointer bg-transparent border-0"
+                >
+                  Zurück zur Katalog-Suche
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <label className="block sm:col-span-2">
+                  <span className="block text-[11px] font-medium text-[#efe7dd]/75">
+                    Bezeichnung *
+                  </span>
+                  <input
+                    type="text"
+                    value={customName}
+                    onChange={(e) => {
+                      setCustomName(e.target.value);
+                      setValidationError('');
+                    }}
+                    placeholder="z. B. ETF-Sparplan oder Mitarbeiteraktien"
+                    className="mt-1 min-h-[44px] w-full rounded-xl border border-white/15 bg-[#0b0b0b] px-3 text-sm text-[#efe7dd] outline-none focus:border-[#e0937a]"
+                  />
+                </label>
+                <label className="block">
+                  <span className="block text-[11px] font-medium text-[#efe7dd]/75">
+                    Ticker (optional)
+                  </span>
+                  <input
+                    type="text"
+                    value={customTicker}
+                    onChange={(e) => setCustomTicker(e.target.value)}
+                    placeholder="z. B. ACWI"
+                    className="mt-1 min-h-[44px] w-full rounded-xl border border-white/15 bg-[#0b0b0b] px-3 text-sm uppercase text-[#efe7dd] outline-none focus:border-[#e0937a]"
+                  />
+                </label>
+                <label className="block sm:col-span-3">
+                  <span className="block text-[11px] font-medium text-[#efe7dd]/75">
+                    ISIN / WKN (optional)
+                  </span>
+                  <input
+                    type="text"
+                    value={customIsin}
+                    onChange={(e) => setCustomIsin(e.target.value)}
+                    placeholder="z. B. IE00..."
+                    className="mt-1 min-h-[44px] w-full rounded-xl border border-white/15 bg-[#0b0b0b] px-3 text-sm uppercase text-[#efe7dd] outline-none focus:border-[#e0937a]"
+                  />
+                </label>
+              </div>
+            </div>
+          )}
+          </div>
+
+          {/* Mobile Schritt-2-Kopf (< md): kompakter gewählter Titel mit „Ändern“-Link */}
+          {mobileStep === 2 && (
+            <div className="md:hidden space-y-3">
+              {isManualMode ? (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-[#e0937a]/30 bg-[#181412] px-3 py-2">
+                  <span className="text-xs font-semibold text-[#f4ede3] truncate">
+                    Eigene Position (Freitext)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsManualMode(false);
+                      setMobileStep(1);
+                    }}
+                    className="shrink-0 text-[11.5px] font-semibold text-[#e0937a] bg-transparent border-0 p-0 cursor-pointer"
+                  >
+                    Zur Suche
+                  </button>
+                </div>
+              ) : selectedAsset ? (
+                <div className="flex items-center justify-between gap-2.5 rounded-xl border border-[#e0937a]/35 bg-[#e0937a]/[0.08] px-3 py-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <AssetLogoBadge asset={selectedAsset} size="sm" />
+                    <div className="min-w-0">
+                      <p className="truncate text-[13px] font-semibold text-[#f4ede3] leading-snug">
+                        {selectedAsset.shortName}
+                      </p>
+                      <p className="truncate text-[10.5px] text-[#efe7dd]/60 tabular-nums">
+                        {selectedAsset.ticker}
+                        {selectedAsset.isin ? ` · ${selectedAsset.isin}` : ''}
+                      </p>
+                    </div>
+                  </div>
+                  {!editingPosition && (
+                    <button
+                      type="button"
+                      onClick={() => setMobileStep(1)}
+                      className="shrink-0 min-h-[36px] rounded-lg border border-[#e0937a]/40 bg-[#181412] px-2.5 text-[11px] font-semibold text-[#e0937a] cursor-pointer"
+                    >
+                      Ändern
+                    </button>
+                  )}
+                </div>
+              ) : null}
+
+              {isManualMode && (
+                <div className="grid grid-cols-2 gap-2.5">
+                  <label className="block col-span-2">
+                    <span className="block text-[11px] font-medium text-[#efe7dd]/75">
+                      Bezeichnung *
+                    </span>
+                    <input
+                      type="text"
+                      value={customName}
+                      onChange={(e) => {
+                        setCustomName(e.target.value);
+                        setValidationError('');
+                      }}
+                      placeholder="z. B. ETF-Sparplan"
+                      className="mt-1 min-h-[44px] w-full rounded-xl border border-white/15 bg-[#0b0b0b] px-3 text-sm text-[#efe7dd] outline-none focus:border-[#e0937a]"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="block text-[11px] font-medium text-[#efe7dd]/75">
+                      Ticker (opt.)
+                    </span>
+                    <input
+                      type="text"
+                      value={customTicker}
+                      onChange={(e) => setCustomTicker(e.target.value)}
+                      placeholder="ACWI"
+                      className="mt-1 min-h-[44px] w-full rounded-xl border border-white/15 bg-[#0b0b0b] px-3 text-sm uppercase text-[#efe7dd] outline-none focus:border-[#e0937a]"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="block text-[11px] font-medium text-[#efe7dd]/75">
+                      ISIN / WKN (opt.)
+                    </span>
+                    <input
+                      type="text"
+                      value={customIsin}
+                      onChange={(e) => setCustomIsin(e.target.value)}
+                      placeholder="IE00..."
+                      className="mt-1 min-h-[44px] w-full rounded-xl border border-white/15 bg-[#0b0b0b] px-3 text-sm uppercase text-[#efe7dd] outline-none focus:border-[#e0937a]"
+                    />
+                  </label>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Wrapper für Schritt 2 (auf Mobil < md nur sichtbar, wenn mobileStep === 2!) */}
+          <div className={mobileStep === 2 ? 'space-y-3 md:space-y-4' : 'hidden md:block md:space-y-4'}>
+
+          {/* 3) Eingabe-Modus: Stück & Kurs vs. Pauschalbetrag (auf Mobil direkt ganz oben in Schritt 2!) */}
+          <div className={`${SURFACE_DATA} p-3.5 sm:p-4 space-y-3`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-[#efe7dd]/85">
+                <span>Bestand</span>
+                <InfoTooltip
+                  title="Stück & Kurs vs. Pauschalbetrag (€)"
+                  text="Trage wahlweise deine genaue Stückzahl samt Kurs ein (ideal für Monats-Updates in 30 Sek.) oder hinterlege einfach den aktuellen Gesamtbetrag in Euro."
+                />
+              </span>
+              <div className="inline-flex rounded-xl border border-white/10 bg-[#0b0b0b] p-0.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setInputMode('units')}
+                  className={`min-h-[38px] sm:min-h-[34px] rounded-lg px-3 font-semibold transition cursor-pointer ${
+                    inputMode === 'units'
+                      ? 'border border-[#e0937a]/45 bg-[#e0937a]/[0.18] text-[#efe7dd]'
+                      : 'border border-transparent text-[#efe7dd]/60 hover:text-[#efe7dd]'
+                  }`}
+                >
+                  Stück
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInputMode('lumpSum')}
+                  className={`min-h-[38px] sm:min-h-[34px] rounded-lg px-3 font-semibold transition cursor-pointer ${
+                    inputMode === 'lumpSum'
+                      ? 'border border-[#e0937a]/45 bg-[#e0937a]/[0.18] text-[#efe7dd]'
+                      : 'border border-transparent text-[#efe7dd]/60 hover:text-[#efe7dd]'
+                  }`}
+                >
+                  Betrag (€)
+                </button>
+              </div>
+            </div>
+
+            {inputMode === 'units' ? (
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5 sm:gap-3">
+                <div>
+                  <span className="flex items-center gap-1 text-[11px] font-medium text-[#efe7dd]/75">
+                    <span>Stück / Anteile *</span>
+                    <span className="hidden md:inline-flex">
+                      <InfoTooltip
+                        title="Stück / Anteile"
+                        text="Deine gehaltene Anzahl an Anteilen oder Coins — unterstützt bis zu 6 Nachkommastellen für ETF-Sparpläne und Krypto-Bruchstücke."
+                      />
+                    </span>
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    aria-label="Stück / Anteile"
+                    value={unitsStr}
+                    onChange={(e) => {
+                      setUnitsStr(e.target.value);
+                      setValidationError('');
+                    }}
+                    placeholder="z. B. 10"
+                    className="mt-1 min-h-[44px] w-full rounded-xl border border-white/15 bg-[#0b0b0b] px-3 text-sm tabular-nums text-[#efe7dd] outline-none focus:border-[#e0937a]"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="flex items-center gap-1 text-[11px] font-medium text-[#efe7dd]/75">
+                      <span>Aktueller Kurs *</span>
+                    </span>
+                    <div className="inline-flex rounded-md border border-white/[0.12] bg-[#0b0b0b] text-[10px] font-bold">
+                      {(['EUR', 'USD'] as const).map((cur) => (
+                        <button
+                          key={cur}
+                          type="button"
+                          onClick={() => {
+                            setPriceCurrency(cur);
+                            if (!avgBuyPriceStr) setBuyCurrency(cur);
+                          }}
+                          className={`px-1.5 py-0.5 rounded transition cursor-pointer ${
+                            priceCurrency === cur
+                              ? 'bg-[#e0937a]/25 text-[#e0937a]'
+                              : 'text-[#efe7dd]/55 hover:text-[#efe7dd]'
+                          }`}
+                        >
+                          {cur}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    aria-label="Aktueller Kurs"
+                    value={currentPriceStr}
+                    onChange={(e) => {
+                      setCurrentPriceStr(e.target.value);
+                      setValidationError('');
+                    }}
+                    placeholder={
+                      priceCurrency === 'USD' ? 'z. B. 142,50' : 'z. B. 100,00'
+                    }
+                    className="mt-1 min-h-[44px] w-full rounded-xl border border-white/15 bg-[#0b0b0b] px-3 text-sm tabular-nums text-[#efe7dd] outline-none focus:border-[#e0937a]"
+                  />
+                </div>
+
+                <div className="hidden md:block">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="flex items-center gap-1 text-[11px] font-medium text-[#efe7dd]/75">
+                      <span>Ø-Kaufkurs (Buy-in)</span>
+                      <InfoTooltip
+                        title="Ø-Kaufkurs (Buy-in)"
+                        text="Dein durchschnittlicher Kaufpreis — nötig für Einstand, Buchgewinn/-verlust (P/L) und Gesamtrendite."
+                      />
+                    </span>
+                    <div className="inline-flex rounded-md border border-white/[0.12] bg-[#0b0b0b] text-[10px] font-bold">
+                      {(['EUR', 'USD'] as const).map((cur) => {
+                        const activeBuyCur = autoUseCurrentAsBuyIn
+                          ? priceCurrency
+                          : buyCurrency;
+                        return (
+                          <button
+                            key={cur}
+                            type="button"
+                            onClick={() => {
+                              if (autoUseCurrentAsBuyIn && cur !== priceCurrency) {
+                                setAutoUseCurrentAsBuyIn(false);
+                                setAvgBuyPriceStr(currentPriceStr);
+                              }
+                              setBuyCurrency(cur);
+                            }}
+                            className={`px-1.5 py-0.5 rounded transition cursor-pointer ${
+                              activeBuyCur === cur
+                                ? 'bg-[#e0937a]/25 text-[#e0937a]'
+                                : 'text-[#efe7dd]/55 hover:text-[#efe7dd]'
+                            }`}
+                          >
+                            {cur}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    aria-label="Ø-Kaufkurs (Buy-in)"
+                    value={autoUseCurrentAsBuyIn ? currentPriceStr : avgBuyPriceStr}
+                    onChange={(e) => {
+                      setAutoUseCurrentAsBuyIn(false);
+                      setAvgBuyPriceStr(e.target.value);
+                    }}
+                    placeholder={
+                      autoUseCurrentAsBuyIn ? 'Wird aus Kurs übernommen' : 'z. B. 55,00'
+                    }
+                    className="mt-1 min-h-[44px] w-full rounded-xl border border-white/15 bg-[#0b0b0b] px-3 text-sm tabular-nums text-[#efe7dd] outline-none focus:border-[#e0937a]"
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                  <span className="flex items-center gap-1.5 text-[11px] font-medium text-[#efe7dd]/75">
+                    <span>Positionswert (€) *</span>
+                    <InfoTooltip
+                      title="Pauschalbetrag (€)"
+                      text="Der aktuelle Gesamtwert dieser Position in Euro, falls du keine einzelnen Stückzahlen pflegen möchtest."
+                    />
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    aria-label="Aktueller Positionswert in Euro"
+                    value={lumpSumValueStr}
+                    onChange={(e) => {
+                      setLumpSumValueStr(e.target.value);
+                      setValidationError('');
+                    }}
+                    placeholder="z. B. 6.892"
+                    className="mt-1 min-h-[44px] w-full rounded-xl border border-white/15 bg-[#0b0b0b] px-3 text-sm tabular-nums text-[#efe7dd] outline-none focus:border-[#e0937a]"
+                  />
+                </div>
+
+                <div className="hidden md:block">
+                  <span className="flex items-center gap-1.5 text-[11px] font-medium text-[#efe7dd]/75">
+                    <span>Einstandswert / Buy-in (€)</span>
+                    <InfoTooltip
+                      title="Einstandswert / Buy-in gesamt (€)"
+                      text="Dein gesamter Kaufwert für diese Position — nötig für Einstand, Buchgewinn/-verlust (P/L) und Gesamtrendite."
+                    />
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    aria-label="Einstandswert gesamt in Euro"
+                    value={autoUseCurrentAsBuyIn ? lumpSumValueStr : lumpSumCostStr}
+                    onChange={(e) => {
+                      setAutoUseCurrentAsBuyIn(false);
+                      setLumpSumCostStr(e.target.value);
+                    }}
+                    placeholder={
+                      autoUseCurrentAsBuyIn ? 'Wird aus Wert übernommen' : 'z. B. 5.500'
+                    }
+                    className="mt-1 min-h-[44px] w-full rounded-xl border border-white/15 bg-[#0b0b0b] px-3 text-sm tabular-nums text-[#efe7dd] outline-none focus:border-[#e0937a]"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Mobile Live-Wert-Zeile direkt unter den 2 Pflichtfeldern */}
+            <div className="md:hidden flex items-center justify-between gap-2 rounded-xl border border-[#e0937a]/25 bg-[#14110f] px-3 py-2.5 text-xs tabular-nums">
+              <span className="text-[#efe7dd]/70">Positionswert</span>
+              <strong className="text-[14px] text-[#f4ede3]">
+                ca. {formatEuroDe(previewMetrics.marketValueEuro)}
+              </strong>
+            </div>
+
+            {/* Mobile Aufklapp-Schalter für alles Optionale */}
+            <button
+              type="button"
+              aria-expanded={mobileExtraOpen}
+              onClick={() => setMobileExtraOpen((prev) => !prev)}
+              className="md:hidden flex min-h-[42px] w-full items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#14110f] px-3 text-left text-[11.5px] font-medium text-[#e0937a] cursor-pointer"
+            >
+              <span className="truncate">
+                Erweiterte Daten (Buy-in, Depot, Datum, TER, Div.)
+              </span>
+              <ChevronDown
+                className={`h-4 w-4 shrink-0 transition-transform duration-200 ${
+                  mobileExtraOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {/* Mobile optionale Buy-in Felder (wenn erweitert offen) */}
+            {mobileExtraOpen && (
+              <div className="md:hidden space-y-2.5 border-t border-white/[0.08] pt-3">
+                {inputMode === 'units' ? (
+                  <div>
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[11px] font-medium text-[#efe7dd]/75">
+                        Ø-Kaufkurs (Buy-in)
+                      </span>
+                      <div className="inline-flex rounded-md border border-white/[0.12] bg-[#0b0b0b] text-[10px] font-bold">
+                        {(['EUR', 'USD'] as const).map((cur) => {
+                          const activeBuyCur = autoUseCurrentAsBuyIn
+                            ? priceCurrency
+                            : buyCurrency;
+                          return (
+                            <button
+                              key={cur}
+                              type="button"
+                              onClick={() => {
+                                if (autoUseCurrentAsBuyIn && cur !== priceCurrency) {
+                                  setAutoUseCurrentAsBuyIn(false);
+                                  setAvgBuyPriceStr(currentPriceStr);
+                                }
+                                setBuyCurrency(cur);
+                              }}
+                              className={`px-1.5 py-0.5 rounded transition cursor-pointer ${
+                                activeBuyCur === cur
+                                  ? 'bg-[#e0937a]/25 text-[#e0937a]'
+                                  : 'text-[#efe7dd]/55 hover:text-[#efe7dd]'
+                              }`}
+                            >
+                              {cur}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label="Ø-Kaufkurs (Buy-in, Mobil)"
+                      value={autoUseCurrentAsBuyIn ? currentPriceStr : avgBuyPriceStr}
+                      onChange={(e) => {
+                        setAutoUseCurrentAsBuyIn(false);
+                        setAvgBuyPriceStr(e.target.value);
+                      }}
+                      placeholder={
+                        autoUseCurrentAsBuyIn ? 'Aus aktuellem Kurs' : 'z. B. 55,00'
+                      }
+                      className="mt-1 min-h-[44px] w-full rounded-xl border border-white/15 bg-[#0b0b0b] px-3 text-sm tabular-nums text-[#efe7dd] outline-none focus:border-[#e0937a]"
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <span className="block text-[11px] font-medium text-[#efe7dd]/75">
+                      Einstandswert / Buy-in (€)
+                    </span>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label="Einstandswert gesamt in Euro (Mobil)"
+                      value={autoUseCurrentAsBuyIn ? lumpSumValueStr : lumpSumCostStr}
+                      onChange={(e) => {
+                        setAutoUseCurrentAsBuyIn(false);
+                        setLumpSumCostStr(e.target.value);
+                      }}
+                      placeholder={
+                        autoUseCurrentAsBuyIn ? 'Aus Wert übernommen' : 'z. B. 5.500'
+                      }
+                      className="mt-1 min-h-[44px] w-full rounded-xl border border-white/15 bg-[#0b0b0b] px-3 text-sm tabular-nums text-[#efe7dd] outline-none focus:border-[#e0937a]"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Optionale Felder Desktop immer offen, Mobil nur wenn mobileExtraOpen */}
+            <div className={mobileExtraOpen ? 'space-y-3' : 'hidden md:block md:space-y-3'}>
+
+            {/* 2) Depot & Anlagegruppe (mit QuietSelect!) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <div>
+                <span className="block text-[11px] font-medium text-[#efe7dd]/75 mb-1">
+                  Depot / Konto
+                </span>
+                <QuietSelect
+                  ariaLabel="Depot / Konto"
+                  sheetTitle="Depot auswählen"
+                  value={accountId}
+                  onChange={(val) => setAccountId(val)}
+                  options={accounts.map((acc) => ({
+                    value: acc.id,
+                    label: acc.name,
+                  }))}
+                  triggerClassName="bg-[#0b0b0b]"
+                />
+              </div>
+
+              <div>
+                <span className="flex items-center gap-1.5 text-[11px] font-medium text-[#efe7dd]/75 mb-1">
+                  <span>Anlagegruppe (für Fundament-Sync)</span>
+                  <InfoTooltip
+                    title="Anlagegruppe (für Fundament-Sync)"
+                    text="Ordnet die Position der passenden Vermögensklasse (ETFs, Einzelaktien, Krypto, Edelmetalle oder Geldmarkt-Reserve) zu — wird bei Katalog-Titeln automatisch vorbelegt."
+                  />
+                </span>
+                <QuietSelect
+                  ariaLabel="Anlagegruppe (für Fundament-Sync)"
+                  sheetTitle="Anlagegruppe"
+                  value={wealthGroup}
+                  onChange={(val) => {
+                    const nextGrp = val as WealthGroupTarget;
+                    setWealthGroup(nextGrp);
+                    if (!selectedAsset) {
+                      setDistPolicyVal(nextGrp === 'etfs' ? 'acc' : 'none');
+                    }
+                  }}
+                  options={[
+                    { value: 'etfs', label: WEALTH_GROUP_LABELS.etfs },
+                    { value: 'einzelaktien', label: WEALTH_GROUP_LABELS.einzelaktien },
+                    { value: 'krypto', label: WEALTH_GROUP_LABELS.krypto },
+                    { value: 'edelmetalle', label: WEALTH_GROUP_LABELS.edelmetalle },
+                    { value: 'reserve', label: WEALTH_GROUP_LABELS.reserve },
+                  ]}
+                  triggerClassName="bg-[#0b0b0b]"
+                />
+              </div>
+            </div>
+
+            {/* Gestylte Kupfer-Checkbox: Aktuellen Kurs als Buy-in übernehmen */}
+            {(() => {
+              const manualBuyVal =
+                inputMode === 'units'
+                  ? parseFlexibleDecimal(avgBuyPriceStr)
+                  : parseFlexibleDecimal(lumpSumCostStr);
+              const isMissingBuyIn =
+                !autoUseCurrentAsBuyIn &&
+                !(typeof manualBuyVal === 'number' && manualBuyVal > 0);
+              return (
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={autoUseCurrentAsBuyIn}
+                    onClick={() => {
+                      if (autoUseCurrentAsBuyIn) {
+                        setAutoUseCurrentAsBuyIn(false);
+                        setAvgBuyPriceStr('');
+                        setLumpSumCostStr('');
+                      } else {
+                        setAutoUseCurrentAsBuyIn(true);
+                        setAvgBuyPriceStr('');
+                        setLumpSumCostStr('');
+                        setBuyCurrency(priceCurrency);
+                      }
+                    }}
+                    className="flex min-h-[44px] w-full items-center gap-3 rounded-xl border border-white/10 bg-[#100f0e] px-3.5 py-2 text-left text-xs text-[#efe7dd]/90 hover:border-[#e0937a]/45 transition cursor-pointer"
+                  >
+                    <span
+                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition ${
+                        autoUseCurrentAsBuyIn
+                          ? 'border-[#e0937a] bg-[#e0937a] text-[#141414]'
+                          : 'border-white/25 bg-[#0b0b0b] text-transparent'
+                      }`}
+                    >
+                      <Check className="h-3.5 w-3.5 stroke-[2.8]" />
+                    </span>
+                    <span className="leading-snug">
+                      <strong>
+                        Aktuellen Kurs als Buy-in übernehmen (ab heute tracken)
+                      </strong>
+                    </span>
+                  </button>
+
+                  {isMissingBuyIn && (
+                    <p
+                      className={`rounded-xl border px-3.5 py-2 text-[11px] leading-relaxed ${STATUS_HINT.box}`}
+                    >
+                      Ohne Buy-in bleiben Einstand, P/L und Gesamtrendite leer
+                      (–).
+                    </p>
+                  )}
+                </div>
+              );
+            })()}
+
+            {inputMode === 'units' &&
+              (priceCurrency === 'USD' || buyCurrency === 'USD') && (
+                <p className="text-[11px] text-[#efe7dd]/60 tabular-nums">
+                  USD-Beträge werden live mit dem hinterlegten Kurs{' '}
+                  <strong>
+                    1 $ ={' '}
+                    {new Intl.NumberFormat('de-DE', {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 4,
+                    }).format(fxUsdToEur)}{' '}
+                    €
+                  </strong>{' '}
+                  in Euro umgerechnet.
+                </p>
+              )}
+
+            {/* Optionales erstes Kaufdatum für IZF p. a. (XIRR) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 border-t border-white/[0.07] pt-3">
+              <div>
+                <span className="flex items-center gap-1.5 text-[11px] font-medium text-[#efe7dd]/75">
+                  <span>Erstes Kaufdatum (opt., für IZF p. a.)</span>
+                  <InfoTooltip
+                    title="Erstes Kaufdatum (für IZF p. a.)"
+                    text="Optionales Kaufdatum für die annualisierte Renditeberechnung (IZF / XIRR-Näherung auf Einmalkauf-Basis). Wird erst berechnet, wenn ein Einstandswert vorliegt und das Kaufdatum mindestens 30 Tage zurückliegt."
+                  />
+                </span>
+                <input
+                  type="date"
+                  max={todayIsoMax}
+                  aria-label="Erstes Kaufdatum (optional, für IZF p. a.)"
+                  value={firstBuyDateStr}
+                  onChange={(e) => setFirstBuyDateStr(e.target.value)}
+                  className="mt-1 min-h-[44px] w-full rounded-xl border border-white/15 bg-[#0b0b0b] px-3 text-xs sm:text-sm tabular-nums text-[#efe7dd] outline-none focus:border-[#e0937a]"
+                />
+              </div>
+                <div className="hidden md:flex items-end">
+                  <p className="text-[11px] text-[#efe7dd]/50 leading-relaxed pb-1">
+                    Ohne Kaufdatum wird deine absolute Gesamtrendite (P/L) normal
+                    berechnet; IZF p. a. bleibt ehrlich auf „–“.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* 4) Live-Vorschau (Desktop 4 Mini-KPIs; Mobil kompakt in Schritt 2 schon direkt unter den 2 Feldern) */}
+          <div className={`${mobileExtraOpen ? 'grid' : 'hidden md:grid'} grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs tabular-nums`}>
+            <div className={`${SURFACE_RULE} p-3 flex flex-col justify-between`}>
+              <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-[#efe7dd]/55 whitespace-nowrap">
+                <span>WERT</span>
+                <InfoTooltip
+                  title="Positionswert (EUR)"
+                  text="Aktueller Marktwert dieser Position in Euro (Stück × aktueller Kurs, ggf. in EUR umgerechnet)."
+                />
+              </span>
+              <strong className="mt-1.5 block truncate text-sm text-[#efe7dd] whitespace-nowrap">
+                {formatEuroDe(previewMetrics.marketValueEuro)}
+              </strong>
+            </div>
+            <div className={`${SURFACE_RULE} p-3 flex flex-col justify-between`}>
+              <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-[#efe7dd]/55 whitespace-nowrap">
+                <span>EINSTAND</span>
+                <InfoTooltip
+                  title="Einstand (Investiertes Kapital)"
+                  text="Dein ursprünglich investierter Kaufbetrag in Euro auf Basis deines Ø-Kaufkurses."
+                />
+              </span>
+              <strong className="mt-1.5 block truncate text-sm text-[#efe7dd] whitespace-nowrap">
+                {previewMetrics.costBasisEuro !== null
+                  ? formatEuroDe(previewMetrics.costBasisEuro)
+                  : '–'}
+              </strong>
+            </div>
+            <div className={`${SURFACE_RULE} p-3 flex flex-col justify-between`}>
+              <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-[#efe7dd]/55 whitespace-nowrap">
+                <span>P/L</span>
+                <InfoTooltip
+                  title="Buchgewinn / -verlust (P/L)"
+                  text="Unrealisierter Kursgewinn oder -rückgang vor Steuern gegenüber deinem Einstandswert."
+                />
+              </span>
+              <strong
+                className={`mt-1.5 block truncate text-sm whitespace-nowrap ${
+                  previewMetrics.hasKnownCostBasis &&
+                  previewMetrics.unrealizedGainEuro !== null
+                    ? previewMetrics.unrealizedGainEuro >= 0
+                      ? STATUS_POSITIVE.text
+                      : STATUS_CAUTION.text
+                    : 'text-[#efe7dd]/60'
+                }`}
+              >
+                {previewMetrics.hasKnownCostBasis &&
+                previewMetrics.unrealizedGainEuro !== null &&
+                previewMetrics.unrealizedGainPct !== null
+                  ? `${formatSignedEuroDe(
+                      previewMetrics.unrealizedGainEuro
+                    )} (${formatSignedPctDe(previewMetrics.unrealizedGainPct)})`
+                  : '–'}
+              </strong>
+            </div>
+            <div className={`${SURFACE_RULE} p-3 flex flex-col justify-between`}>
+              <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-[#efe7dd]/55 whitespace-nowrap">
+                <span>DIV. / JAHR</span>
+                <InfoTooltip
+                  title="Erwartete Jahres-Ausschüttung"
+                  text="Geschätzte Brutto-Ausschüttung pro Jahr auf Basis des aktuellen Positionswerts und der hinterlegten Ausschüttungsrendite (unverbindlicher Richtwert)."
+                />
+              </span>
+              <strong className="mt-1.5 block truncate text-sm text-[#e0937a] whitespace-nowrap">
+                {previewMetrics.expectedAnnualDividendEuro > 0
+                  ? `ca. ${formatEuroDe(
+                      previewMetrics.expectedAnnualDividendEuro
+                    )}/J.`
+                  : '0 €'}
+              </strong>
+            </div>
+          </div>
+
+          {/* Ruhige 1-Zeilen-Info-Box für die automatische doppelzählungsfreie Synchronisation */}
+          {isGroupSyncable && (
+            <div
+              className={`${SURFACE_RULE} flex items-center gap-2.5 px-3.5 py-2.5 text-xs text-[#efe7dd]/80`}
+            >
+              <Check className="h-4 w-4 shrink-0 text-[#7ab093]" />
+              <span className="leading-relaxed">
+                Wird automatisch doppelzählungsfrei mit „Kapitalverteilung“
+                synchronisiert (jederzeit pausierbar oder rückgängig machbar).
+              </span>
+            </div>
+          )}
+
+          {/* 5) Sichtbar vorbelegte Katalog-Stammdaten & Überschreibungen */}
+          <div className={`${mobileExtraOpen ? 'block' : 'hidden md:block'} rounded-xl border border-white/10 bg-[#100e0e]`}>
+            <button
+              type="button"
+              onClick={() => setIsAdvancedOpen((prev) => !prev)}
+              className="flex min-h-[44px] w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-xs font-semibold text-[#efe7dd]/85 hover:text-[#efe7dd] cursor-pointer"
+            >
+              <span>
+                Erweitert (TER, TD, Dividende &amp; Modell-Rendite — aus Katalog
+                vorbelegt)
+              </span>
+              {isAdvancedOpen ? (
+                <ChevronDown className="h-4 w-4 text-[#e0937a]" />
+              ) : (
+                <ChevronRight className="h-4 w-4 text-[#efe7dd]/55" />
+              )}
+            </button>
+
+            {isAdvancedOpen && (
+              <div className="border-t border-white/10 p-4 space-y-3.5 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="flex items-center gap-1 text-[11px] font-medium text-[#efe7dd]/75">
+                        <span>TER (% p. a.)</span>
+                        <InfoTooltip
+                          title="TER (Gesamtkostenquote)"
+                          text="Die jährlichen laufenden Fondskosten eines ETFs in Prozent pro Jahr (z. B. 0,07 % bis 0,20 % bei günstigen Kern-ETFs; 0 % bei Einzelaktien)."
+                        />
+                      </span>
+                      {terMatchesCatalog && <CatalogBadge />}
+                    </div>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label="TER (% p. a.)"
+                      value={overrideTerStr}
+                      onChange={(e) => setOverrideTerStr(e.target.value)}
+                      placeholder="0,00"
+                      className="mt-1 min-h-[44px] w-full rounded-xl border border-white/15 bg-[#0b0b0b] px-3 text-sm tabular-nums text-[#efe7dd] outline-none focus:border-[#e0937a]"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="flex items-center gap-1 text-[11px] font-medium text-[#efe7dd]/75">
+                        <span>TD (% p. a., opt.)</span>
+                        <InfoTooltip
+                          title="TD (Tracking Difference)"
+                          text="Die tatsächliche historische Abweichung des ETFs vom Vergleichsindex pro Jahr. Ein negativer Wert (z. B. −0,21 %) bedeutet, dass der ETF nach Kosten sogar leicht besser als der Index abschnitt."
+                        />
+                      </span>
+                      {tdMatchesCatalog && <CatalogBadge />}
+                    </div>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label="TD (% p. a.)"
+                      value={overrideTdStr}
+                      onChange={(e) => setOverrideTdStr(e.target.value)}
+                      placeholder="opt. (z. B. −0,05)"
+                      className="mt-1 min-h-[44px] w-full rounded-xl border border-white/15 bg-[#0b0b0b] px-3 text-sm tabular-nums text-[#efe7dd] outline-none focus:border-[#e0937a]"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="flex items-center gap-1 text-[11px] font-medium text-[#efe7dd]/75">
+                        <span>Acc / Dist</span>
+                        <InfoTooltip
+                          title="Ertragsverwendung (Acc / Dist)"
+                          text="Thesaurierend (Acc) legt Dividenden automatisch im Fonds wieder an; Ausschüttend (Dist) überweist Erträge regelmäßig auf dein Verrechnungskonto."
+                        />
+                      </span>
+                      {distMatchesCatalog && <CatalogBadge />}
+                    </div>
+                    <div className="mt-1">
+                      <QuietSelect
+                        ariaLabel="Acc / Dist"
+                        sheetTitle="Ertragsverwendung"
+                        value={distPolicyVal}
+                        onChange={(val) => setDistPolicyVal(val as DistPolicy)}
+                        options={[
+                          { value: 'acc', label: 'Thesaurierend (Acc)' },
+                          { value: 'dist', label: 'Ausschüttend (Dist)' },
+                          { value: 'none', label: 'Keine Ausschüttung' },
+                        ]}
+                        triggerClassName="bg-[#0b0b0b]"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="flex items-center gap-1 text-[11px] font-medium text-[#efe7dd]/75">
+                        <span>Dividendenrendite ca. (% p. a.)</span>
+                        <InfoTooltip
+                          title="Dividendenrendite ca. (% p. a.)"
+                          text="Ungefährer Orientierungswert der jährlichen Ausschüttungsquote im Verhältnis zum Kurs. Katalogwerte sind unverbindliche ca.-Richtwerte (editierbar, kein Live-Kurs)."
+                        />
+                      </span>
+                      {!isAccPolicyActive && divYieldMatchesCatalog && (
+                        <CatalogBadge label="ca.-Richtwert" />
+                      )}
+                    </div>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label="Dividendenrendite ca. (% p. a.)"
+                      value={isAccPolicyActive ? '' : overrideDivYieldStr}
+                      disabled={isAccPolicyActive}
+                      title={
+                        isAccPolicyActive
+                          ? 'Inaktiv bei Thesaurierend (Acc) – Erträge werden im Fonds wiederangelegt (wechsle auf Ausschüttend für Bar-Dividenden)'
+                          : undefined
+                      }
+                      onChange={(e) => setOverrideDivYieldStr(e.target.value)}
+                      placeholder={
+                        isAccPolicyActive
+                          ? '0,00 (thesaurierend — kein Cashflow)'
+                          : 'Nicht im Katalog — frei eintragen'
+                      }
+                      className={`mt-1 min-h-[44px] w-full rounded-xl border border-white/15 bg-[#0b0b0b] px-3 text-sm tabular-nums text-[#efe7dd] outline-none focus:border-[#e0937a] ${
+                        isAccPolicyActive ? 'opacity-50 cursor-not-allowed' : ''
+                      }`}
+                    />
+                    {!isAccPolicyActive && divYieldMatchesCatalog && (
+                      <span className="mt-1 block text-[10.5px] text-[#efe7dd]/55">
+                        {selectedAsset?.note
+                          ? selectedAsset.note
+                          : 'ca.-Richtwert (editierbar, kein Live-Kurs).'}
+                      </span>
+                    )}
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="flex items-center gap-1 text-[11px] font-medium text-[#efe7dd]/75">
+                        <span>Modell-Rendite p. a. (%)</span>
+                        <InfoTooltip
+                          title="Konservative Modell-Rendite p. a."
+                          text="Vorsichtige Langfrist-Annahme für deine Zukunftsprojektionen (z. B. 7,0 % für breite ETFs). Historische 10-Jahres-Rallyes werden bewusst nicht fortgeschrieben."
+                        />
+                      </span>
+                      {returnMatchesCatalog && <CatalogBadge />}
+                    </div>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label="Modell-Rendite p. a. (%)"
+                      value={overrideReturnStr}
+                      onChange={(e) => setOverrideReturnStr(e.target.value)}
+                      placeholder="7,0"
+                      className="mt-1 min-h-[44px] w-full rounded-xl border border-white/15 bg-[#0b0b0b] px-3 text-sm tabular-nums text-[#efe7dd] outline-none focus:border-[#e0937a]"
+                    />
+                    {Number.isFinite(
+                      Number(overrideReturnStr.replace(',', '.'))
+                    ) &&
+                      Number(overrideReturnStr.replace(',', '.')) > 15 && (
+                        <p className="mt-1 rounded-lg border border-[#d8a47f]/35 bg-[#d8a47f]/10 px-2 py-1 text-[10.5px] text-[#d8a47f]">
+                          Sehr optimistische Annahme — langfristige breite Aktienmärkte lagen historisch meist deutlich darunter.
+                        </p>
+                      )}
+                    <span className="mt-1 block text-[10.5px] text-[#efe7dd]/55">
+                      Standard konservativ (z. B. 7,0 % für ETFs) — keine historische
+                      10J-Rendite.
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <span className="flex items-center gap-1.5 text-[11px] font-medium text-[#efe7dd]/75">
+                      <span>Ausschüttungsmonate</span>
+                      <InfoTooltip
+                        title="Typische Ausschüttungsmonate"
+                        text="Die Kalendermonate, in denen der ETF oder das Unternehmen üblicherweise Dividenden auszahlt (z. B. Mär/Jun/Sep/Dez bei Quartalszahlern oder Mai nach deutschen Hauptversammlungen)."
+                      />
+                    </span>
+                    {!isAccPolicyActive && monthsMatchCatalog && <CatalogBadge />}
+                  </div>
+                  <div
+                    className={`grid grid-cols-6 sm:grid-cols-12 gap-1.5 transition-opacity ${
+                      isAccPolicyActive ? 'opacity-45' : ''
+                    }`}
+                  >
+                    {MONTH_SHORT_LABELS_DE.map((label, idx) => {
+                      const monthNum = idx + 1;
+                      const active =
+                        !isAccPolicyActive && overrideDivMonths.includes(monthNum);
+                      return (
+                        <button
+                          key={label}
+                          type="button"
+                          disabled={isAccPolicyActive}
+                          title={
+                            isAccPolicyActive
+                              ? 'Inaktiv bei Thesaurierend (Acc) – wechsle auf Ausschüttend (Dist), um Zahlungsmonate zu wählen'
+                              : undefined
+                          }
+                          aria-pressed={active}
+                          onClick={() => {
+                            if (!isAccPolicyActive) toggleOverrideMonth(monthNum);
+                          }}
+                          className={`min-h-[40px] rounded-lg border text-[11px] font-semibold transition ${
+                            isAccPolicyActive
+                              ? 'cursor-not-allowed border-white/10 bg-[#0b0b0b] text-[#efe7dd]/45'
+                              : active
+                                ? 'cursor-pointer border-[#e0937a] bg-[#e0937a]/[0.22] text-[#e0937a] shadow-[0_0_12px_rgba(224,147,122,0.18)]'
+                                : 'cursor-pointer border-white/10 bg-[#0b0b0b] text-[#efe7dd]/60 hover:text-[#efe7dd]'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {isAccPolicyActive && (
+                    <p className="mt-1.5 text-[10.5px] text-[#efe7dd]/55">
+                      Thesaurierende ETFs schütten nicht bar aus (Vorabpauschale siehe Tab 10).
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <span className="flex items-center gap-1.5 text-[11px] font-medium text-[#efe7dd]/75">
+                    <span>Notiz (optional)</span>
+                    <InfoTooltip
+                      title="Eigene Notiz"
+                      text="Freies Feld für deine persönliche Einordnung — etwa Sparplan-Rhythmus, Investment-These oder Haltedauer."
+                    />
+                  </span>
+                  <input
+                    type="text"
+                    aria-label="Notiz (optional)"
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    placeholder="z. B. Monatlicher Sparplan am 2. Börsentag"
+                    className="mt-1 min-h-[44px] w-full rounded-xl border border-white/15 bg-[#0b0b0b] px-3 text-sm text-[#efe7dd] outline-none focus:border-[#e0937a]"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
+          {validationError && (
+            <p
+              className={`rounded-xl border px-3.5 py-2.5 text-xs font-medium ${STATUS_CAUTION.box}`}
+            >
+              {validationError}
+            </p>
+          )}
+          </div>
+        </div>
+
+        {/* Fußzeile (auf Mobil < md: in Schritt 1 ruhig Abbrechen/Manuell, in Schritt 2 angepinnt Speichern!) */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-white/10 bg-[#151312] px-5 py-3.5 sm:px-6 pb-[calc(0.875rem+env(safe-area-inset-bottom))] md:pb-3.5">
+          <button
+            type="button"
+            onClick={() => {
+              if (mobileStep === 2 && !editingPosition && window.innerWidth < 768) {
+                setMobileStep(1);
+                setValidationError('');
+                return;
+              }
+              onClose();
+            }}
+            className="min-h-[44px] rounded-xl border border-white/[0.12] bg-[#0e0d0d] px-4 text-xs font-semibold text-[#efe7dd]/80 hover:text-[#efe7dd] transition cursor-pointer"
+          >
+            <span className="md:hidden">{mobileStep === 2 && !editingPosition ? '← Zurück' : 'Abbrechen'}</span>
+            <span className="hidden md:inline">Abbrechen</span>
+          </button>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {!editingPosition && (
+              <button
+                type="button"
+                onClick={() => handleCommit(true)}
+                className="hidden md:inline-flex min-h-[44px] items-center rounded-xl border border-[#e0937a]/45 bg-[#e0937a]/[0.12] px-3.5 text-xs font-semibold text-[#e0937a] hover:bg-[#e0937a]/[0.22] transition cursor-pointer"
+              >
+                Speichern &amp; weitere hinzufügen
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                if (mobileStep === 1 && !editingPosition && window.innerWidth < 768) {
+                  if (selectedAsset || isManualMode) {
+                    setMobileStep(2);
+                  } else {
+                    setValidationError('Bitte tippe zuerst auf einen Titel in der Liste.');
+                  }
+                  return;
+                }
+                handleCommit(false);
+              }}
+              className={`${mobileStep === 1 ? 'hidden md:inline-flex' : 'inline-flex'} min-h-[44px] items-center gap-1.5 rounded-xl bg-[#e0937a] px-5 text-xs font-bold text-[#141414] hover:bg-[#efe7dd] transition cursor-pointer`}
+            >
+              <Check className="h-4 w-4" />
+              <span>Speichern</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+};
