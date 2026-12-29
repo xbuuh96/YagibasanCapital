@@ -197,6 +197,62 @@ function sanitizePosition(
     ? obj.priceSource
     : 'manual';
 
+  const rawIsin = sanitizeOptionalString(obj.isin);
+  const isin =
+    rawIsin && /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/.test(rawIsin.toUpperCase())
+      ? rawIsin.toUpperCase()
+      : undefined;
+
+  const rawMic = sanitizeOptionalString(obj.exchangeMic)?.toUpperCase();
+  const exchangeMic =
+    rawMic === 'XETA'
+      ? 'XETR'
+      : rawMic && /^[A-Z]{4}$/.test(rawMic)
+        ? rawMic
+        : undefined;
+
+  const quoteSource: 'auto' | 'manual' | undefined =
+    obj.quoteSource === 'auto' || obj.quoteSource === 'manual'
+      ? obj.quoteSource
+      : undefined;
+
+  const lastQuoteAt =
+    typeof obj.lastQuoteAt === 'string' &&
+    obj.lastQuoteAt.length >= 10 &&
+    !Number.isNaN(Date.parse(obj.lastQuoteAt))
+      ? obj.lastQuoteAt
+      : undefined;
+
+  const lastQuoteTradeAt = sanitizeOptionalFinite(
+    obj.lastQuoteTradeAt,
+    1_000_000_000,
+    10_000_000_000
+  );
+
+  const prevClose =
+    obj.prevClose === null
+      ? null
+      : sanitizeOptionalFinite(obj.prevClose, 0, 100_000_000, 6);
+
+  const dayChangePct =
+    obj.dayChangePct === null
+      ? null
+      : sanitizeOptionalFinite(obj.dayChangePct, -100, 1000, 4);
+
+  const quoteUnit: 'currency' | 'percent' | undefined =
+    obj.quoteUnit === 'currency' || obj.quoteUnit === 'percent'
+      ? obj.quoteUnit
+      : undefined;
+
+  const quoteStatus: PortfolioPosition['quoteStatus'] =
+    obj.quoteStatus === 'ok' ||
+    obj.quoteStatus === 'missing' ||
+    obj.quoteStatus === 'no_eur_price' ||
+    obj.quoteStatus === 'percent_unit' ||
+    obj.quoteStatus === 'error'
+      ? obj.quoteStatus
+      : undefined;
+
   return {
     id,
     accountId,
@@ -246,6 +302,15 @@ function sanitizePosition(
     histReturnNote: sanitizeOptionalString(obj.histReturnNote),
     lastUpdatedAt,
     priceSource,
+    ...(isin ? { isin } : {}),
+    ...(exchangeMic ? { exchangeMic } : {}),
+    ...(quoteSource ? { quoteSource } : {}),
+    ...(lastQuoteAt ? { lastQuoteAt } : {}),
+    ...(lastQuoteTradeAt !== undefined ? { lastQuoteTradeAt } : {}),
+    ...(prevClose !== undefined ? { prevClose } : {}),
+    ...(dayChangePct !== undefined ? { dayChangePct } : {}),
+    ...(quoteUnit ? { quoteUnit } : {}),
+    ...(quoteStatus ? { quoteStatus } : {}),
     note: sanitizeOptionalString(obj.note),
   };
 }

@@ -180,7 +180,10 @@ export const MonthlyUpdateModal: React.FC<MonthlyUpdateModalProps> = ({
             ? pos.lastUpdatedAt
             : pos.previousUpdatedAt,
           lastUpdatedAt: priceChanged ? todayIso : pos.lastUpdatedAt,
-          priceSource: 'manual' as const,
+          priceSource: priceChanged ? ('manual' as const) : pos.priceSource,
+          quoteSource: priceChanged ? ('manual' as const) : pos.quoteSource,
+          dayChangePct: priceChanged ? null : pos.dayChangePct,
+          quoteStatus: priceChanged ? undefined : pos.quoteStatus,
         };
       }
 

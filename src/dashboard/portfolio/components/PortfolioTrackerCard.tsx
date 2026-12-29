@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -43,7 +43,14 @@ import {
 } from '../portfolioMath';
 import type { PositionMetrics } from '../portfolioMath';
 import { DEFAULT_PORTFOLIO_ACCOUNTS } from '../portfolioStorage';
-import { fetchUsdToEurFrankfurter } from '../providers/quoteProvider';
+import {
+  QUOTE_AUTO_REFRESH_INTERVAL_MS,
+  QUOTE_MANUAL_COOLDOWN_MS,
+  fetchSparceroQuotes,
+  fetchUsdToEurFrankfurter,
+  formatBerlinTimeLabel,
+} from '../providers/quoteProvider';
+import { getPositionQuotePair, isAutoQuoteEligible } from '../isinUtils';
 import type {
   CatalogAsset,
   PortfolioAccount,
@@ -217,6 +224,17 @@ export const PortfolioTrackerCard: React.FC<PortfolioTrackerCardProps> = ({
   const [isEditingFx, setIsEditingFx] = useState<boolean>(false);
   const [fxDraftStr, setFxDraftStr] = useState<string>('');
 
+  const [isQuotesLoading, setIsQuotesLoading] = useState<boolean>(false);
+  const [quoteStatusMsg, setQuoteStatusMsg] = useState<string>('');
+  const [quoteCooldownUntil, setQuoteCooldownUntil] = useState<number>(0);
+
+  const portfolioStateRef = useRef<PortfolioState>(portfolioState);
+  portfolioStateRef.current = portfolioState;
+  const onChangePortfolioRef = useRef(onChangePortfolio);
+  onChangePortfolioRef.current = onChangePortfolio;
+  const autoSyncInFlightRef = useRef<boolean>(false);
+  const lastAutoAttemptRef = useRef<Map<string, number>>(new Map());
+
   const [isAddModalOpen, setIsAddModalOpen] = useState<boolean>(false);
   const [editingPosition, setEditingPosition] =
     useState<PortfolioPosition | null>(null);
@@ -233,6 +251,269 @@ export const PortfolioTrackerCard: React.FC<PortfolioTrackerCardProps> = ({
       setActiveSubTab(requestedSubTab);
     }
   }, [requestedSubTab, requestedSubTabNonce]);
+
+  const autoEligiblePositions = useMemo(
+    () =>
+      portfolioState.positions.filter((pos) =>
+        isAutoQuoteEligible(pos, getCatalogAssetById(pos.catalogId))
+      ),
+    [portfolioState.positions]
+  );
+
+  const hasActiveAutoQuotes = autoEligiblePositions.length > 0;
+
+  const latestAutoQuoteInfo = useMemo(() => {
+    let latestIso: string | null = null;
+    let latestIsoMs = 0;
+    let latestTradeSec: number | null = null;
+    for (const pos of autoEligiblePositions) {
+      if (pos.lastQuoteAt) {
+        const ms = Date.parse(pos.lastQuoteAt);
+        if (!Number.isNaN(ms) && ms > latestIsoMs) {
+          latestIsoMs = ms;
+          latestIso = pos.lastQuoteAt;
+        }
+      }
+      if (
+        typeof pos.lastQuoteTradeAt === 'number' &&
+        Number.isFinite(pos.lastQuoteTradeAt) &&
+        (latestTradeSec === null || pos.lastQuoteTradeAt > latestTradeSec)
+      ) {
+        latestTradeSec = pos.lastQuoteTradeAt;
+      }
+    }
+    return { latestIso, latestTradeSec };
+  }, [autoEligiblePositions]);
+
+  const runQuoteSync = useCallback(async (forceManual: boolean) => {
+    const currentState = portfolioStateRef.current;
+    const nowMs = Date.now();
+    if (autoSyncInFlightRef.current) return;
+
+    const candidates = currentState.positions.filter((pos) => {
+      const asset = getCatalogAssetById(pos.catalogId);
+      if (!isAutoQuoteEligible(pos, asset)) return false;
+      if (forceManual) return true;
+      const lastMs = pos.lastQuoteAt ? Date.parse(pos.lastQuoteAt) : NaN;
+      const isStale =
+        Number.isNaN(lastMs) || nowMs - lastMs >= QUOTE_AUTO_REFRESH_INTERVAL_MS;
+      if (!isStale) return false;
+      const pair = getPositionQuotePair(pos, asset);
+      if (!pair) return false;
+      // Verhindert Endlos-Retries innerhalb von 5 Min. bei Offline/localhost/404
+      const prevAttempt = lastAutoAttemptRef.current.get(pair) ?? 0;
+      return !pos.lastQuoteAt ? nowMs - prevAttempt > 15_000 : nowMs - prevAttempt > 5 * 60_000;
+    });
+
+    if (candidates.length === 0) return;
+
+    const pairs = Array.from(
+      new Set(
+        candidates
+          .map((pos) => getPositionQuotePair(pos, getCatalogAssetById(pos.catalogId)))
+          .filter((p): p is string => Boolean(p))
+      )
+    ).sort();
+
+    if (pairs.length === 0) return;
+
+    autoSyncInFlightRef.current = true;
+    for (const pair of pairs) {
+      lastAutoAttemptRef.current.set(pair, nowMs);
+    }
+
+    if (forceManual) {
+      setIsQuotesLoading(true);
+      setQuoteCooldownUntil(nowMs + QUOTE_MANUAL_COOLDOWN_MS);
+      setQuoteStatusMsg('');
+    } else {
+      setIsQuotesLoading(true);
+    }
+
+    try {
+      const result = await fetchSparceroQuotes(pairs);
+
+      if (!result.ok) {
+        if (forceManual) {
+          if (result.reason === 'missing_key') {
+            setQuoteStatusMsg(
+              'Automatischer Kursabruf lokal nicht konfiguriert — gespeicherte Kurse bleiben aktiv.'
+            );
+          } else {
+            setQuoteStatusMsg(
+              'Kursdienst aktuell nicht erreichbar — letzter bekannter Stand bleibt aktiv.'
+            );
+          }
+        }
+        return;
+      }
+
+      const latestState = portfolioStateRef.current;
+      const todayIso = getLocalTodayIso();
+      let updatedCount = 0;
+      let fallbackNoticeCount = 0;
+      let didChangeAny = false;
+
+      const nextPositions = latestState.positions.map((pos) => {
+        const asset = getCatalogAssetById(pos.catalogId);
+        // Manueller Schutz: niemals überschreiben, wenn Nutzer auf Manuell gestellt hat
+        if (pos.quoteSource === 'manual' || !isAutoQuoteEligible(pos, asset)) {
+          return pos;
+        }
+        const pair = getPositionQuotePair(pos, asset);
+        if (!pair) return pos;
+        const entry = result.quotes[pair];
+
+        if (!entry || entry.status === 'missing') {
+          fallbackNoticeCount += 1;
+          didChangeAny = true;
+          return {
+            ...pos,
+            lastQuoteAt: result.fetchedAt,
+            dayChangePct: null,
+            quoteStatus: 'missing' as const,
+          };
+        }
+
+        if (entry.status === 'percent_unit') {
+          fallbackNoticeCount += 1;
+          didChangeAny = true;
+          return {
+            ...pos,
+            lastQuoteAt: result.fetchedAt,
+            dayChangePct: null,
+            quoteUnit: 'percent' as const,
+            quoteStatus: 'percent_unit' as const,
+          };
+        }
+
+        if (entry.status === 'no_eur_price' || entry.currency !== 'EUR') {
+          fallbackNoticeCount += 1;
+          didChangeAny = true;
+          return {
+            ...pos,
+            lastQuoteAt: result.fetchedAt,
+            dayChangePct: null,
+            quoteStatus: 'no_eur_price' as const,
+          };
+        }
+
+        if (typeof entry.price !== 'number' || !Number.isFinite(entry.price) || entry.price <= 0) {
+          fallbackNoticeCount += 1;
+          return pos;
+        }
+
+        updatedCount += 1;
+        didChangeAny = true;
+        const oldPrice = pos.currentPrice;
+        const priceChanged =
+          typeof oldPrice === 'number' &&
+          oldPrice > 0 &&
+          Math.abs(entry.price - oldPrice) > 0.000001;
+
+        return {
+          ...pos,
+          currentPrice: entry.price,
+          priceCurrency: 'EUR' as const,
+          exchangeMic: entry.exchangeMic || pos.exchangeMic,
+          previousPrice: priceChanged ? oldPrice : pos.previousPrice,
+          previousUpdatedAt: priceChanged ? pos.lastUpdatedAt : pos.previousUpdatedAt,
+          lastUpdatedAt: todayIso,
+          priceSource: 'api' as const,
+          quoteSource: 'auto' as const,
+          lastQuoteAt: result.fetchedAt,
+          lastQuoteTradeAt:
+            typeof entry.timestamp === 'number' && Number.isFinite(entry.timestamp)
+              ? entry.timestamp
+              : pos.lastQuoteTradeAt,
+          prevClose:
+            typeof entry.prevClose === 'number' && Number.isFinite(entry.prevClose)
+              ? entry.prevClose
+              : null,
+          dayChangePct:
+            typeof entry.dayChangePct === 'number' && Number.isFinite(entry.dayChangePct)
+              ? entry.dayChangePct
+              : null,
+          quoteUnit: 'currency' as const,
+          quoteStatus: 'ok' as const,
+        };
+      });
+
+      if (didChangeAny) {
+        onChangePortfolioRef.current({
+          ...latestState,
+          positions: nextPositions,
+        });
+      }
+
+      if (forceManual) {
+        if (updatedCount > 0) {
+          setQuoteStatusMsg(
+            fallbackNoticeCount > 0
+              ? `${updatedCount} Kurs${updatedCount === 1 ? '' : 'e'} aktualisiert · ${fallbackNoticeCount} Position${fallbackNoticeCount === 1 ? '' : 'en'} ohne EUR-Stückkurs (letzter Stand aktiv).`
+              : `${updatedCount} Kurs${updatedCount === 1 ? '' : 'e'} aktualisiert.`
+          );
+        } else if (fallbackNoticeCount > 0) {
+          setQuoteStatusMsg(
+            'Kein neuer EUR-Stückkurs verfügbar — letzter bekannter Stand bleibt aktiv.'
+          );
+        }
+      }
+    } finally {
+      autoSyncInFlightRef.current = false;
+      setIsQuotesLoading(false);
+    }
+  }, []);
+
+  const autoSyncSignature = useMemo(
+    () =>
+      autoEligiblePositions
+        .map((p) => {
+          const pair = getPositionQuotePair(p, getCatalogAssetById(p.catalogId)) ?? '';
+          return `${p.id}:${pair}:${p.lastQuoteAt ? '1' : '0'}`;
+        })
+        .sort()
+        .join('|'),
+    [autoEligiblePositions]
+  );
+
+  useEffect(() => {
+    if (!autoSyncSignature) return;
+    void runQuoteSync(false);
+  }, [autoSyncSignature, runQuoteSync]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined' || !hasActiveAutoQuotes) return;
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void runQuoteSync(false);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [hasActiveAutoQuotes, runQuoteSync]);
+
+  useEffect(() => {
+    if (quoteCooldownUntil <= 0) return;
+    const remaining = quoteCooldownUntil - Date.now();
+    if (remaining <= 0) {
+      setQuoteCooldownUntil(0);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setQuoteCooldownUntil(0);
+    }, remaining);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [quoteCooldownUntil]);
+
+  const handleManualRefreshQuotes = () => {
+    if (isQuotesLoading || Date.now() < quoteCooldownUntil) return;
+    void runQuoteSync(true);
+  };
 
   const [isMonthlyModalOpen, setIsMonthlyModalOpen] = useState<boolean>(false);
   const [drawerPositionId, setDrawerPositionId] = useState<string | null>(null);
@@ -695,15 +976,15 @@ export const PortfolioTrackerCard: React.FC<PortfolioTrackerCardProps> = ({
             <span>Dein Portfolio auf einen Blick</span>
             <InfoTooltip
               title="Depot-Tracker (0-€-Prinzip)"
-              text={`Stammdaten, TER, Tracking Difference und typische Ausschüttungsmonate für ${ALL_CATALOG_ASSETS.length} beliebte ETFs, Aktien, Krypto und Edelmetalle sind lokal hinterlegt. Deine Kurse pflegst du ruhig einmal im Monat in 30 Sekunden — ohne Broker-Login und ohne Datenabfluss.`}
+              text={`Bestände bleiben lokal im Browser. Für automatische Kurse werden nur die gewählten ISINs an den eigenen Kurs-Endpunkt (/api/quotes) übermittelt. Stammdaten für ${ALL_CATALOG_ASSETS.length} beliebte ETFs, Aktien, Krypto und Edelmetalle sind lokal hinterlegt.`}
             />
           </h2>
 
           {/* Zeile 3: Untertitel über volle Breite */}
           <p className="wb-print-muted text-xs sm:text-[13px] text-[#efe7dd]/65 leading-relaxed">
             {hasPositions
-              ? 'Alle Depots und Anlageklassen an einem Ort – 100\u00a0% lokal und nahtlos mit „Kapitalverteilung“ verknüpft.'
-              : 'Erfasse ETFs, Aktien oder Edelmetalle lokal im Browser — X-Ray, Dividendenkalender & Sync starten automatisch.'}
+              ? 'Bestände bleiben lokal im Browser. Für automatische Kurse werden nur die gewählten ISINs an den eigenen Kurs-Endpunkt (/api/quotes) übermittelt.'
+              : 'Bestände bleiben lokal im Browser. Für automatische Kurse werden nur die gewählten ISINs an den eigenen Kurs-Endpunkt (/api/quotes) übermittelt.'}
           </p>
         </div>
 
@@ -743,6 +1024,24 @@ export const PortfolioTrackerCard: React.FC<PortfolioTrackerCardProps> = ({
                   className="fixed inset-0 z-40"
                 />
                 <div className="absolute right-0 top-[calc(100%+6px)] z-50 w-60 rounded-xl border border-[#e0937a]/30 bg-[#181412] p-1.5 shadow-[0_18px_42px_rgba(0,0,0,0.75)] space-y-0.5">
+                  {hasActiveAutoQuotes && (
+                    <button
+                      type="button"
+                      disabled={isQuotesLoading || Date.now() < quoteCooldownUntil}
+                      onClick={() => {
+                        setMobileMoreOpen(false);
+                        handleManualRefreshQuotes();
+                      }}
+                      className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 text-left text-xs font-medium text-[#f4ede3] hover:bg-white/[0.06] disabled:opacity-50 transition cursor-pointer"
+                    >
+                      <RefreshCw
+                        className={`h-3.5 w-3.5 shrink-0 text-[#7ab093] ${
+                          isQuotesLoading ? 'animate-spin' : ''
+                        }`}
+                      />
+                      <span className="truncate">Kurse aktualisieren</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     disabled={isFxLoading}
@@ -802,6 +1101,23 @@ export const PortfolioTrackerCard: React.FC<PortfolioTrackerCardProps> = ({
               text="Öffnet eine kompakte Fokus-Liste aller Positionen: Neue Kurse eintippen, mit Enter zur nächsten Zeile springen und optional direkt einen Stichtag im Vermögensverlauf speichern."
             />
           </div>
+          )}
+
+          {hasPositions && hasActiveAutoQuotes && (
+            <button
+              type="button"
+              onClick={handleManualRefreshQuotes}
+              disabled={isQuotesLoading || Date.now() < quoteCooldownUntil}
+              title="Automatische EUR-Kurse über /api/quotes aktualisieren (ca. 15 Min. verzögert)"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#7ab093]/35 bg-[#7ab093]/[0.08] px-3 text-xs font-medium text-[#efe7dd]/90 hover:border-[#7ab093]/65 hover:text-[#7ab093] disabled:opacity-55 disabled:cursor-not-allowed transition cursor-pointer whitespace-nowrap"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 shrink-0 text-[#7ab093] ${
+                  isQuotesLoading ? 'animate-spin' : ''
+                }`}
+              />
+              <span>{isQuotesLoading ? 'Aktualisiere…' : 'Kurse aktualisieren'}</span>
+            </button>
           )}
 
           {hasPositions && (!isEditingFx ? (
@@ -887,6 +1203,24 @@ export const PortfolioTrackerCard: React.FC<PortfolioTrackerCardProps> = ({
           ))}
         </div>
       </div>
+
+      {hasPositions && hasActiveAutoQuotes && (
+        <div className="wb-no-print -mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#efe7dd]/60 tabular-nums">
+          <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#7ab093] shrink-0" aria-hidden="true" />
+            <span>
+              Kurse ca. 15 Min. verzögert · Stand:{' '}
+              {formatBerlinTimeLabel(
+                latestAutoQuoteInfo.latestTradeSec ?? latestAutoQuoteInfo.latestIso
+              )}{' '}
+              · Data by Sparcero
+            </span>
+          </span>
+          {quoteStatusMsg && (
+            <span className="text-[#e0937a]">{quoteStatusMsg}</span>
+          )}
+        </div>
+      )}
 
       {hasPositions && fxStatusMsg && (
         <p className="wb-no-print -mt-3 text-[11px] text-[#e0937a] tabular-nums">
@@ -2250,6 +2584,28 @@ export const PortfolioTrackerCard: React.FC<PortfolioTrackerCardProps> = ({
                           ? `${formatSignedEuroDe(gainEuro)} (${formatSignedPctDe(gainPct)})`
                           : '–'}
                       </span>
+                      {typeof position.dayChangePct === 'number' &&
+                      Number.isFinite(position.dayChangePct) ? (
+                        <span
+                          className={`mt-0.5 block text-[10px] font-medium leading-tight ${
+                            position.dayChangePct >= 0
+                              ? STATUS_POSITIVE.text
+                              : STATUS_CAUTION.text
+                          }`}
+                        >
+                          Tag {formatSignedPctDe(position.dayChangePct, 2)}
+                        </span>
+                      ) : position.quoteStatus === 'no_eur_price' ||
+                        position.quoteStatus === 'percent_unit' ? (
+                        <span className="mt-0.5 block text-[10px] text-[#efe7dd]/50 leading-tight">
+                          Nicht als EUR-Stückkurs verfügbar
+                        </span>
+                      ) : position.quoteStatus === 'missing' ||
+                        position.quoteStatus === 'error' ? (
+                        <span className="mt-0.5 block text-[10px] text-[#efe7dd]/50 leading-tight">
+                          Letzter bekannter Stand
+                        </span>
+                      ) : null}
                     </div>
                     <ChevronRight className="h-4 w-4 shrink-0 text-[#efe7dd]/35" />
                   </div>
@@ -2460,13 +2816,50 @@ export const PortfolioTrackerCard: React.FC<PortfolioTrackerCardProps> = ({
                         </span>
                         <span className="block text-[10.5px] text-[#efe7dd]/55">
                           {position.inputMode === 'units'
-                            ? `${formatPriceWithCurrency(
-                                position.currentPrice,
-                                position.priceCurrency
-                              )} · `
+                            ? position.currentPrice && position.currentPrice > 0
+                              ? `${formatPriceWithCurrency(
+                                  position.currentPrice,
+                                  position.priceCurrency
+                                )}${
+                                  position.exchangeMic && position.priceSource === 'api'
+                                    ? ` (${position.exchangeMic})`
+                                    : ''
+                                } · `
+                              : isQuotesLoading &&
+                                  position.quoteSource !== 'manual' &&
+                                  !position.quoteStatus
+                                ? 'Kurs lädt… · '
+                                : '– · '
                             : ''}
-                          Stand {formatIsoDateDe(position.lastUpdatedAt)}
+                          Stand{' '}
+                          {position.lastQuoteAt && position.priceSource === 'api'
+                            ? formatBerlinTimeLabel(
+                                position.lastQuoteTradeAt ?? position.lastQuoteAt
+                              )
+                            : formatIsoDateDe(position.lastUpdatedAt)}
                         </span>
+                        {typeof position.dayChangePct === 'number' &&
+                        Number.isFinite(position.dayChangePct) ? (
+                          <span
+                            className={`block text-[10px] font-medium ${
+                              position.dayChangePct >= 0
+                                ? STATUS_POSITIVE.text
+                                : STATUS_CAUTION.text
+                            }`}
+                          >
+                            Tag {formatSignedPctDe(position.dayChangePct, 2)}
+                          </span>
+                        ) : position.quoteStatus === 'no_eur_price' ||
+                          position.quoteStatus === 'percent_unit' ? (
+                          <span className="block text-[10px] text-[#efe7dd]/50">
+                            Nicht als EUR-Stückkurs verfügbar
+                          </span>
+                        ) : position.quoteStatus === 'missing' ||
+                          position.quoteStatus === 'error' ? (
+                          <span className="block text-[10px] text-[#efe7dd]/50">
+                            Letzter bekannter Stand
+                          </span>
+                        ) : null}
                       </td>
 
                       {/* 5. P/L */}

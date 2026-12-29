@@ -27,6 +27,15 @@ import {
   searchCatalog,
 } from '../catalog';
 import { calcPositionMetrics } from '../portfolioMath';
+import {
+  EXCHANGE_OPTIONS,
+  getIsinValidationMessage,
+  isNonSecurityPosition,
+  isValidIsin,
+  normalizeExchangeMic,
+  normalizeIsin,
+} from '../isinUtils';
+import type { ExchangeMic } from '../isinUtils';
 import type {
   AssetKind,
   CatalogAsset,
@@ -162,6 +171,9 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
   const [customName, setCustomName] = useState<string>('');
   const [customTicker, setCustomTicker] = useState<string>('');
   const [customIsin, setCustomIsin] = useState<string>('');
+  const [isinStr, setIsinStr] = useState<string>('');
+  const [exchangeMic, setExchangeMic] = useState<ExchangeMic>('XETR');
+  const [quoteSource, setQuoteSource] = useState<'auto' | 'manual'>('auto');
 
   const [inputMode, setInputMode] = useState<'units' | 'lumpSum'>('units');
   const [unitsStr, setUnitsStr] = useState<string>('');
@@ -194,6 +206,11 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
     setIsManualMode(false);
     // ZWINGEND: Anlagegruppe immer exakt auf asset.wealthGroup setzen (verhindert alten State!)
     setWealthGroup(asset.wealthGroup);
+    const nextIsin = asset.isin ? normalizeIsin(asset.isin) : '';
+    setIsinStr(nextIsin);
+    setExchangeMic('XETR');
+    const nonSec = asset.kind === 'crypto' || asset.kind === 'metal';
+    setQuoteSource(!nonSec && isValidIsin(nextIsin) ? 'auto' : 'manual');
     setOverrideTerStr(formatPrefillDe(asset.terPct, 2, 3));
     setOverrideTdStr(formatPrefillDe(asset.tdPct, 2, 3));
     setDistPolicyVal(asset.distPolicy);
@@ -227,6 +244,16 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
       setCustomName(editingPosition.customName ?? '');
       setCustomTicker(editingPosition.customTicker ?? '');
       setCustomIsin(editingPosition.customIsin ?? '');
+      const initIsin = normalizeIsin(
+        editingPosition.isin ?? editingPosition.customIsin ?? cat?.isin ?? ''
+      );
+      setIsinStr(initIsin);
+      setExchangeMic(normalizeExchangeMic(editingPosition.exchangeMic));
+      const nonSec = isNonSecurityPosition(editingPosition, cat);
+      setQuoteSource(
+        editingPosition.quoteSource ??
+          (!nonSec && isValidIsin(initIsin) ? 'auto' : 'manual')
+      );
       setInputMode(editingPosition.inputMode);
       setUnitsStr(formatDecimalForInput(editingPosition.units, 6));
       setCurrentPriceStr(formatDecimalForInput(editingPosition.currentPrice, 4));
@@ -313,6 +340,9 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
       setCustomName('');
       setCustomTicker('');
       setCustomIsin('');
+      setIsinStr('');
+      setExchangeMic('XETR');
+      setQuoteSource('manual');
       setInputMode('units');
       setUnitsStr('');
       setCurrentPriceStr('');
@@ -490,7 +520,7 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
         ? customTicker.trim().toUpperCase() || undefined
         : undefined,
       customIsin: isManualMode
-        ? customIsin.trim().toUpperCase() || undefined
+        ? (normalizeIsin(isinStr || customIsin) || undefined)
         : undefined,
       wealthGroup,
       inputMode,
@@ -536,8 +566,68 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
       overrideDividendYieldPct: shouldStoreYield ? parsedYield : undefined,
       overrideDividendMonths: shouldStoreMonths ? overrideDivMonths : undefined,
       overrideExpectedReturnPct: shouldStoreReturn ? parsedRet : undefined,
-      lastUpdatedAt: getLocalTodayIso(),
-      priceSource: 'manual',
+      lastUpdatedAt: editingPosition && !changedUnitsPrice && !changedLumpVal
+        ? editingPosition.lastUpdatedAt
+        : getLocalTodayIso(),
+      priceSource:
+        editingPosition && !changedUnitsPrice && !changedLumpVal
+          ? editingPosition.priceSource
+          : quoteSource === 'auto' && isValidIsin(isinStr)
+            ? 'api'
+            : 'manual',
+      ...(isValidIsin(isinStr) ? { isin: normalizeIsin(isinStr) } : {}),
+      ...(isValidIsin(isinStr) &&
+      !isNonSecurityPosition({ wealthGroup }, isManualMode ? undefined : selectedAsset)
+        ? { exchangeMic }
+        : {}),
+      quoteSource:
+        inputMode === 'units' &&
+        isValidIsin(isinStr) &&
+        !isNonSecurityPosition({ wealthGroup }, isManualMode ? undefined : selectedAsset)
+          ? quoteSource
+          : 'manual',
+      lastQuoteAt:
+        editingPosition &&
+        !changedUnitsPrice &&
+        normalizeIsin(isinStr) === normalizeIsin(editingPosition.isin ?? editingPosition.customIsin ?? '') &&
+        exchangeMic === normalizeExchangeMic(editingPosition.exchangeMic)
+          ? editingPosition.lastQuoteAt
+          : undefined,
+      lastQuoteTradeAt:
+        editingPosition &&
+        !changedUnitsPrice &&
+        normalizeIsin(isinStr) === normalizeIsin(editingPosition.isin ?? editingPosition.customIsin ?? '') &&
+        exchangeMic === normalizeExchangeMic(editingPosition.exchangeMic)
+          ? editingPosition.lastQuoteTradeAt
+          : undefined,
+      prevClose:
+        editingPosition &&
+        !changedUnitsPrice &&
+        normalizeIsin(isinStr) === normalizeIsin(editingPosition.isin ?? editingPosition.customIsin ?? '') &&
+        exchangeMic === normalizeExchangeMic(editingPosition.exchangeMic)
+          ? editingPosition.prevClose
+          : undefined,
+      dayChangePct:
+        editingPosition &&
+        !changedUnitsPrice &&
+        normalizeIsin(isinStr) === normalizeIsin(editingPosition.isin ?? editingPosition.customIsin ?? '') &&
+        exchangeMic === normalizeExchangeMic(editingPosition.exchangeMic)
+          ? editingPosition.dayChangePct
+          : undefined,
+      quoteUnit:
+        editingPosition &&
+        !changedUnitsPrice &&
+        normalizeIsin(isinStr) === normalizeIsin(editingPosition.isin ?? editingPosition.customIsin ?? '') &&
+        exchangeMic === normalizeExchangeMic(editingPosition.exchangeMic)
+          ? editingPosition.quoteUnit
+          : undefined,
+      quoteStatus:
+        editingPosition &&
+        !changedUnitsPrice &&
+        normalizeIsin(isinStr) === normalizeIsin(editingPosition.isin ?? editingPosition.customIsin ?? '') &&
+        exchangeMic === normalizeExchangeMic(editingPosition.exchangeMic)
+          ? editingPosition.quoteStatus
+          : undefined,
       note: note.trim() || undefined,
     };
   }, [
@@ -549,6 +639,9 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
     customName,
     customTicker,
     customIsin,
+    isinStr,
+    exchangeMic,
+    quoteSource,
     wealthGroup,
     inputMode,
     unitsStr,
@@ -612,12 +705,36 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
       return;
     }
 
+    const isinErr =
+      !isNonSecurityPosition(
+        { wealthGroup: resolvedWealthGroup },
+        isManualMode ? undefined : targetAsset
+      ) && isinStr.trim()
+        ? getIsinValidationMessage(isinStr)
+        : null;
+    if (isinErr) {
+      setValidationError(isinErr);
+      return;
+    }
+
+    const canAutoFetchWithoutInitialPrice =
+      inputMode === 'units' &&
+      quoteSource === 'auto' &&
+      !isNonSecurityPosition(
+        { wealthGroup: resolvedWealthGroup },
+        isManualMode ? undefined : targetAsset
+      ) &&
+      isValidIsin(isinStr);
+
     if (inputMode === 'units') {
       if (!draftPosition.units || draftPosition.units <= 0) {
         setValidationError('Bitte gib eine gültige Stückzahl größer 0 ein.');
         return;
       }
-      if (!draftPosition.currentPrice || draftPosition.currentPrice <= 0) {
+      if (
+        !canAutoFetchWithoutInitialPrice &&
+        (!draftPosition.currentPrice || draftPosition.currentPrice <= 0)
+      ) {
         setValidationError('Bitte gib einen aktuellen Kurs größer 0 ein.');
         return;
       }
@@ -649,6 +766,9 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
       setCustomName('');
       setCustomTicker('');
       setCustomIsin('');
+      setIsinStr('');
+      setExchangeMic('XETR');
+      setQuoteSource('manual');
       setUnitsStr('');
       setCurrentPriceStr('');
       setAvgBuyPriceStr('');
@@ -1061,9 +1181,21 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
                   </span>
                   <input
                     type="text"
-                    value={customIsin}
-                    onChange={(e) => setCustomIsin(e.target.value)}
-                    placeholder="z. B. IE00..."
+                    value={isinStr || customIsin}
+                    onChange={(e) => {
+                      const val = e.target.value.toUpperCase();
+                      setCustomIsin(val);
+                      setIsinStr(val);
+                      setValidationError('');
+                      const nonSec = isNonSecurityPosition(
+                        { wealthGroup },
+                        isManualMode ? undefined : selectedAsset
+                      );
+                      if (!nonSec && isValidIsin(val) && !editingPosition) {
+                        setQuoteSource('auto');
+                      }
+                    }}
+                    placeholder="z. B. DE0007164600"
                     className="mt-1 min-h-[44px] w-full rounded-xl border border-white/15 bg-[#0b0b0b] px-3 text-sm uppercase text-[#efe7dd] outline-none focus:border-[#e0937a]"
                   />
                 </label>
@@ -1152,9 +1284,21 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
                     </span>
                     <input
                       type="text"
-                      value={customIsin}
-                      onChange={(e) => setCustomIsin(e.target.value)}
-                      placeholder="IE00..."
+                      value={isinStr || customIsin}
+                      onChange={(e) => {
+                        const val = e.target.value.toUpperCase();
+                        setCustomIsin(val);
+                        setIsinStr(val);
+                        setValidationError('');
+                        const nonSec = isNonSecurityPosition(
+                          { wealthGroup },
+                          isManualMode ? undefined : selectedAsset
+                        );
+                        if (!nonSec && isValidIsin(val) && !editingPosition) {
+                          setQuoteSource('auto');
+                        }
+                      }}
+                      placeholder="DE0007164600"
                       className="mt-1 min-h-[44px] w-full rounded-xl border border-white/15 bg-[#0b0b0b] px-3 text-sm uppercase text-[#efe7dd] outline-none focus:border-[#e0937a]"
                     />
                   </label>
@@ -1231,7 +1375,17 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
                 <div>
                   <div className="flex items-center justify-between gap-1">
                     <span className="flex items-center gap-1 text-[11px] font-medium text-[#efe7dd]/75">
-                      <span>Aktueller Kurs *</span>
+                      <span>
+                        {inputMode === 'units' &&
+                        quoteSource === 'auto' &&
+                        !isNonSecurityPosition(
+                          { wealthGroup },
+                          isManualMode ? undefined : selectedAsset
+                        ) &&
+                        isValidIsin(isinStr)
+                          ? 'Aktueller Kurs (auto)'
+                          : 'Aktueller Kurs *'}
+                      </span>
                     </span>
                     <div className="inline-flex rounded-md border border-white/[0.12] bg-[#0b0b0b] text-[10px] font-bold">
                       {(['EUR', 'USD'] as const).map((cur) => (
@@ -1259,11 +1413,24 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
                     aria-label="Aktueller Kurs"
                     value={currentPriceStr}
                     onChange={(e) => {
-                      setCurrentPriceStr(e.target.value);
+                      const nextVal = e.target.value;
+                      setCurrentPriceStr(nextVal);
                       setValidationError('');
+                      if (nextVal.trim() !== '') {
+                        setQuoteSource('manual');
+                      }
                     }}
                     placeholder={
-                      priceCurrency === 'USD' ? 'z. B. 142,50' : 'z. B. 100,00'
+                      quoteSource === 'auto' &&
+                      !isNonSecurityPosition(
+                        { wealthGroup },
+                        isManualMode ? undefined : selectedAsset
+                      ) &&
+                      isValidIsin(isinStr)
+                        ? 'Wird geladen…'
+                        : priceCurrency === 'USD'
+                          ? 'z. B. 142,50'
+                          : 'z. B. 100,00'
                     }
                     className="mt-1 min-h-[44px] w-full rounded-xl border border-white/15 bg-[#0b0b0b] px-3 text-sm tabular-nums text-[#efe7dd] outline-none focus:border-[#e0937a]"
                   />
@@ -1371,6 +1538,128 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
                 </div>
               </div>
             )}
+
+            {/* Optionales ISIN-Feld & Börsenwahl für automatischen EUR-Kursabruf */}
+            {inputMode === 'units' && (() => {
+              const isNonSec = isNonSecurityPosition(
+                { wealthGroup },
+                isManualMode ? undefined : selectedAsset
+              );
+              const isinMessage = !isNonSec ? getIsinValidationMessage(isinStr) : null;
+              const hasValidIsinVal = !isNonSec && isValidIsin(isinStr);
+              return (
+                <div className="rounded-xl border border-white/[0.08] bg-[#14110f] p-3 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium text-[#efe7dd]/75">
+                      Automatischer Kursabruf (EUR, ca. 15 Min. verzögert)
+                    </span>
+                    {hasValidIsinVal && (
+                      <div className="inline-flex rounded-lg border border-white/[0.12] bg-[#0b0b0b] p-0.5 text-[10.5px] font-semibold">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setQuoteSource('auto');
+                            setPriceCurrency('EUR');
+                            setValidationError('');
+                          }}
+                          className={`min-h-[28px] rounded-md px-2.5 transition cursor-pointer ${
+                            quoteSource === 'auto'
+                              ? 'bg-[#7ab093]/20 text-[#7ab093]'
+                              : 'text-[#efe7dd]/55 hover:text-[#efe7dd]'
+                          }`}
+                        >
+                          Auto
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setQuoteSource('manual')}
+                          className={`min-h-[28px] rounded-md px-2.5 transition cursor-pointer ${
+                            quoteSource === 'manual'
+                              ? 'bg-[#e0937a]/20 text-[#e0937a]'
+                              : 'text-[#efe7dd]/55 hover:text-[#efe7dd]'
+                          }`}
+                        >
+                          Manuell
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {isNonSec ? (
+                    <p className="text-[11px] text-[#efe7dd]/60 leading-relaxed">
+                      Automatischer Abruf gilt für Wertpapiere mit Börsen-ISIN in EUR. Spot-Krypto und physische Edelmetalle bleiben im manuellen Modus.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block">
+                            <span className="block text-[10.5px] font-medium text-[#efe7dd]/65 mb-1">
+                              ISIN (optional, 12-stellig)
+                            </span>
+                            <input
+                              type="text"
+                              maxLength={14}
+                              aria-label="ISIN (optional)"
+                              value={isinStr}
+                              onChange={(e) => {
+                                const next = e.target.value.toUpperCase();
+                                setIsinStr(next);
+                                if (isManualMode) setCustomIsin(next);
+                                setValidationError('');
+                                if (isValidIsin(next)) {
+                                  setQuoteSource('auto');
+                                  setPriceCurrency('EUR');
+                                }
+                              }}
+                              placeholder="z. B. DE0007164600"
+                              className="min-h-[44px] w-full rounded-xl border border-white/15 bg-[#0b0b0b] px-3 text-sm uppercase tracking-wide tabular-nums text-[#efe7dd] placeholder:normal-case placeholder:tracking-normal placeholder:text-[#efe7dd]/35 outline-none focus:border-[#e0937a]"
+                            />
+                          </label>
+                        </div>
+
+                        <div>
+                          <span className="block text-[10.5px] font-medium text-[#efe7dd]/65 mb-1">
+                            Börse (EUR-Kursplatz)
+                          </span>
+                          <QuietSelect
+                            ariaLabel="Börse"
+                            sheetTitle="Börse auswählen"
+                            value={exchangeMic}
+                            onChange={(val) =>
+                              setExchangeMic(normalizeExchangeMic(val))
+                            }
+                            options={EXCHANGE_OPTIONS.map((opt) => ({
+                              value: opt.mic,
+                              label: opt.label,
+                            }))}
+                            triggerClassName="bg-[#0b0b0b]"
+                          />
+                        </div>
+                      </div>
+
+                      {isinMessage ? (
+                        <p className={`text-[11px] leading-snug ${STATUS_CAUTION.text}`}>
+                          {isinMessage}
+                        </p>
+                      ) : !hasValidIsinVal ? (
+                        <p className="text-[11px] text-[#efe7dd]/55 leading-snug">
+                          Automatischer Abruf gilt für Wertpapiere mit Börsen-ISIN in EUR.
+                        </p>
+                      ) : quoteSource === 'manual' ? (
+                        <p className="text-[11px] text-[#e0937a]/85 leading-snug">
+                          Manueller Kurs aktiv — automatische Aktualisierung ist für diese Position pausiert.
+                        </p>
+                      ) : (
+                        <p className="text-[11px] text-[#7ab093]/90 leading-snug">
+                          Gültige ISIN erkannt — EUR-Kurs wird automatisch über /api/quotes geladen (Data by Sparcero).
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Mobile Live-Wert-Zeile direkt unter den 2 Pflichtfeldern */}
             <div className="md:hidden flex items-center justify-between gap-2 rounded-xl border border-[#e0937a]/25 bg-[#14110f] px-3 py-2.5 text-xs tabular-nums">

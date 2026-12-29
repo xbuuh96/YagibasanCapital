@@ -209,7 +209,7 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
   const displayName =
     asset?.name ?? position.customName ?? 'Eigene Depot-Position';
   const displayTicker = asset?.ticker ?? position.customTicker ?? 'MANUELL';
-  const displayIsin = asset?.isin ?? position.customIsin;
+  const displayIsin = position.isin ?? asset?.isin ?? position.customIsin;
   const displayWkn = asset?.wkn;
   const isVerified = asset?.dataQuality === 'verified';
   const isEtf = asset

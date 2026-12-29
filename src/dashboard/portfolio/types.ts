@@ -144,6 +144,24 @@ export interface PortfolioPosition {
   histReturnNote?: string;
   lastUpdatedAt: string;
   priceSource: PriceSource;
+  /** Optional: normierte 12-stellige ISIN (ISO 6166) für automatischen EUR-Kursabruf. */
+  isin?: string;
+  /** Optional: Operating-MIC des Börsenplatzes (z. B. XETR, TGAT, XFRA, XSTU, XPAR, XAMS). */
+  exchangeMic?: string;
+  /** Optional: 'auto' erlaubt Hintergrund-Aktualisierung, 'manual' schützt eigene Eingaben. */
+  quoteSource?: 'auto' | 'manual';
+  /** Optional: ISO-Zeitstempel des letzten erfolgreichen /api/quotes-Abrufs. */
+  lastQuoteAt?: string;
+  /** Optional: Unix-Sekunden-Zeitstempel des letzten Handels laut Sparcero (t). */
+  lastQuoteTradeAt?: number;
+  /** Optional: Schlusskurs des letzten abgeschlossenen Handelstags (pcp). */
+  prevClose?: number | null;
+  /** Optional: Tagesveränderung in % (nur gesetzt, wenn t vom heutigen Tag Europe/Berlin). */
+  dayChangePct?: number | null;
+  /** Optional: Kurseinheit ('percent' bei Prozent-Notierung von Anleihen). */
+  quoteUnit?: 'currency' | 'percent';
+  /** Optional: Status des letzten automatischen Abrufs für ruhige Hinweise. */
+  quoteStatus?: 'ok' | 'missing' | 'no_eur_price' | 'percent_unit' | 'error';
   note?: string;
 }
 

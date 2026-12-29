@@ -97,5 +97,207 @@ export const ManualQuoteProvider: QuoteProvider = {
   id: 'manual-zero-cost',
   label: 'Manuell / CSV + EZB-Währungsreferenz (0 €)',
   fetchFxUsdToEur: () => fetchUsdToEurFrankfurter(),
-  // Hier später lizenzierten EOD-API-Proxy /api/quotes andocken
 };
+
+export type SparceroQuoteStatus =
+  | 'ok'
+  | 'missing'
+  | 'no_eur_price'
+  | 'percent_unit';
+
+export interface SparceroQuoteEntry {
+  pair: string;
+  requestedPair: string;
+  isin: string;
+  exchangeMic: string;
+  requestedMic: string;
+  currency: 'EUR' | '' | null;
+  price: number | null;
+  timestamp: number | null;
+  prevClose: number | null;
+  prevCloseTimestamp: number | null;
+  dayChangePct: number | null;
+  unit: 'currency' | 'percent' | null;
+  status: SparceroQuoteStatus;
+  fallbackUsed: boolean;
+}
+
+export interface SparceroQuotesSuccess {
+  ok: true;
+  source: 'sparcero-mifid-ii';
+  attribution: string;
+  delayedMinutes: number;
+  fetchedAt: string;
+  requestedCount: number;
+  quotes: Record<string, SparceroQuoteEntry>;
+  missing: string[];
+  invalid: string[];
+}
+
+export interface SparceroQuotesFailure {
+  ok: false;
+  reason: 'missing_key' | 'unavailable' | 'timeout' | 'http_error';
+  status?: number;
+}
+
+export type SparceroQuotesResult =
+  | SparceroQuotesSuccess
+  | SparceroQuotesFailure;
+
+export const QUOTE_AUTO_REFRESH_INTERVAL_MS = 60 * 60 * 1000;
+export const QUOTE_MANUAL_COOLDOWN_MS = 30 * 1000;
+
+const inFlightQuoteRequests = new Map<string, Promise<SparceroQuotesResult>>();
+
+/**
+ * Ruft EUR-Kurse als Batch über die eigene Vercel-Serverless-Brücke `/api/quotes` ab.
+ * Dedupliziert und sortiert Paare sowie parallel laufende Requests (React StrictMode).
+ * Fällt bei 404/503 (z. B. lokaler Dev-Server ohne `vercel dev`) ruhig ohne App-Fehler zurück.
+ */
+export async function fetchSparceroQuotes(
+  rawPairs: readonly string[],
+  timeoutMs = 10000
+): Promise<SparceroQuotesResult> {
+  if (typeof fetch !== 'function') {
+    return { ok: false, reason: 'unavailable' };
+  }
+
+  const normalizedUnique = Array.from(
+    new Set(
+      rawPairs
+        .map((p) => p.trim().toUpperCase().replace(/\s+/g, ''))
+        .map((p) => (p.startsWith('XETA:') ? `XETR:${p.slice(5)}` : p))
+        .filter((p) => /^[A-Z]{4}:[A-Z0-9]{12}$/.test(p))
+    )
+  ).sort();
+
+  if (normalizedUnique.length === 0) {
+    return { ok: false, reason: 'unavailable' };
+  }
+
+  const requestKey = normalizedUnique.join(',');
+  const existing = inFlightQuoteRequests.get(requestKey);
+  if (existing) {
+    return existing;
+  }
+
+  const task = (async (): Promise<SparceroQuotesResult> => {
+    const controller =
+      typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timerId =
+      controller !== null
+        ? setTimeout(() => {
+            controller.abort();
+          }, timeoutMs)
+        : null;
+
+    try {
+      const url = `/api/quotes?pairs=${encodeURIComponent(requestKey)}`;
+      const response = await fetch(url, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        signal: controller ? controller.signal : undefined,
+      });
+
+      if (response.status === 503) {
+        return { ok: false, reason: 'missing_key', status: 503 };
+      }
+      if (response.status === 404) {
+        return { ok: false, reason: 'unavailable', status: 404 };
+      }
+      if (!response.ok) {
+        return { ok: false, reason: 'http_error', status: response.status };
+      }
+
+      const contentType = response.headers.get('content-type') || '';
+      if (!contentType.toLowerCase().includes('application/json')) {
+        // SPA-Fallback auf localhost liefert index.html (text/html) -> ruhig abfangen
+        return { ok: false, reason: 'unavailable' };
+      }
+
+      const data = (await response.json()) as Partial<SparceroQuotesSuccess>;
+      if (!data || data.ok !== true || !data.quotes || typeof data.quotes !== 'object') {
+        return { ok: false, reason: 'http_error', status: response.status };
+      }
+
+      return {
+        ok: true,
+        source: 'sparcero-mifid-ii',
+        attribution:
+          typeof data.attribution === 'string' && data.attribution.trim()
+            ? data.attribution
+            : 'Data by Sparcero',
+        delayedMinutes:
+          typeof data.delayedMinutes === 'number' ? data.delayedMinutes : 15,
+        fetchedAt:
+          typeof data.fetchedAt === 'string'
+            ? data.fetchedAt
+            : new Date().toISOString(),
+        requestedCount:
+          typeof data.requestedCount === 'number'
+            ? data.requestedCount
+            : normalizedUnique.length,
+        quotes: data.quotes,
+        missing: Array.isArray(data.missing) ? data.missing : [],
+        invalid: Array.isArray(data.invalid) ? data.invalid : [],
+      };
+    } catch (err: unknown) {
+      const isAbort =
+        err instanceof Error &&
+        (err.name === 'AbortError' || err.name === 'TimeoutError');
+      return {
+        ok: false,
+        reason: isAbort ? 'timeout' : 'unavailable',
+      };
+    } finally {
+      if (timerId !== null) {
+        clearTimeout(timerId);
+      }
+      inFlightQuoteRequests.delete(requestKey);
+    }
+  })();
+
+  inFlightQuoteRequests.set(requestKey, task);
+  return task;
+}
+
+export function formatBerlinTimeLabel(
+  isoOrTimestamp: string | number | null | undefined
+): string {
+  if (isoOrTimestamp === null || isoOrTimestamp === undefined) return '–';
+  const date =
+    typeof isoOrTimestamp === 'number'
+      ? new Date(isoOrTimestamp * 1000)
+      : new Date(isoOrTimestamp);
+  if (Number.isNaN(date.getTime())) return '–';
+
+  const todayKey = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Berlin',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+
+  const dateKey = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Berlin',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(date);
+
+  const timePart = new Intl.DateTimeFormat('de-DE', {
+    timeZone: 'Europe/Berlin',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date);
+
+  if (dateKey === todayKey) {
+    return `${timePart} Uhr`;
+  }
+  const datePart = new Intl.DateTimeFormat('de-DE', {
+    timeZone: 'Europe/Berlin',
+    day: '2-digit',
+    month: '2-digit',
+  }).format(date);
+  return `${datePart}, ${timePart} Uhr`;
+}
