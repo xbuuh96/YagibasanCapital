@@ -1,96 +1,18 @@
-// Server-side Vercel Serverless Function bridging the Sparcero MiFID II API v1.0.
+// Server-side Vercel Serverless Function (pure ESM) bridging the Sparcero MiFID II API v1.0.
 // Reads ONLY process.env.SPARCERO_API_KEY and never exposes secrets or stacktraces.
-
-declare const process: { env: Record<string, string | undefined> };
 
 const SPARCERO_BASE_URL = 'https://mifid.sparcero.com/api/1.0';
 const SPARCERO_LAST_PRICES_PC_URL = `${SPARCERO_BASE_URL}/cgi/last-prices-pc/`;
 const MAX_PAIRS = 500;
 const POST_THRESHOLD = 30;
 const UPSTREAM_TIMEOUT_MS = 8000;
-const FALLBACK_MICS: readonly string[] = ['TGAT', 'XFRA'];
+const FALLBACK_MICS = ['TGAT', 'XFRA'];
 const PAIR_REGEX = /^[A-Z]{4}:[A-Z0-9]{12}$/;
 
-export interface ApiRequestLike {
-  method?: string;
-  query?: Record<string, string | string[] | undefined>;
-  body?: unknown;
-  headers?: Record<string, string | string[] | undefined>;
-  url?: string;
-}
-
-export interface ApiResponseLike {
-  status(code: number): ApiResponseLike;
-  setHeader(name: string, value: string): void;
-  json(body: unknown): void;
-  end?(body?: string): void;
-}
-
-export type QuoteEntryStatus =
-  | 'ok'
-  | 'missing'
-  | 'no_eur_price'
-  | 'percent_unit';
-
-export interface NormalizedQuoteResult {
-  pair: string;
-  requestedPair: string;
-  isin: string;
-  exchangeMic: string;
-  requestedMic: string;
-  currency: 'EUR' | '' | null;
-  price: number | null;
-  timestamp: number | null;
-  prevClose: number | null;
-  prevCloseTimestamp: number | null;
-  dayChangePct: number | null;
-  unit: 'currency' | 'percent' | null;
-  status: QuoteEntryStatus;
-  fallbackUsed: boolean;
-}
-
-export interface QuotesApiResponse {
-  ok: true;
-  source: 'sparcero-mifid-ii';
-  attribution: 'Data by Sparcero';
-  delayedMinutes: 15;
-  fetchedAt: string;
-  requestedCount: number;
-  quotes: Record<string, NormalizedQuoteResult>;
-  missing: string[];
-  invalid: string[];
-  normalizedFrom?: Record<string, string>;
-}
-
-export interface SparceroPriceEntry {
-  p?: unknown;
-  t?: unknown;
-  pcp?: unknown;
-  pcpt?: unknown;
-  unit?: unknown;
-}
-
-export type SparceroRawPayload = Record<
-  string,
-  Record<string, Record<string, SparceroPriceEntry | undefined> | undefined> | undefined
->;
-
-interface CachedEntry {
-  etag: string;
-  payload: QuotesApiResponse;
-  expiresAtMs: number;
-  cacheControl: string;
-}
-
-const memoryCache = new Map<string, CachedEntry>();
+const memoryCache = new Map();
 const MAX_CACHE_ENTRIES = 128;
 
-export function getBerlinParts(date: Date): {
-  dateKey: string;
-  weekday: string;
-  hour: number;
-  minute: number;
-} {
+export function getBerlinParts(date) {
   const dateKey = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Europe/Berlin',
     year: 'numeric',
@@ -117,10 +39,7 @@ export function getBerlinParts(date: Date): {
   return { dateKey, weekday, hour, minute };
 }
 
-export function resolveCacheControl(now: Date = new Date()): {
-  header: string;
-  ttlSeconds: number;
-} {
+export function resolveCacheControl(now = new Date()) {
   const { weekday, hour } = getBerlinParts(now);
   const isWeekday =
     weekday === 'Mon' ||
@@ -142,11 +61,11 @@ export function resolveCacheControl(now: Date = new Date()): {
 }
 
 export function computeDayChangePct(
-  price: number,
-  prevClose: unknown,
-  tradeTimestampSec: number | null,
-  now: Date = new Date()
-): number | null {
+  price,
+  prevClose,
+  tradeTimestampSec,
+  now = new Date()
+) {
   if (
     typeof price !== 'number' ||
     !Number.isFinite(price) ||
@@ -172,11 +91,7 @@ export function computeDayChangePct(
   return Math.round(pct * 10000) / 10000;
 }
 
-export function normalizePair(raw: string): {
-  raw: string;
-  normalized: string | null;
-  wasXetaNormalized: boolean;
-} {
+export function normalizePair(raw) {
   const trimmed = raw.trim().toUpperCase().replace(/\s+/g, '');
   if (!trimmed) {
     return { raw: '', normalized: null, wasXetaNormalized: false };
@@ -197,10 +112,7 @@ export function normalizePair(raw: string): {
   return { raw: trimmed, normalized: candidate, wasXetaNormalized };
 }
 
-function getHeaderValue(
-  headers: Record<string, string | string[] | undefined> | undefined,
-  name: string
-): string | undefined {
+function getHeaderValue(headers, name) {
   if (!headers) return undefined;
   const lower = name.toLowerCase();
   for (const key of Object.keys(headers)) {
@@ -212,10 +124,10 @@ function getHeaderValue(
   return undefined;
 }
 
-function extractRawPairs(req: ApiRequestLike): string[] {
+function extractRawPairs(req) {
   const method = (req.method || 'GET').toUpperCase();
   if (method === 'POST') {
-    let bodyObj: unknown = req.body;
+    let bodyObj = req.body;
     if (typeof bodyObj === 'string') {
       try {
         bodyObj = JSON.parse(bodyObj);
@@ -224,9 +136,9 @@ function extractRawPairs(req: ApiRequestLike): string[] {
       }
     }
     if (bodyObj && typeof bodyObj === 'object') {
-      const maybePairs = (bodyObj as { pairs?: unknown }).pairs;
+      const maybePairs = bodyObj.pairs;
       if (Array.isArray(maybePairs)) {
-        return maybePairs.filter((p): p is string => typeof p === 'string');
+        return maybePairs.filter((p) => typeof p === 'string');
       }
       if (typeof maybePairs === 'string') {
         return maybePairs.split(',');
@@ -245,7 +157,7 @@ function extractRawPairs(req: ApiRequestLike): string[] {
     }
   }
   if (Array.isArray(pairsParam)) {
-    return pairsParam.reduce<string[]>((acc, v) => acc.concat(v.split(',')), []);
+    return pairsParam.reduce((acc, v) => acc.concat(v.split(',')), []);
   }
   if (typeof pairsParam === 'string') {
     return pairsParam.split(',');
@@ -253,7 +165,7 @@ function extractRawPairs(req: ApiRequestLike): string[] {
   return [];
 }
 
-function parseFinitePositive(val: unknown): number | null {
+function parseFinitePositive(val) {
   if (typeof val === 'number' && Number.isFinite(val) && val > 0) return val;
   if (typeof val === 'string' && val.trim() !== '') {
     const n = Number(val);
@@ -263,14 +175,14 @@ function parseFinitePositive(val: unknown): number | null {
 }
 
 function parseVenueBuckets(
-  requestedPair: string,
-  isin: string,
-  actualMic: string,
-  requestedMic: string,
-  buckets: Record<string, SparceroPriceEntry | undefined> | undefined,
-  fallbackUsed: boolean,
-  now: Date
-): NormalizedQuoteResult | null {
+  requestedPair,
+  isin,
+  actualMic,
+  requestedMic,
+  buckets,
+  fallbackUsed,
+  now
+) {
   if (!buckets || typeof buckets !== 'object') return null;
   const currencyKeys = Object.keys(buckets);
   if (currencyKeys.length === 0) return null;
@@ -373,29 +285,34 @@ function parseVenueBuckets(
 }
 
 export function parseSparceroPayload(
-  requestedPairs: string[],
-  primaryPayload: SparceroRawPayload,
-  fallbackPayload: SparceroRawPayload | null = null,
-  now: Date = new Date()
-): {
-  quotes: Record<string, NormalizedQuoteResult>;
-  missing: string[];
-  missingXetrIsins: string[];
-} {
-  const quotes: Record<string, NormalizedQuoteResult> = {};
-  const missing: string[] = [];
-  const missingXetrIsins: string[] = [];
+  requestedPairs,
+  primaryPayload,
+  fallbackPayload = null,
+  now = new Date()
+) {
+  const quotes = {};
+  const missing = [];
+  const missingXetrIsins = [];
 
   for (const pair of requestedPairs) {
     const sep = pair.indexOf(':');
     const requestedMic = pair.slice(0, sep);
     const isin = pair.slice(sep + 1);
 
-    const byIsin = primaryPayload && typeof primaryPayload === 'object'
-      ? primaryPayload[isin]
-      : undefined;
+    const byIsin =
+      primaryPayload && typeof primaryPayload === 'object'
+        ? primaryPayload[isin]
+        : undefined;
     const primaryResult = byIsin
-      ? parseVenueBuckets(pair, isin, requestedMic, requestedMic, byIsin[requestedMic], false, now)
+      ? parseVenueBuckets(
+          pair,
+          isin,
+          requestedMic,
+          requestedMic,
+          byIsin[requestedMic],
+          false,
+          now
+        )
       : null;
 
     if (primaryResult) {
@@ -405,8 +322,8 @@ export function parseSparceroPayload(
 
     if (fallbackPayload && requestedMic === 'XETR') {
       const fbByIsin = fallbackPayload[isin];
-      let resolvedFallback: NormalizedQuoteResult | null = null;
-      let firstNonOkFallback: NormalizedQuoteResult | null = null;
+      let resolvedFallback = null;
+      let firstNonOkFallback = null;
 
       if (fbByIsin && typeof fbByIsin === 'object') {
         for (const fbMic of FALLBACK_MICS) {
@@ -449,7 +366,7 @@ export function parseSparceroPayload(
   return { quotes, missing, missingXetrIsins };
 }
 
-function computeWeakEtag(str: string): string {
+function computeWeakEtag(str) {
   // Fast deterministic FNV-1a 32-bit hash for weak HTTP ETag without Node crypto dependency
   let h = 2166136261;
   for (let i = 0; i < str.length; i++) {
@@ -459,10 +376,7 @@ function computeWeakEtag(str: string): string {
   return `W/"${(h >>> 0).toString(16)}-${str.length}"`;
 }
 
-async function fetchSparceroBatch(
-  pairs: string[],
-  apiKey: string
-): Promise<SparceroRawPayload> {
+async function fetchSparceroBatch(pairs, apiKey) {
   // Safety guard: never allow segment code XETA to reach Sparcero
   const safePairs = pairs
     .map((p) => (p.startsWith('XETA:') ? `XETR:${p.slice(5)}` : p))
@@ -492,25 +406,22 @@ async function fetchSparceroBatch(
     });
 
     if (!response.ok) {
-      const err = new Error('upstream_http_error') as Error & { status?: number };
+      const err = new Error('upstream_http_error');
       err.status = response.status;
       throw err;
     }
 
-    const data = (await response.json()) as unknown;
+    const data = await response.json();
     if (!data || typeof data !== 'object' || Array.isArray(data)) {
       return {};
     }
-    return data as SparceroRawPayload;
+    return data;
   } finally {
     clearTimeout(timeoutId);
   }
 }
 
-export default async function handler(
-  req: ApiRequestLike,
-  res: ApiResponseLike
-): Promise<void> {
+export default async function handler(req, res) {
   const method = (req.method || 'GET').toUpperCase();
 
   if (method === 'OPTIONS') {
@@ -533,9 +444,9 @@ export default async function handler(
   }
 
   const rawList = extractRawPairs(req);
-  const invalidSet = new Set<string>();
-  const uniquePairsSet = new Set<string>();
-  const normalizedFrom: Record<string, string> = {};
+  const invalidSet = new Set();
+  const uniquePairsSet = new Set();
+  const normalizedFrom = {};
 
   for (const item of rawList) {
     const resPair = normalizePair(item);
@@ -589,7 +500,7 @@ export default async function handler(
         else res.json(undefined);
         return;
       }
-      const responsePayload: QuotesApiResponse =
+      const responsePayload =
         Object.keys(normalizedFrom).length > 0
           ? { ...cached.payload, normalizedFrom }
           : cached.payload;
@@ -604,7 +515,7 @@ export default async function handler(
 
     let finalParsed = firstPass;
     if (firstPass.missingXetrIsins.length > 0) {
-      const fallbackPairs: string[] = [];
+      const fallbackPairs = [];
       for (const isin of firstPass.missingXetrIsins) {
         for (const fbMic of FALLBACK_MICS) {
           if (fallbackPairs.length < MAX_PAIRS) {
@@ -627,7 +538,7 @@ export default async function handler(
       }
     }
 
-    const basePayload: QuotesApiResponse = {
+    const basePayload = {
       ok: true,
       source: 'sparcero-mifid-ii',
       attribution: 'Data by Sparcero',
@@ -666,12 +577,12 @@ export default async function handler(
       res.setHeader('Cache-Control', 'no-store');
     }
 
-    const responsePayload: QuotesApiResponse =
+    const responsePayload =
       Object.keys(normalizedFrom).length > 0
         ? { ...basePayload, normalizedFrom }
         : basePayload;
     res.status(200).json(responsePayload);
-  } catch (err: unknown) {
+  } catch (err) {
     res.setHeader('Cache-Control', 'no-store');
     const isAbort =
       err instanceof Error &&
@@ -682,7 +593,7 @@ export default async function handler(
     }
     const statusCandidate =
       err && typeof err === 'object' && 'status' in err
-        ? Number((err as { status?: unknown }).status)
+        ? Number(err.status)
         : undefined;
     const safeUpstreamStatus =
       typeof statusCandidate === 'number' &&
