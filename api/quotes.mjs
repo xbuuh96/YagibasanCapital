@@ -6,7 +6,21 @@ const SPARCERO_LAST_PRICES_PC_URL = `${SPARCERO_BASE_URL}/cgi/last-prices-pc/`;
 const MAX_PAIRS = 500;
 const POST_THRESHOLD = 30;
 const UPSTREAM_TIMEOUT_MS = 8000;
-const FALLBACK_MICS = ['TGAT', 'XFRA'];
+const FALLBACK_MICS = [
+  'XETR',
+  'TGAT',
+  'XMUN', // Gettex
+  'LSSI', // Lang & Schwarz
+  'XFRA',
+  'XSTU',
+  'XDUS',
+  'XHAM',
+  'XHAN',
+];
+const FALLBACK_MIC_RANK = new Map(FALLBACK_MICS.map((mic, idx) => [mic, idx]));
+const CLOSED_MICS = new Set(['XBER']); // geschlossen seit 01.01.2026
+const LOW_PRIORITY_MICS = new Set(['XOFF', 'SINT']); // OTC / SI nur nachrangig
+const ISIN_REGEX = /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/;
 const PAIR_REGEX = /^[A-Z]{4}:[A-Z0-9]{12}$/;
 
 const memoryCache = new Map();
@@ -284,6 +298,67 @@ function parseVenueBuckets(
   return null;
 }
 
+function compareFallbackCandidates(a, b) {
+  const aLow = LOW_PRIORITY_MICS.has(a.exchangeMic) ? 1 : 0;
+  const bLow = LOW_PRIORITY_MICS.has(b.exchangeMic) ? 1 : 0;
+  if (aLow !== bLow) return aLow - bLow;
+
+  const aRank = FALLBACK_MIC_RANK.get(a.exchangeMic) ?? 999;
+  const bRank = FALLBACK_MIC_RANK.get(b.exchangeMic) ?? 999;
+  if (aRank !== bRank) return aRank - bRank;
+
+  const aTs = typeof a.timestamp === 'number' && Number.isFinite(a.timestamp) ? a.timestamp : 0;
+  const bTs = typeof b.timestamp === 'number' && Number.isFinite(b.timestamp) ? b.timestamp : 0;
+  if (bTs !== aTs) return bTs - aTs;
+
+  return a.exchangeMic.localeCompare(b.exchangeMic);
+}
+
+function pickBestFallbackQuote(pair, isin, requestedMic, fbByIsin, now) {
+  if (!fbByIsin || typeof fbByIsin !== 'object') return null;
+
+  const eurOk = [];
+  const percentOnly = [];
+  const noEurOnly = [];
+
+  for (const rawMic of Object.keys(fbByIsin)) {
+    const mic = rawMic.trim().toUpperCase();
+    if (!mic || mic.length !== 4 || CLOSED_MICS.has(mic)) continue;
+
+    const parsed = parseVenueBuckets(
+      pair,
+      isin,
+      mic,
+      requestedMic,
+      fbByIsin[rawMic],
+      true,
+      now
+    );
+    if (!parsed) continue;
+    if (parsed.status === 'ok' && parsed.currency === 'EUR') {
+      eurOk.push(parsed);
+    } else if (parsed.status === 'percent_unit') {
+      percentOnly.push(parsed);
+    } else if (parsed.status === 'no_eur_price') {
+      noEurOnly.push(parsed);
+    }
+  }
+
+  if (eurOk.length > 0) {
+    eurOk.sort(compareFallbackCandidates);
+    return eurOk[0];
+  }
+  if (percentOnly.length > 0) {
+    percentOnly.sort(compareFallbackCandidates);
+    return percentOnly[0];
+  }
+  if (noEurOnly.length > 0) {
+    noEurOnly.sort(compareFallbackCandidates);
+    return noEurOnly[0];
+  }
+  return null;
+}
+
 export function parseSparceroPayload(
   requestedPairs,
   primaryPayload,
@@ -293,6 +368,7 @@ export function parseSparceroPayload(
   const quotes = {};
   const missing = [];
   const missingXetrIsins = [];
+  const missingFallbackIsinsSet = new Set();
 
   for (const pair of requestedPairs) {
     const sep = pair.indexOf(':');
@@ -320,50 +396,33 @@ export function parseSparceroPayload(
       continue;
     }
 
-    if (fallbackPayload && requestedMic === 'XETR') {
-      const fbByIsin = fallbackPayload[isin];
-      let resolvedFallback = null;
-      let firstNonOkFallback = null;
-
-      if (fbByIsin && typeof fbByIsin === 'object') {
-        for (const fbMic of FALLBACK_MICS) {
-          const parsed = parseVenueBuckets(
-            pair,
-            isin,
-            fbMic,
-            requestedMic,
-            fbByIsin[fbMic],
-            true,
-            now
-          );
-          if (!parsed) continue;
-          if (parsed.status === 'ok') {
-            resolvedFallback = parsed;
-            break;
-          }
-          if (!firstNonOkFallback) {
-            firstNonOkFallback = parsed;
-          }
-        }
-      }
-
+    if (fallbackPayload && typeof fallbackPayload === 'object') {
+      const resolvedFallback = pickBestFallbackQuote(
+        pair,
+        isin,
+        requestedMic,
+        fallbackPayload[isin],
+        now
+      );
       if (resolvedFallback) {
         quotes[pair] = resolvedFallback;
-        continue;
-      }
-      if (firstNonOkFallback) {
-        quotes[pair] = firstNonOkFallback;
         continue;
       }
     }
 
     missing.push(pair);
+    missingFallbackIsinsSet.add(isin);
     if (requestedMic === 'XETR') {
       missingXetrIsins.push(isin);
     }
   }
 
-  return { quotes, missing, missingXetrIsins };
+  return {
+    quotes,
+    missing,
+    missingXetrIsins,
+    missingFallbackIsins: Array.from(missingFallbackIsinsSet),
+  };
 }
 
 function computeWeakEtag(str) {
@@ -402,6 +461,56 @@ async function fetchSparceroBatch(pairs, apiKey) {
         ...(usePost ? { 'Content-Type': 'application/json' } : {}),
       },
       body: usePost ? JSON.stringify({ pairs: safePairs }) : undefined,
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      const err = new Error('upstream_http_error');
+      err.status = response.status;
+      throw err;
+    }
+
+    const data = await response.json();
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      return {};
+    }
+    return data;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+async function fetchSparceroIsinsBatch(isins, apiKey) {
+  const safeIsins = Array.from(
+    new Set(
+      isins
+        .map((i) => String(i ?? '').trim().toUpperCase())
+        .filter((i) => ISIN_REGEX.test(i))
+    )
+  ).slice(0, MAX_PAIRS);
+
+  if (safeIsins.length === 0) return {};
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => {
+    controller.abort();
+  }, UPSTREAM_TIMEOUT_MS);
+
+  try {
+    const usePost = safeIsins.length > POST_THRESHOLD;
+    const url = usePost
+      ? SPARCERO_LAST_PRICES_PC_URL
+      : `${SPARCERO_LAST_PRICES_PC_URL}?isins=${encodeURIComponent(safeIsins.join(','))}`;
+
+    const response = await fetch(url, {
+      method: usePost ? 'POST' : 'GET',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Accept-Encoding': 'gzip',
+        Accept: 'application/json',
+        ...(usePost ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: usePost ? JSON.stringify({ isins: safeIsins }) : undefined,
       signal: controller.signal,
     });
 
@@ -514,27 +623,20 @@ export default async function handler(req, res) {
     const firstPass = parseSparceroPayload(sortedPairs, primaryPayload, null, now);
 
     let finalParsed = firstPass;
-    if (firstPass.missingXetrIsins.length > 0) {
-      const fallbackPairs = [];
-      for (const isin of firstPass.missingXetrIsins) {
-        for (const fbMic of FALLBACK_MICS) {
-          if (fallbackPairs.length < MAX_PAIRS) {
-            fallbackPairs.push(`${fbMic}:${isin}`);
-          }
-        }
-      }
-      if (fallbackPairs.length > 0) {
-        try {
-          const fallbackPayload = await fetchSparceroBatch(fallbackPairs, apiKey);
-          finalParsed = parseSparceroPayload(
-            sortedPairs,
-            primaryPayload,
-            fallbackPayload,
-            now
-          );
-        } catch {
-          // Keep primary result cleanly if fallback venue lookup times out or fails
-        }
+    if (firstPass.missingFallbackIsins.length > 0) {
+      try {
+        const fallbackPayload = await fetchSparceroIsinsBatch(
+          firstPass.missingFallbackIsins,
+          apiKey
+        );
+        finalParsed = parseSparceroPayload(
+          sortedPairs,
+          primaryPayload,
+          fallbackPayload,
+          now
+        );
+      } catch {
+        // Keep primary result cleanly if all-venue fallback lookup times out or fails
       }
     }
 

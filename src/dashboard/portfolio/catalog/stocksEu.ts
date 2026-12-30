@@ -45,6 +45,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-sie',
     ticker: 'SIE',
+
+    isin: 'DE0007236101',
     name: 'Siemens AG',
     shortName: 'Siemens',
     sectorLabel: 'Industrie, Automatisierung & Infrastruktur',
@@ -75,6 +77,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-muv2',
     ticker: 'MUV2',
+
+    isin: 'DE0008430026',
     name: 'Münchener Rückversicherungs-Gesellschaft AG',
     shortName: 'Münchener Rück',
     sectorLabel: 'Rückversicherung',
@@ -88,6 +92,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-dte',
     ticker: 'DTE',
+
+    isin: 'DE0005557508',
     name: 'Deutsche Telekom AG',
     shortName: 'Deutsche Telekom',
     sectorLabel: 'Telekommunikation',
@@ -101,6 +107,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-air',
     ticker: 'AIR',
+
+    isin: 'NL0000235190',
     name: 'Airbus SE',
     shortName: 'Airbus',
     country: 'NL',
@@ -114,6 +122,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-rhm',
     ticker: 'RHM',
+
+    isin: 'DE0007030009',
     name: 'Rheinmetall AG',
     shortName: 'Rheinmetall',
     sectorLabel: 'Verteidigung & Sicherheitstechnik',
@@ -126,6 +136,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-enr',
     ticker: 'ENR',
+
+    isin: 'DE000ENER6Y0',
     name: 'Siemens Energy AG',
     shortName: 'Siemens Energy',
     sectorLabel: 'Energietechnik & Stromnetze',
@@ -137,6 +149,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-shl',
     ticker: 'SHL',
+
+    isin: 'DE000SHL1006',
     name: 'Siemens Healthineers AG',
     shortName: 'Siemens Healthineers',
     sectorLabel: 'Medizintechnik & Bildgebung',
@@ -149,6 +163,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-dbk',
     ticker: 'DBK',
+
+    isin: 'DE0005140008',
     name: 'Deutsche Bank AG',
     shortName: 'Deutsche Bank',
     sectorLabel: 'Banken',
@@ -161,6 +177,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-cbk',
     ticker: 'CBK',
+
+    isin: 'DE000CBK1001',
     name: 'Commerzbank AG',
     shortName: 'Commerzbank',
     sectorLabel: 'Banken',
@@ -173,6 +191,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-db1',
     ticker: 'DB1',
+
+    isin: 'DE0005810055',
     name: 'Deutsche Börse AG',
     shortName: 'Deutsche Börse',
     sectorLabel: 'Börsenbetreiber & Marktinfrastruktur',
@@ -185,6 +205,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-hnr1',
     ticker: 'HNR1',
+
+    isin: 'DE0008402215',
     name: 'Hannover Rück SE',
     shortName: 'Hannover Rück',
     sectorLabel: 'Rückversicherung',
@@ -197,6 +219,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-mbg',
     ticker: 'MBG',
+
+    isin: 'DE0007100000',
     name: 'Mercedes-Benz Group AG',
     shortName: 'Mercedes-Benz',
     sectorLabel: 'Automobil',
@@ -209,6 +233,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-bmw',
     ticker: 'BMW',
+
+    isin: 'DE0005190003',
     name: 'Bayerische Motoren Werke AG',
     shortName: 'BMW',
     sectorLabel: 'Automobil',
@@ -221,6 +247,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-vow3',
     ticker: 'VOW3',
+
+    isin: 'DE0007664039',
     name: 'Volkswagen AG Vorzugsaktie',
     shortName: 'Volkswagen Vz.',
     sectorLabel: 'Automobil',
@@ -233,6 +261,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-p911',
     ticker: 'P911',
+
+    isin: 'DE000PAG9113',
     name: 'Dr. Ing. h.c. F. Porsche AG Vorzugsaktie',
     shortName: 'Porsche AG',
     sectorLabel: 'Sportwagen & Automobil',
@@ -245,6 +275,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-pah3',
     ticker: 'PAH3',
+
+    isin: 'DE000PAH0038',
     name: 'Porsche Automobil Holding SE',
     shortName: 'Porsche SE',
     sectorLabel: 'Automobil-Holding',
@@ -257,6 +289,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-dtg',
     ticker: 'DTG',
+
+    isin: 'DE000DTR0CK8',
     name: 'Daimler Truck Holding AG',
     shortName: 'Daimler Truck',
     sectorLabel: 'Nutzfahrzeuge',
@@ -269,6 +303,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-con',
     ticker: 'CON',
+
+    isin: 'DE0005439004',
     name: 'Continental AG',
     shortName: 'Continental',
     sectorLabel: 'Reifen & Automobilzulieferer',
@@ -309,6 +345,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-mrk',
     ticker: 'MRK.DE',
+
+    isin: 'DE0006599905',
     altTickers: ['MRK', '659990'],
     name: 'Merck KGaA',
     shortName: 'Merck KGaA',
@@ -322,6 +360,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-bei',
     ticker: 'BEI',
+
+    isin: 'DE0005200000',
     name: 'Beiersdorf AG',
     shortName: 'Beiersdorf',
     sectorLabel: 'Hautpflege & Basiskonsum',
@@ -334,6 +374,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-hen3',
     ticker: 'HEN3',
+
+    isin: 'DE0006048432',
     name: 'Henkel AG & Co. KGaA Vorzugsaktie',
     shortName: 'Henkel Vz.',
     sectorLabel: 'Konsumgüter & Klebstoffe',
@@ -346,6 +388,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-ads',
     ticker: 'ADS',
+
+    isin: 'DE000A1EWWW0',
     name: 'adidas AG',
     shortName: 'Adidas',
     sectorLabel: 'Sportartikel',
@@ -358,6 +402,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-dhl',
     ticker: 'DHL',
+
+    isin: 'DE0005552004',
     altTickers: ['DPW'],
     name: 'DHL Group (Deutsche Post AG)',
     shortName: 'DHL Group',
@@ -371,6 +417,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-eoan',
     ticker: 'EOAN',
+
+    isin: 'DE000ENAG999',
     name: 'E.ON SE',
     shortName: 'E.ON',
     sectorLabel: 'Energienetze & Versorgung',
@@ -383,6 +431,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-rwe',
     ticker: 'RWE',
+
+    isin: 'DE0007037129',
     name: 'RWE AG',
     shortName: 'RWE',
     sectorLabel: 'Energieerzeugung & Erneuerbare',
@@ -395,6 +445,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-hei',
     ticker: 'HEI',
+
+    isin: 'DE0006047004',
     name: 'Heidelberg Materials AG',
     shortName: 'Heidelberg Materials',
     sectorLabel: 'Baustoffe & Zement',
@@ -407,6 +459,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-fre',
     ticker: 'FRE',
+
+    isin: 'DE000FRE5EN2',
     name: 'Fresenius SE & Co. KGaA',
     shortName: 'Fresenius',
     sectorLabel: 'Kliniken & Gesundheitsversorgung',
@@ -419,6 +473,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-fme',
     ticker: 'FME',
+
+    isin: 'DE0005785802',
     name: 'Fresenius Medical Care AG',
     shortName: 'Fresenius Medical Care',
     sectorLabel: 'Dialyse & Medizintechnik',
@@ -431,6 +487,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-ifx',
     ticker: 'IFX',
+
+    isin: 'DE0006231004',
     name: 'Infineon Technologies AG',
     shortName: 'Infineon',
     sectorLabel: 'Leistungs- & Automobil-Halbleiter',
@@ -443,6 +501,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-mtx',
     ticker: 'MTX',
+
+    isin: 'DE000A0D9PT0',
     name: 'MTU Aero Engines AG',
     shortName: 'MTU Aero Engines',
     sectorLabel: 'Flugzeugtriebwerke',
@@ -455,6 +515,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-vna',
     ticker: 'VNA',
+
+    isin: 'DE000A1ML7J1',
     name: 'Vonovia SE',
     shortName: 'Vonovia',
     sectorLabel: 'Wohnimmobilien',
@@ -467,6 +529,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-bnr',
     ticker: 'BNR',
+
+    isin: 'DE000A1DAHH0',
     name: 'Brenntag SE',
     shortName: 'Brenntag',
     sectorLabel: 'Chemiedistribution',
@@ -479,6 +543,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-sy1',
     ticker: 'SY1',
+
+    isin: 'DE000SYM9999',
     name: 'Symrise AG',
     shortName: 'Symrise',
     sectorLabel: 'Duft- & Geschmacksstoffe',
@@ -491,6 +557,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-srt3',
     ticker: 'SRT3',
+
+    isin: 'DE0007165631',
     name: 'Sartorius AG Vorzugsaktie',
     shortName: 'Sartorius Vz.',
     sectorLabel: 'Biopharma- & Labortechnik',
@@ -503,6 +571,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-qia',
     ticker: 'QIA',
+
+    isin: 'NL0015002SN0',
     name: 'QIAGEN N.V.',
     shortName: 'Qiagen',
     country: 'NL',
@@ -515,6 +585,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-zal',
     ticker: 'ZAL',
+
+    isin: 'DE000ZAL1111',
     name: 'Zalando SE',
     shortName: 'Zalando',
     sectorLabel: 'Online-Modehandel',
@@ -528,6 +600,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-asml',
     ticker: 'ASML',
+
+    isin: 'NL0010273215',
     name: 'ASML Holding N.V.',
     shortName: 'ASML',
     country: 'NL',
@@ -544,6 +618,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-mc',
     ticker: 'MC',
+
+    isin: 'FR0000121014',
     altTickers: ['LVMH', 'MOH'],
     name: 'LVMH Moët Hennessy Louis Vuitton SE',
     shortName: 'LVMH',
@@ -559,6 +635,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-nvo',
     ticker: 'NVO',
+
+    isin: 'DK0062498333',
     altTickers: ['NOVO-B', 'NOVOB', 'NOV'],
     name: 'Novo Nordisk A/S',
     shortName: 'Novo Nordisk',
@@ -574,6 +652,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-nesn',
     ticker: 'NESN',
+
+    isin: 'CH0038863350',
     name: 'Nestlé S.A.',
     shortName: 'Nestlé',
     country: 'CH',
@@ -588,6 +668,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-rog',
     ticker: 'ROG',
+
+    isin: 'CH0012032048',
     name: 'Roche Holding AG',
     shortName: 'Roche',
     country: 'CH',
@@ -602,6 +684,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-novn',
     ticker: 'NOVN',
+
+    isin: 'CH0012005267',
     name: 'Novartis AG',
     shortName: 'Novartis',
     country: 'CH',
@@ -616,6 +700,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-azn',
     ticker: 'AZN',
+
+    isin: 'GB0009895292',
     name: 'AstraZeneca plc',
     shortName: 'AstraZeneca',
     country: 'GB',
@@ -630,6 +716,8 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
   {
     id: 'eu-shel',
     ticker: 'SHEL',
+
+    isin: 'GB00BP6MXD84',
     altTickers: ['R6C0'],
     name: 'Shell plc',
     shortName: 'Shell',

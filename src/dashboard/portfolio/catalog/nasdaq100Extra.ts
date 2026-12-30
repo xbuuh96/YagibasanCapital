@@ -30,6 +30,7 @@ interface NasdaqExtraSeed {
   country?: string;
   aliases?: string[];
   monogramColor?: string;
+  isin?: string;
 }
 
 const Q_MAR = [3, 6, 9, 12];
@@ -41,6 +42,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-gfs',
     ticker: 'GFS',
+
+    isin: 'KYG393871085',
     name: 'GlobalFoundries Inc.',
     shortName: 'GlobalFoundries',
     sectorLabel: 'Halbleiter-Auftragsfertigung',
@@ -53,6 +56,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-on',
     ticker: 'ON',
+
+    isin: 'US6821891057',
     name: 'ON Semiconductor Corporation',
     shortName: 'onsemi',
     sectorLabel: 'Leistungshalbleiter & Sensorik',
@@ -65,6 +70,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-mpwr',
     ticker: 'MPWR',
+
+    isin: 'US6098391054',
     name: 'Monolithic Power Systems, Inc.',
     shortName: 'Monolithic Power',
     sectorLabel: 'Analoge Halbleiter & Power-ICs',
@@ -78,6 +85,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-mchp',
     ticker: 'MCHP',
+
+    isin: 'US5950171042',
     name: 'Microchip Technology Incorporated',
     shortName: 'Microchip Tech',
     sectorLabel: 'Mikrocontroller & Halbleiter',
@@ -91,6 +100,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-smci',
     ticker: 'SMCI',
+
+    isin: 'US86800U3023',
     name: 'Super Micro Computer, Inc.',
     shortName: 'Super Micro',
     sectorLabel: 'KI-Server & Rechenzentrumshardware',
@@ -103,6 +114,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-stx',
     ticker: 'STX',
+
+    isin: 'IE00BKVD2N49',
     name: 'Seagate Technology Holdings plc',
     shortName: 'Seagate',
     country: 'IE',
@@ -117,6 +130,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-wdc',
     ticker: 'WDC',
+
+    isin: 'US9581021055',
     name: 'Western Digital Corporation',
     shortName: 'Western Digital',
     sectorLabel: 'Datenspeicher & Flash',
@@ -129,6 +144,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-swks',
     ticker: 'SWKS',
+
+    isin: 'US83088M1027',
     name: 'Skyworks Solutions, Inc.',
     shortName: 'Skyworks',
     sectorLabel: 'Funk- & Mobilfunk-Halbleiter',
@@ -142,6 +159,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-ter',
     ticker: 'TER',
+
+    isin: 'US8807701029',
     name: 'Teradyne, Inc.',
     shortName: 'Teradyne',
     sectorLabel: 'Halbleiter-Testsysteme & Robotik',
@@ -157,6 +176,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-ctsh',
     ticker: 'CTSH',
+
+    isin: 'US1924461023',
     name: 'Cognizant Technology Solutions Corporation',
     shortName: 'Cognizant',
     sectorLabel: 'IT-Beratung & Services',
@@ -170,6 +191,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-cdw',
     ticker: 'CDW',
+
+    isin: 'US12514G1085',
     name: 'CDW Corporation',
     shortName: 'CDW',
     sectorLabel: 'IT-Lösungen & Infrastruktur',
@@ -195,6 +218,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-ttd',
     ticker: 'TTD',
+
+    isin: 'US88339J1051',
     name: 'The Trade Desk, Inc.',
     shortName: 'The Trade Desk',
     sectorLabel: 'Digitale Werbung & AdTech',
@@ -207,6 +232,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-mdb',
     ticker: 'MDB',
+
+    isin: 'US60937P1066',
     name: 'MongoDB, Inc.',
     shortName: 'MongoDB',
     sectorLabel: 'Datenbanken & Cloud-Software',
@@ -219,6 +246,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-okta',
     ticker: 'OKTA',
+
+    isin: 'US6792951054',
     name: 'Okta, Inc.',
     shortName: 'Okta',
     sectorLabel: 'Cybersecurity & Identität',
@@ -231,6 +260,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-vrsn',
     ticker: 'VRSN',
+
+    isin: 'US92343E1029',
     name: 'VeriSign, Inc.',
     shortName: 'VeriSign',
     sectorLabel: 'Internet-Infrastruktur (.com)',
@@ -243,6 +274,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-ptc',
     ticker: 'PTC',
+
+    isin: 'US69370C1009',
     name: 'PTC Inc.',
     shortName: 'PTC',
     sectorLabel: 'CAD-/Industriesoftware',
@@ -255,6 +288,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-akam',
     ticker: 'AKAM',
+
+    isin: 'US00971T1016',
     name: 'Akamai Technologies, Inc.',
     shortName: 'Akamai',
     sectorLabel: 'Cloud-Security & CDN',
@@ -267,6 +302,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-ntap',
     ticker: 'NTAP',
+
+    isin: 'US64110D1046',
     name: 'NetApp, Inc.',
     shortName: 'NetApp',
     sectorLabel: 'Cloud-Datenmanagement',
@@ -280,6 +317,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-zm',
     ticker: 'ZM',
+
+    isin: 'US98980L1017',
     name: 'Zoom Communications, Inc.',
     shortName: 'Zoom',
     sectorLabel: 'Video-Kommunikation & SaaS',
@@ -292,6 +331,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-docu',
     ticker: 'DOCU',
+
+    isin: 'US2561631068',
     name: 'DocuSign, Inc.',
     shortName: 'DocuSign',
     sectorLabel: 'Digitale Signaturen & SaaS',
@@ -306,6 +347,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-dash',
     ticker: 'DASH',
+
+    isin: 'US25809K1051',
     name: 'DoorDash, Inc.',
     shortName: 'DoorDash',
     sectorLabel: 'Lieferplattform & E-Commerce',
@@ -318,6 +361,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-wbd',
     ticker: 'WBD',
+
+    isin: 'US9344231041',
     name: 'Warner Bros. Discovery, Inc.',
     shortName: 'Warner Bros. Discovery',
     sectorLabel: 'Medien, Film & Streaming',
@@ -330,6 +375,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-siri',
     ticker: 'SIRI',
+
+    isin: 'US8299331004',
     name: 'Sirius XM Holdings Inc.',
     shortName: 'Sirius XM',
     sectorLabel: 'Audio & Satellitenradio',
@@ -343,6 +390,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-ea',
     ticker: 'EA',
+
+    isin: 'US2855121099',
     name: 'Electronic Arts Inc.',
     shortName: 'Electronic Arts',
     sectorLabel: 'Videospiele & Entertainment',
@@ -356,6 +405,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-ttwo',
     ticker: 'TTWO',
+
+    isin: 'US8740541094',
     name: 'Take-Two Interactive Software, Inc.',
     shortName: 'Take-Two Interactive',
     sectorLabel: 'Videospiele & Entertainment',
@@ -368,6 +419,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-lulu',
     ticker: 'LULU',
+
+    isin: 'US5500211090',
     name: 'Lululemon Athletica Inc.',
     shortName: 'Lululemon',
     country: 'CA',
@@ -381,6 +434,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-rost',
     ticker: 'ROST',
+
+    isin: 'US7782961038',
     name: 'Ross Stores, Inc.',
     shortName: 'Ross Stores',
     sectorLabel: 'Off-Price-Einzelhandel',
@@ -394,6 +449,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-dltr',
     ticker: 'DLTR',
+
+    isin: 'US2567461080',
     name: 'Dollar Tree, Inc.',
     shortName: 'Dollar Tree',
     sectorLabel: 'Discount-Einzelhandel',
@@ -406,6 +463,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-ebay',
     ticker: 'EBAY',
+
+    isin: 'US2786421030',
     name: 'eBay Inc.',
     shortName: 'eBay',
     sectorLabel: 'Online-Marktplatz',
@@ -419,6 +478,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-tsco',
     ticker: 'TSCO',
+
+    isin: 'US8923561067',
     name: 'Tractor Supply Company',
     shortName: 'Tractor Supply',
     sectorLabel: 'Fachhandel & Agrarbedarf',
@@ -432,6 +493,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-ulta',
     ticker: 'ULTA',
+
+    isin: 'US90384S3031',
     name: 'Ulta Beauty, Inc.',
     shortName: 'Ulta Beauty',
     sectorLabel: 'Kosmetik-Einzelhandel',
@@ -444,6 +507,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-expe',
     ticker: 'EXPE',
+
+    isin: 'US30212P3038',
     name: 'Expedia Group, Inc.',
     shortName: 'Expedia',
     sectorLabel: 'Online-Reisen & Buchungen',
@@ -457,6 +522,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-ccep',
     ticker: 'CCEP',
+
+    isin: 'GB00BDCPN049',
     name: 'Coca-Cola Europacific Partners plc',
     shortName: 'Coca-Cola Europacific',
     country: 'GB',
@@ -473,6 +540,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-biib',
     ticker: 'BIIB',
+
+    isin: 'US09062X1037',
     name: 'Biogen Inc.',
     shortName: 'Biogen',
     sectorLabel: 'Biotechnologie & Neurologie',
@@ -485,6 +554,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-gehc',
     ticker: 'GEHC',
+
+    isin: 'US36266G1076',
     name: 'GE HealthCare Technologies Inc.',
     shortName: 'GE HealthCare',
     sectorLabel: 'Medizintechnik & Bildgebung',
@@ -498,6 +569,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-ilmn',
     ticker: 'ILMN',
+
+    isin: 'US4523271090',
     name: 'Illumina, Inc.',
     shortName: 'Illumina',
     sectorLabel: 'Genomsequenzierung & Biotech',
@@ -510,6 +583,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-algn',
     ticker: 'ALGN',
+
+    isin: 'US0162551016',
     name: 'Align Technology, Inc.',
     shortName: 'Align Technology',
     sectorLabel: 'Medizintechnik (Invisalign)',
@@ -522,6 +597,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-mrna',
     ticker: 'MRNA',
+
+    isin: 'US60770K1079',
     name: 'Moderna, Inc.',
     shortName: 'Moderna',
     sectorLabel: 'Biotechnologie (mRNA)',
@@ -534,6 +611,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-alny',
     ticker: 'ALNY',
+
+    isin: 'US02043Q1076',
     name: 'Alnylam Pharmaceuticals, Inc.',
     shortName: 'Alnylam',
     sectorLabel: 'Biotechnologie (RNAi)',
@@ -546,6 +625,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-podd',
     ticker: 'PODD',
+
+    isin: 'US45784P1012',
     name: 'Insulet Corporation',
     shortName: 'Insulet',
     sectorLabel: 'Medizintechnik & Diabetes',
@@ -560,6 +641,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-xel',
     ticker: 'XEL',
+
+    isin: 'US98389B1008',
     name: 'Xcel Energy Inc.',
     shortName: 'Xcel Energy',
     sectorLabel: 'Energieversorger & Stromnetze',
@@ -573,6 +656,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-odfl',
     ticker: 'ODFL',
+
+    isin: 'US6795801009',
     name: 'Old Dominion Freight Line, Inc.',
     shortName: 'Old Dominion',
     sectorLabel: 'Güterverkehr & Logistik',
@@ -586,6 +671,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-jbht',
     ticker: 'JBHT',
+
+    isin: 'US4456581077',
     name: 'J.B. Hunt Transport Services, Inc.',
     shortName: 'J.B. Hunt',
     sectorLabel: 'Logistik & Intermodal',
@@ -599,6 +686,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-csgp',
     ticker: 'CSGP',
+
+    isin: 'US22160N1090',
     name: 'CoStar Group, Inc.',
     shortName: 'CoStar Group',
     sectorLabel: 'Immobilien-Daten & Marktplätze',
@@ -611,6 +700,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-bkr',
     ticker: 'BKR',
+
+    isin: 'US05722G1004',
     name: 'Baker Hughes Company',
     shortName: 'Baker Hughes',
     sectorLabel: 'Energietechnik & Ölfeld-Services',
@@ -624,6 +715,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-fang',
     ticker: 'FANG',
+
+    isin: 'US25278X1090',
     name: 'Diamondback Energy, Inc.',
     shortName: 'Diamondback Energy',
     sectorLabel: 'Öl- & Gasförderung (Permian)',
@@ -637,6 +730,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-enph',
     ticker: 'ENPH',
+
+    isin: 'US29355A1079',
     name: 'Enphase Energy, Inc.',
     shortName: 'Enphase Energy',
     sectorLabel: 'Solartechnik & Speicher',
@@ -649,6 +744,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-fslr',
     ticker: 'FSLR',
+
+    isin: 'US3364331070',
     name: 'First Solar, Inc.',
     shortName: 'First Solar',
     sectorLabel: 'Solarmodule & Erneuerbare',
@@ -661,6 +758,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-tri',
     ticker: 'TRI',
+
+    isin: 'CA8849038812',
     name: 'Thomson Reuters Corporation',
     shortName: 'Thomson Reuters',
     country: 'CA',
@@ -675,6 +774,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-ndaq',
     ticker: 'NDAQ',
+
+    isin: 'US6311031081',
     name: 'Nasdaq, Inc.',
     shortName: 'Nasdaq Inc.',
     sectorLabel: 'Börsenbetreiber & FinTech',
@@ -688,6 +789,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-coin',
     ticker: 'COIN',
+
+    isin: 'US19260Q1076',
     name: 'Coinbase Global, Inc.',
     shortName: 'Coinbase',
     sectorLabel: 'Krypto-Börse & Infrastruktur',
@@ -700,6 +803,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-rivn',
     ticker: 'RIVN',
+
+    isin: 'US76954A1034',
     name: 'Rivian Automotive, Inc.',
     shortName: 'Rivian',
     sectorLabel: 'Elektromobilität',
@@ -712,6 +817,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-jd',
     ticker: 'JD',
+
+    isin: 'US47215P1066',
     name: 'JD.com, Inc. (ADR)',
     shortName: 'JD.com',
     country: 'CN',
@@ -726,6 +833,8 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
   {
     id: 'us-ntes',
     ticker: 'NTES',
+
+    isin: 'US64110W1027',
     name: 'NetEase, Inc. (ADR)',
     shortName: 'NetEase',
     country: 'CN',
@@ -756,6 +865,8 @@ export const NASDAQ_100_EXTRA: CatalogAsset[] = NASDAQ_100_EXTRA_SEEDS.map(
       name: s.name,
       shortName: s.shortName,
       ticker: s.ticker,
+
+      isin: s.isin,
       aliases: s.aliases,
       kind: 'stock_us',
       wealthGroup: 'einzelaktien',

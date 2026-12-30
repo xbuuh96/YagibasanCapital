@@ -18,6 +18,7 @@ interface UsStockSeed {
   country?: string;
   irUrl?: string;
   monogramColor?: string;
+  isin?: string;
 }
 
 const Q_MAR = [3, 6, 9, 12];
@@ -30,6 +31,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-nvda',
     ticker: 'NVDA',
+
+    isin: 'US67066G1040',
     name: 'Nvidia Corporation',
     shortName: 'Nvidia',
     sectorLabel: 'Halbleiter & KI',
@@ -45,6 +48,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-avgo',
     ticker: 'AVGO',
+
+    isin: 'US11135F1012',
     name: 'Broadcom Inc.',
     shortName: 'Broadcom',
     sectorLabel: 'Halbleiter & Infrastruktur',
@@ -60,6 +65,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-googl',
     ticker: 'GOOGL',
+
+    isin: 'US02079K3059',
     name: 'Alphabet Inc. Class A',
     shortName: 'Alphabet A',
     sectorLabel: 'Technologie & Kommunikation',
@@ -75,6 +82,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-goog',
     ticker: 'GOOG',
+
+    isin: 'US02079K1079',
     name: 'Alphabet Inc. Class C',
     shortName: 'Alphabet C',
     sectorLabel: 'Technologie & Kommunikation',
@@ -90,6 +99,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-msft',
     ticker: 'MSFT',
+
+    isin: 'US5949181045',
     name: 'Microsoft Corporation',
     shortName: 'Microsoft',
     sectorLabel: 'Software & Cloud',
@@ -105,6 +116,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-aapl',
     ticker: 'AAPL',
+
+    isin: 'US0378331005',
     name: 'Apple Inc.',
     shortName: 'Apple',
     sectorLabel: 'Technologie & Hardware',
@@ -120,6 +133,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-amzn',
     ticker: 'AMZN',
+
+    isin: 'US0231351067',
     name: 'Amazon.com, Inc.',
     shortName: 'Amazon',
     sectorLabel: 'E-Commerce & Cloud',
@@ -134,6 +149,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-meta',
     ticker: 'META',
+
+    isin: 'US30303M1027',
     name: 'Meta Platforms, Inc.',
     shortName: 'Meta Platforms',
     sectorLabel: 'Kommunikation & Social Media',
@@ -149,6 +166,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-tsla',
     ticker: 'TSLA',
+
+    isin: 'US88160R1014',
     name: 'Tesla, Inc.',
     shortName: 'Tesla',
     sectorLabel: 'Elektromobilität & Energie',
@@ -163,6 +182,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-pltr',
     ticker: 'PLTR',
+
+    isin: 'US69608A1088',
     name: 'Palantir Technologies Inc.',
     shortName: 'Palantir',
     sectorLabel: 'Datenanalyse & KI-Software',
@@ -177,6 +198,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-amd',
     ticker: 'AMD',
+
+    isin: 'US0079031078',
     name: 'Advanced Micro Devices, Inc.',
     shortName: 'AMD',
     sectorLabel: 'Halbleiter',
@@ -190,6 +213,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-mu',
     ticker: 'MU',
+
+    isin: 'US5951121038',
     name: 'Micron Technology, Inc.',
     shortName: 'Micron',
     sectorLabel: 'Halbleiter & Speicher',
@@ -203,6 +228,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-intc',
     ticker: 'INTC',
+
+    isin: 'US4581401001',
     name: 'Intel Corporation',
     shortName: 'Intel',
     sectorLabel: 'Halbleiter',
@@ -215,6 +242,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-qcom',
     ticker: 'QCOM',
+
+    isin: 'US7475251036',
     name: 'Qualcomm Incorporated',
     shortName: 'Qualcomm',
     sectorLabel: 'Halbleiter & Mobilfunk',
@@ -227,6 +256,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-txn',
     ticker: 'TXN',
+
+    isin: 'US8825081040',
     name: 'Texas Instruments Incorporated',
     shortName: 'Texas Instruments',
     sectorLabel: 'Analog-Halbleiter',
@@ -239,6 +270,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-amat',
     ticker: 'AMAT',
+
+    isin: 'US0382221051',
     name: 'Applied Materials, Inc.',
     shortName: 'Applied Materials',
     sectorLabel: 'Halbleiter-Ausrüstung',
@@ -251,6 +284,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-lrcx',
     ticker: 'LRCX',
+
+    isin: 'US5128073062',
     name: 'Lam Research Corporation',
     shortName: 'Lam Research',
     sectorLabel: 'Halbleiter-Ausrüstung',
@@ -263,6 +298,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-klac',
     ticker: 'KLAC',
+
+    isin: 'US4824801009',
     name: 'KLA Corporation',
     shortName: 'KLA Corp',
     sectorLabel: 'Halbleiter-Messtechnik',
@@ -275,6 +312,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-arm',
     ticker: 'ARM',
+
+    isin: 'US0420682058',
     name: 'Arm Holdings plc ADR',
     shortName: 'Arm Holdings',
     sectorLabel: 'Chip-Architektur',
@@ -286,6 +325,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-tsm',
     ticker: 'TSM',
+
+    isin: 'US8740391003',
     name: 'Taiwan Semiconductor Manufacturing ADR',
     shortName: 'TSMC (ADR)',
     sectorLabel: 'Halbleiter-Auftragsfertigung',
@@ -299,6 +340,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-anet',
     ticker: 'ANET',
+
+    isin: 'US0404132054',
     name: 'Arista Networks, Inc.',
     shortName: 'Arista Networks',
     sectorLabel: 'Cloud-Netzwerke',
@@ -310,6 +353,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-orcl',
     ticker: 'ORCL',
+
+    isin: 'US68389X1054',
     name: 'Oracle Corporation',
     shortName: 'Oracle',
     sectorLabel: 'Unternehmenssoftware & Cloud',
@@ -322,6 +367,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-crm',
     ticker: 'CRM',
+
+    isin: 'US79466L3024',
     name: 'Salesforce, Inc.',
     shortName: 'Salesforce',
     sectorLabel: 'Cloud-CRM-Software',
@@ -334,6 +381,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-now',
     ticker: 'NOW',
+
+    isin: 'US81762P1021',
     name: 'ServiceNow, Inc.',
     shortName: 'ServiceNow',
     sectorLabel: 'Workflow-Software',
@@ -345,6 +394,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-adbe',
     ticker: 'ADBE',
+
+    isin: 'US00724F1012',
     name: 'Adobe Inc.',
     shortName: 'Adobe',
     sectorLabel: 'Kreativ- & Dokumentensoftware',
@@ -356,6 +407,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-intu',
     ticker: 'INTU',
+
+    isin: 'US4612021034',
     name: 'Intuit Inc.',
     shortName: 'Intuit',
     sectorLabel: 'Finanz- & Steuersoftware',
@@ -368,6 +421,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-nflx',
     ticker: 'NFLX',
+
+    isin: 'US64110L1061',
     name: 'Netflix, Inc.',
     shortName: 'Netflix',
     sectorLabel: 'Streaming & Unterhaltung',
@@ -379,6 +434,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-crwd',
     ticker: 'CRWD',
+
+    isin: 'US22788C1053',
     name: 'CrowdStrike Holdings, Inc.',
     shortName: 'CrowdStrike',
     sectorLabel: 'Cybersicherheit',
@@ -390,6 +447,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-panw',
     ticker: 'PANW',
+
+    isin: 'US6974351057',
     name: 'Palo Alto Networks, Inc.',
     shortName: 'Palo Alto Networks',
     sectorLabel: 'Cybersicherheit',
@@ -401,6 +460,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-snps',
     ticker: 'SNPS',
+
+    isin: 'US8716071076',
     name: 'Synopsys, Inc.',
     shortName: 'Synopsys',
     sectorLabel: 'Chip-Design-Software (EDA)',
@@ -412,6 +473,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-cdns',
     ticker: 'CDNS',
+
+    isin: 'US1273871087',
     name: 'Cadence Design Systems, Inc.',
     shortName: 'Cadence',
     sectorLabel: 'Chip-Design-Software (EDA)',
@@ -423,6 +486,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-uber',
     ticker: 'UBER',
+
+    isin: 'US90353T1007',
     name: 'Uber Technologies, Inc.',
     shortName: 'Uber',
     sectorLabel: 'Mobilitäts- & Lieferplattform',
@@ -434,6 +499,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-abnb',
     ticker: 'ABNB',
+
+    isin: 'US0090661010',
     name: 'Airbnb, Inc.',
     shortName: 'Airbnb',
     sectorLabel: 'Reiseplattform',
@@ -445,6 +512,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-snow',
     ticker: 'SNOW',
+
+    isin: 'US8334451098',
     name: 'Snowflake Inc.',
     shortName: 'Snowflake',
     sectorLabel: 'Daten-Cloud',
@@ -456,6 +525,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-shop',
     ticker: 'SHOP',
+
+    isin: 'CA82509L1076',
     name: 'Shopify Inc.',
     shortName: 'Shopify',
     sectorLabel: 'E-Commerce-Software',
@@ -468,6 +539,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-spot',
     ticker: 'SPOT',
+
+    isin: 'LU1778762911',
     name: 'Spotify Technology S.A.',
     shortName: 'Spotify',
     sectorLabel: 'Audio-Streaming',
@@ -479,6 +552,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-acn',
     ticker: 'ACN',
+
+    isin: 'IE00B4BNMY34',
     name: 'Accenture plc',
     shortName: 'Accenture',
     sectorLabel: 'IT-Beratung & Digitalisierung',
@@ -491,6 +566,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-csco',
     ticker: 'CSCO',
+
+    isin: 'US17275R1023',
     name: 'Cisco Systems, Inc.',
     shortName: 'Cisco Systems',
     sectorLabel: 'Netzwerktechnik & Cybersicherheit',
@@ -503,6 +580,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-ibm',
     ticker: 'IBM',
+
+    isin: 'US4592001014',
     name: 'International Business Machines Corporation',
     shortName: 'IBM',
     sectorLabel: 'Unternehmens-IT, Hybrid Cloud & KI',
@@ -515,6 +594,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-adi',
     ticker: 'ADI',
+
+    isin: 'US0326541051',
     name: 'Analog Devices, Inc.',
     shortName: 'Analog Devices',
     sectorLabel: 'Analog- & Mixed-Signal-Halbleiter',
@@ -527,6 +608,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-mrvl',
     ticker: 'MRVL',
+
+    isin: 'US5738741041',
     name: 'Marvell Technology, Inc.',
     shortName: 'Marvell Technology',
     sectorLabel: 'Rechenzentrums- & Netzwerk-Halbleiter',
@@ -539,6 +622,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-nxpi',
     ticker: 'NXPI',
+
+    isin: 'NL0009538784',
     name: 'NXP Semiconductors N.V.',
     shortName: 'NXP Semiconductors',
     sectorLabel: 'Automobil- & Industrie-Halbleiter',
@@ -551,6 +636,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-ftnt',
     ticker: 'FTNT',
+
+    isin: 'US34959E1091',
     name: 'Fortinet, Inc.',
     shortName: 'Fortinet',
     sectorLabel: 'Netzwerksicherheit & Firewalls',
@@ -562,6 +649,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-wday',
     ticker: 'WDAY',
+
+    isin: 'US98138H1014',
     name: 'Workday, Inc.',
     shortName: 'Workday',
     sectorLabel: 'Cloud-HR- & Finanzsoftware',
@@ -573,6 +662,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-rop',
     ticker: 'ROP',
+
+    isin: 'US7766961061',
     name: 'Roper Technologies, Inc.',
     shortName: 'Roper Technologies',
     sectorLabel: 'Spezial- & Industriesoftware',
@@ -585,6 +676,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-app',
     ticker: 'APP',
+
+    isin: 'US03831W1080',
     name: 'AppLovin Corporation',
     shortName: 'AppLovin',
     sectorLabel: 'Mobile-AdTech & KI-Monetarisierung',
@@ -596,6 +689,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-ddog',
     ticker: 'DDOG',
+
+    isin: 'US23804L1035',
     name: 'Datadog, Inc.',
     shortName: 'Datadog',
     sectorLabel: 'Cloud-Monitoring & Observability',
@@ -607,6 +702,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-zs',
     ticker: 'ZS',
+
+    isin: 'US98980G1022',
     name: 'Zscaler, Inc.',
     shortName: 'Zscaler',
     sectorLabel: 'Cloud- & Zero-Trust-Sicherheit',
@@ -618,6 +715,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-mstr',
     ticker: 'MSTR',
+
+    isin: 'US5949724083',
     name: 'MicroStrategy Incorporated (Strategy)',
     shortName: 'Strategy (MicroStrategy)',
     sectorLabel: 'Unternehmenssoftware & Bitcoin-Treasury',
@@ -629,6 +728,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-adsk',
     ticker: 'ADSK',
+
+    isin: 'US0527691069',
     name: 'Autodesk, Inc.',
     shortName: 'Autodesk',
     sectorLabel: 'CAD- & Konstruktionssoftware',
@@ -640,6 +741,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-team',
     ticker: 'TEAM',
+
+    isin: 'US0494681010',
     name: 'Atlassian Corporation',
     shortName: 'Atlassian',
     sectorLabel: 'Team- & Entwicklersoftware',
@@ -653,6 +756,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-lly',
     ticker: 'LLY',
+
+    isin: 'US5324571083',
     name: 'Eli Lilly and Company',
     shortName: 'Eli Lilly',
     sectorLabel: 'Pharma & Biotechnologie',
@@ -668,6 +773,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-abbv',
     ticker: 'ABBV',
+
+    isin: 'US00287Y1091',
     name: 'AbbVie Inc.',
     shortName: 'AbbVie',
     sectorLabel: 'Pharma & Immunologie',
@@ -683,6 +790,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-jnj',
     ticker: 'JNJ',
+
+    isin: 'US4781601046',
     name: 'Johnson & Johnson',
     shortName: 'Johnson & Johnson',
     sectorLabel: 'Pharma & Medizintechnik',
@@ -696,6 +805,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-unh',
     ticker: 'UNH',
+
+    isin: 'US91324P1021',
     name: 'UnitedHealth Group Incorporated',
     shortName: 'UnitedHealth',
     sectorLabel: 'Gesundheitsversorgung',
@@ -708,6 +819,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-mrk',
     ticker: 'MRK',
+
+    isin: 'US58933Y1055',
     name: 'Merck & Co., Inc.',
     shortName: 'Merck & Co. (US)',
     sectorLabel: 'Pharma & Onkologie',
@@ -720,6 +833,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-pfe',
     ticker: 'PFE',
+
+    isin: 'US7170811035',
     name: 'Pfizer Inc.',
     shortName: 'Pfizer',
     sectorLabel: 'Pharma',
@@ -732,6 +847,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-amgn',
     ticker: 'AMGN',
+
+    isin: 'US0311621009',
     name: 'Amgen Inc.',
     shortName: 'Amgen',
     sectorLabel: 'Biotechnologie',
@@ -744,6 +861,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-tmo',
     ticker: 'TMO',
+
+    isin: 'US8835561023',
     name: 'Thermo Fisher Scientific Inc.',
     shortName: 'Thermo Fisher',
     sectorLabel: 'Labor- & Diagnostiktechnik',
@@ -756,6 +875,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-isrg',
     ticker: 'ISRG',
+
+    isin: 'US46120E6023',
     name: 'Intuitive Surgical, Inc.',
     shortName: 'Intuitive Surgical',
     sectorLabel: 'OP-Robotik & Medizintechnik',
@@ -767,6 +888,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-vrtx',
     ticker: 'VRTX',
+
+    isin: 'US92532F1003',
     name: 'Vertex Pharmaceuticals Incorporated',
     shortName: 'Vertex Pharma',
     sectorLabel: 'Biotechnologie',
@@ -778,6 +901,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-gild',
     ticker: 'GILD',
+
+    isin: 'US3755581036',
     name: 'Gilead Sciences, Inc.',
     shortName: 'Gilead Sciences',
     sectorLabel: 'Biotechnologie',
@@ -790,6 +915,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-dhr',
     ticker: 'DHR',
+
+    isin: 'US2358511028',
     name: 'Danaher Corporation',
     shortName: 'Danaher',
     sectorLabel: 'Life Sciences & Diagnostik',
@@ -802,6 +929,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-abt',
     ticker: 'ABT',
+
+    isin: 'US0028241000',
     name: 'Abbott Laboratories',
     shortName: 'Abbott Labs',
     sectorLabel: 'Medizintechnik & Diagnostik',
@@ -814,6 +943,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-syk',
     ticker: 'SYK',
+
+    isin: 'US8636671013',
     name: 'Stryker Corporation',
     shortName: 'Stryker',
     sectorLabel: 'Medizintechnik',
@@ -826,6 +957,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-bsx',
     ticker: 'BSX',
+
+    isin: 'US1011371077',
     name: 'Boston Scientific Corporation',
     shortName: 'Boston Scientific',
     sectorLabel: 'Medizintechnik',
@@ -837,6 +970,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-bmy',
     ticker: 'BMY',
+
+    isin: 'US1101221083',
     name: 'Bristol-Myers Squibb Company',
     shortName: 'Bristol Myers Squibb',
     sectorLabel: 'Pharma',
@@ -849,6 +984,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-cvs',
     ticker: 'CVS',
+
+    isin: 'US1266501006',
     name: 'CVS Health Corporation',
     shortName: 'CVS Health',
     sectorLabel: 'Apotheken & Gesundheitsversorgung',
@@ -861,6 +998,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-mdt',
     ticker: 'MDT',
+
+    isin: 'IE00BTN1Y115',
     name: 'Medtronic plc',
     shortName: 'Medtronic',
     sectorLabel: 'Medizintechnik',
@@ -873,6 +1012,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-regn',
     ticker: 'REGN',
+
+    isin: 'US75886F1075',
     name: 'Regeneron Pharmaceuticals, Inc.',
     shortName: 'Regeneron',
     sectorLabel: 'Biotechnologie',
@@ -884,6 +1025,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-idxx',
     ticker: 'IDXX',
+
+    isin: 'US45168D1046',
     name: 'IDEXX Laboratories, Inc.',
     shortName: 'IDEXX Labs',
     sectorLabel: 'Veterinärdiagnostik & Labortechnik',
@@ -895,6 +1038,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-dxcm',
     ticker: 'DXCM',
+
+    isin: 'US2521311074',
     name: 'DexCom, Inc.',
     shortName: 'DexCom',
     sectorLabel: 'Glukosesensoren & Medizintechnik',
@@ -908,6 +1053,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-unp',
     ticker: 'UNP',
+
+    isin: 'US9078181081',
     name: 'Union Pacific Corporation',
     shortName: 'Union Pacific',
     sectorLabel: 'Eisenbahn & Logistik',
@@ -923,6 +1070,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-cat',
     ticker: 'CAT',
+
+    isin: 'US1491231015',
     name: 'Caterpillar Inc.',
     shortName: 'Caterpillar',
     sectorLabel: 'Baumaschinen & Industrie',
@@ -935,6 +1084,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-de',
     ticker: 'DE',
+
+    isin: 'US2441991054',
     name: 'Deere & Company',
     shortName: 'John Deere',
     sectorLabel: 'Landtechnik & Maschinenbau',
@@ -947,6 +1098,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-hon',
     ticker: 'HON',
+
+    isin: 'US4385162056',
     name: 'Honeywell International Inc.',
     shortName: 'Honeywell',
     sectorLabel: 'Industrie & Luftfahrttechnik',
@@ -959,6 +1112,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-ge',
     ticker: 'GE',
+
+    isin: 'US3696043013',
     name: 'GE Aerospace',
     shortName: 'GE Aerospace',
     sectorLabel: 'Luftfahrt & Triebwerke',
@@ -971,6 +1126,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-rtx',
     ticker: 'RTX',
+
+    isin: 'US75513E1010',
     name: 'RTX Corporation',
     shortName: 'RTX (Raytheon)',
     sectorLabel: 'Luftfahrt & Verteidigung',
@@ -983,6 +1140,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-lmt',
     ticker: 'LMT',
+
+    isin: 'US5398301094',
     name: 'Lockheed Martin Corporation',
     shortName: 'Lockheed Martin',
     sectorLabel: 'Luft- & Raumfahrt, Verteidigung',
@@ -995,6 +1154,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-noc',
     ticker: 'NOC',
+
+    isin: 'US6668071029',
     name: 'Northrop Grumman Corporation',
     shortName: 'Northrop Grumman',
     sectorLabel: 'Luft- & Raumfahrt, Verteidigung',
@@ -1007,6 +1168,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-etn',
     ticker: 'ETN',
+
+    isin: 'IE00B8KQN827',
     name: 'Eaton Corporation plc',
     shortName: 'Eaton',
     sectorLabel: 'Energiemanagement & Elektrifizierung',
@@ -1019,6 +1182,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-emr',
     ticker: 'EMR',
+
+    isin: 'US2910111044',
     name: 'Emerson Electric Co.',
     shortName: 'Emerson Electric',
     sectorLabel: 'Automatisierungstechnik',
@@ -1031,6 +1196,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-wm',
     ticker: 'WM',
+
+    isin: 'US94106L1098',
     name: 'Waste Management, Inc.',
     shortName: 'Waste Management',
     sectorLabel: 'Entsorgung & Recycling',
@@ -1043,6 +1210,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-fdx',
     ticker: 'FDX',
+
+    isin: 'US31428X1063',
     name: 'FedEx Corporation',
     shortName: 'FedEx',
     sectorLabel: 'Logistik & Fracht',
@@ -1055,6 +1224,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-ups',
     ticker: 'UPS',
+
+    isin: 'US9113121068',
     name: 'United Parcel Service, Inc.',
     shortName: 'UPS',
     sectorLabel: 'Logistik & Paketdienst',
@@ -1067,6 +1238,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-csx',
     ticker: 'CSX',
+
+    isin: 'US1264081035',
     name: 'CSX Corporation',
     shortName: 'CSX',
     sectorLabel: 'Eisenbahn & Güterverkehr',
@@ -1079,6 +1252,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-nsc',
     ticker: 'NSC',
+
+    isin: 'US6558441084',
     name: 'Norfolk Southern Corporation',
     shortName: 'Norfolk Southern',
     sectorLabel: 'Eisenbahn & Güterverkehr',
@@ -1091,6 +1266,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-ba',
     ticker: 'BA',
+
+    isin: 'US0970231058',
     name: 'The Boeing Company',
     shortName: 'Boeing',
     sectorLabel: 'Luft- & Raumfahrt',
@@ -1102,6 +1279,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-gd',
     ticker: 'GD',
+
+    isin: 'US3695501086',
     name: 'General Dynamics Corporation',
     shortName: 'General Dynamics',
     sectorLabel: 'Luftfahrt & Verteidigung',
@@ -1114,6 +1293,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-mmm',
     ticker: 'MMM',
+
+    isin: 'US88579Y1010',
     name: '3M Company',
     shortName: '3M',
     sectorLabel: 'Industriekonzern & Werkstoffe',
@@ -1126,6 +1307,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-adp',
     ticker: 'ADP',
+
+    isin: 'US0530151036',
     name: 'Automatic Data Processing, Inc.',
     shortName: 'ADP',
     sectorLabel: 'Lohnabrechnung & HR-Software',
@@ -1138,6 +1321,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-payx',
     ticker: 'PAYX',
+
+    isin: 'US7043261079',
     name: 'Paychex, Inc.',
     shortName: 'Paychex',
     sectorLabel: 'Personal- & Lohnabrechnungsservice',
@@ -1150,6 +1335,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-ctas',
     ticker: 'CTAS',
+
+    isin: 'US1729081059',
     name: 'Cintas Corporation',
     shortName: 'Cintas',
     sectorLabel: 'Berufskleidung & Gebäudeservice',
@@ -1162,6 +1349,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-pcar',
     ticker: 'PCAR',
+
+    isin: 'US6937181088',
     name: 'PACCAR Inc',
     shortName: 'PACCAR',
     sectorLabel: 'Nutzfahrzeuge & Lkw',
@@ -1174,6 +1363,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-cprt',
     ticker: 'CPRT',
+
+    isin: 'US2172041061',
     name: 'Copart, Inc.',
     shortName: 'Copart',
     sectorLabel: 'Online-Fahrzeugauktionen',
@@ -1185,6 +1376,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-fast',
     ticker: 'FAST',
+
+    isin: 'US3119001044',
     name: 'Fastenal Company',
     shortName: 'Fastenal',
     sectorLabel: 'Industriebedarf & Befestigungstechnik',
@@ -1197,6 +1390,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-vrsk',
     ticker: 'VRSK',
+
+    isin: 'US92345Y1064',
     name: 'Verisk Analytics, Inc.',
     shortName: 'Verisk Analytics',
     sectorLabel: 'Versicherungsdaten & Risikoanalyse',
@@ -1209,6 +1404,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-axon',
     ticker: 'AXON',
+
+    isin: 'US05464C1018',
     name: 'Axon Enterprise, Inc.',
     shortName: 'Axon Enterprise',
     sectorLabel: 'Sicherheits- & Behördentechnologie',
@@ -1222,6 +1419,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-brkb',
     ticker: 'BRK.B',
+
+    isin: 'US0846707026',
     altTickers: ['BRKB', 'BRK-B', 'BRYN'],
     name: 'Berkshire Hathaway Inc. Class B',
     shortName: 'Berkshire Hathaway',
@@ -1237,6 +1436,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-jpm',
     ticker: 'JPM',
+
+    isin: 'US46625H1005',
     name: 'JPMorgan Chase & Co.',
     shortName: 'JPMorgan Chase',
     sectorLabel: 'Großbank & Vermögensverwaltung',
@@ -1250,6 +1451,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-v',
     ticker: 'V',
+
+    isin: 'US92826C8394',
     name: 'Visa Inc.',
     shortName: 'Visa',
     sectorLabel: 'Zahlungsnetzwerke',
@@ -1263,6 +1466,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-ma',
     ticker: 'MA',
+
+    isin: 'US57636Q1040',
     name: 'Mastercard Incorporated',
     shortName: 'Mastercard',
     sectorLabel: 'Zahlungsnetzwerke',
@@ -1276,6 +1481,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-blk',
     ticker: 'BLK',
+
+    isin: 'US09290D1019',
     name: 'BlackRock, Inc.',
     shortName: 'BlackRock',
     sectorLabel: 'Vermögensverwaltung',
@@ -1289,6 +1496,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-bac',
     ticker: 'BAC',
+
+    isin: 'US0605051046',
     name: 'Bank of America Corporation',
     shortName: 'Bank of America',
     sectorLabel: 'Banken',
@@ -1301,6 +1510,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-gs',
     ticker: 'GS',
+
+    isin: 'US38141G1040',
     name: 'The Goldman Sachs Group, Inc.',
     shortName: 'Goldman Sachs',
     sectorLabel: 'Investmentbanking',
@@ -1313,6 +1524,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-ms',
     ticker: 'MS',
+
+    isin: 'US6174464486',
     name: 'Morgan Stanley',
     shortName: 'Morgan Stanley',
     sectorLabel: 'Investmentbanking & Wealth Management',
@@ -1325,6 +1538,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-spgi',
     ticker: 'SPGI',
+
+    isin: 'US78409V1044',
     name: 'S&P Global Inc.',
     shortName: 'S&P Global',
     sectorLabel: 'Finanzdaten & Ratings',
@@ -1337,6 +1552,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-mco',
     ticker: 'MCO',
+
+    isin: 'US6153691059',
     name: "Moody's Corporation",
     shortName: "Moody's",
     sectorLabel: 'Finanzdaten & Ratings',
@@ -1349,6 +1566,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-axp',
     ticker: 'AXP',
+
+    isin: 'US0258161092',
     name: 'American Express Company',
     shortName: 'American Express',
     sectorLabel: 'Kreditkarten & Finanzdienstleistungen',
@@ -1361,6 +1580,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-wfc',
     ticker: 'WFC',
+
+    isin: 'US9497461015',
     name: 'Wells Fargo & Company',
     shortName: 'Wells Fargo',
     sectorLabel: 'Banken',
@@ -1373,6 +1594,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-c',
     ticker: 'C',
+
+    isin: 'US1729674242',
     name: 'Citigroup Inc.',
     shortName: 'Citigroup',
     sectorLabel: 'Banken',
@@ -1385,6 +1608,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-pypl',
     ticker: 'PYPL',
+
+    isin: 'US70450Y1038',
     name: 'PayPal Holdings, Inc.',
     shortName: 'PayPal',
     sectorLabel: 'Digitaler Zahlungsverkehr',
@@ -1396,6 +1621,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-nu',
     ticker: 'NU',
+
+    isin: 'KYG6683N1034',
     name: 'Nu Holdings Ltd.',
     shortName: 'Nu Holdings (Nubank)',
     sectorLabel: 'Digitalbank Lateinamerika',
@@ -1408,6 +1635,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-sofi',
     ticker: 'SOFI',
+
+    isin: 'US83406F1021',
     name: 'SoFi Technologies, Inc.',
     shortName: 'SoFi Technologies',
     sectorLabel: 'Fintech & Digitalbank',
@@ -1419,6 +1648,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-aig',
     ticker: 'AIG',
+
+    isin: 'US0268747849',
     name: 'American International Group, Inc.',
     shortName: 'AIG',
     sectorLabel: 'Versicherung',
@@ -1431,6 +1662,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-met',
     ticker: 'MET',
+
+    isin: 'US59156R1086',
     name: 'MetLife, Inc.',
     shortName: 'MetLife',
     sectorLabel: 'Lebensversicherung & Vorsorge',
@@ -1443,6 +1676,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-usb',
     ticker: 'USB',
+
+    isin: 'US9029733048',
     name: 'U.S. Bancorp',
     shortName: 'U.S. Bancorp',
     sectorLabel: 'Regional- & Geschäftsbank',
@@ -1455,6 +1690,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-bk',
     ticker: 'BK',
+
+    isin: 'US0640581007',
     name: 'The Bank of New York Mellon Corporation',
     shortName: 'BNY Mellon',
     sectorLabel: 'Depotbank & Vermögensverwaltung',
@@ -1467,6 +1704,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-schw',
     ticker: 'SCHW',
+
+    isin: 'US8085131055',
     name: 'The Charles Schwab Corporation',
     shortName: 'Charles Schwab',
     sectorLabel: 'Brokerage & Vermögensverwaltung',
@@ -1479,6 +1718,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-cof',
     ticker: 'COF',
+
+    isin: 'US14040H1059',
     name: 'Capital One Financial Corporation',
     shortName: 'Capital One',
     sectorLabel: 'Banken & Kreditkarten',
@@ -1491,6 +1732,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-cb',
     ticker: 'CB',
+
+    isin: 'CH0044328745',
     name: 'Chubb Limited',
     shortName: 'Chubb',
     sectorLabel: 'Sach- & Unfallversicherung',
@@ -1503,6 +1746,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-trv',
     ticker: 'TRV',
+
+    isin: 'US89417E1091',
     name: 'The Travelers Companies, Inc.',
     shortName: 'Travelers',
     sectorLabel: 'Sach- & Gewerbeversicherung',
@@ -1515,6 +1760,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-pgr',
     ticker: 'PGR',
+
+    isin: 'US7433151039',
     name: 'The Progressive Corporation',
     shortName: 'Progressive',
     sectorLabel: 'Kfz- & Sachversicherung',
@@ -1527,6 +1774,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-all',
     ticker: 'ALL',
+
+    isin: 'US0200021014',
     name: 'The Allstate Corporation',
     shortName: 'Allstate',
     sectorLabel: 'Sach- & Kfz-Versicherung',
@@ -1539,6 +1788,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-fi',
     ticker: 'FI',
+
+    isin: 'US3377381088',
     altTickers: ['FISV'],
     name: 'Fiserv, Inc.',
     shortName: 'Fiserv',
@@ -1553,6 +1804,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-cost',
     ticker: 'COST',
+
+    isin: 'US22160K1051',
     name: 'Costco Wholesale Corporation',
     shortName: 'Costco',
     sectorLabel: 'Einzelhandel & Großhandel',
@@ -1565,6 +1818,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-wmt',
     ticker: 'WMT',
+
+    isin: 'US9311421039',
     name: 'Walmart Inc.',
     shortName: 'Walmart',
     sectorLabel: 'Einzelhandel',
@@ -1577,6 +1832,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-pg',
     ticker: 'PG',
+
+    isin: 'US7427181091',
     name: 'The Procter & Gamble Company',
     shortName: 'Procter & Gamble',
     sectorLabel: 'Basiskonsumgüter',
@@ -1590,6 +1847,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-ko',
     ticker: 'KO',
+
+    isin: 'US1912161007',
     name: 'The Coca-Cola Company',
     shortName: 'Coca-Cola',
     sectorLabel: 'Getränke & Basiskonsum',
@@ -1603,6 +1862,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-pep',
     ticker: 'PEP',
+
+    isin: 'US7134481081',
     name: 'PepsiCo, Inc.',
     shortName: 'PepsiCo',
     sectorLabel: 'Getränke & Snacks',
@@ -1616,6 +1877,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-mcd',
     ticker: 'MCD',
+
+    isin: 'US5801351017',
     name: "McDonald's Corporation",
     shortName: "McDonald's",
     sectorLabel: 'Systemgastronomie',
@@ -1629,6 +1892,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-hd',
     ticker: 'HD',
+
+    isin: 'US4370761029',
     name: 'The Home Depot, Inc.',
     shortName: 'Home Depot',
     sectorLabel: 'Baumärkte & Einzelhandel',
@@ -1642,6 +1907,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-low',
     ticker: 'LOW',
+
+    isin: 'US5486611073',
     name: "Lowe's Companies, Inc.",
     shortName: "Lowe's",
     sectorLabel: 'Baumärkte & Einzelhandel',
@@ -1654,6 +1921,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-nke',
     ticker: 'NKE',
+
+    isin: 'US6541061031',
     name: 'NIKE, Inc.',
     shortName: 'Nike',
     sectorLabel: 'Sportartikel & Konsum',
@@ -1666,6 +1935,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-sbux',
     ticker: 'SBUX',
+
+    isin: 'US8552441094',
     name: 'Starbucks Corporation',
     shortName: 'Starbucks',
     sectorLabel: 'Gastronomie & Kaffee',
@@ -1678,6 +1949,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-pm',
     ticker: 'PM',
+
+    isin: 'US7181721090',
     name: 'Philip Morris International Inc.',
     shortName: 'Philip Morris',
     sectorLabel: 'Basiskonsum & Tabak',
@@ -1691,6 +1964,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-mo',
     ticker: 'MO',
+
+    isin: 'US02209S1033',
     name: 'Altria Group, Inc.',
     shortName: 'Altria',
     sectorLabel: 'Basiskonsum & Tabak',
@@ -1704,6 +1979,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-cl',
     ticker: 'CL',
+
+    isin: 'US1941621039',
     name: 'Colgate-Palmolive Company',
     shortName: 'Colgate-Palmolive',
     sectorLabel: 'Basiskonsumgüter',
@@ -1716,6 +1993,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-mdlz',
     ticker: 'MDLZ',
+
+    isin: 'US6092071058',
     name: 'Mondelez International, Inc.',
     shortName: 'Mondelez',
     sectorLabel: 'Nahrungsmittel & Snacks',
@@ -1728,6 +2007,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-xom',
     ticker: 'XOM',
+
+    isin: 'US30233Q1085',
     name: 'Exxon Mobil Corporation',
     shortName: 'ExxonMobil',
     sectorLabel: 'Öl & Gas',
@@ -1741,6 +2022,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-cvx',
     ticker: 'CVX',
+
+    isin: 'US1667641005',
     name: 'Chevron Corporation',
     shortName: 'Chevron',
     sectorLabel: 'Öl & Gas',
@@ -1754,6 +2037,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-cop',
     ticker: 'COP',
+
+    isin: 'US20825C1045',
     name: 'ConocoPhillips',
     shortName: 'ConocoPhillips',
     sectorLabel: 'Öl & Gas',
@@ -1766,6 +2051,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-nee',
     ticker: 'NEE',
+
+    isin: 'US65339F1012',
     name: 'NextEra Energy, Inc.',
     shortName: 'NextEra Energy',
     sectorLabel: 'Versorger & Erneuerbare Energien',
@@ -1778,6 +2065,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-o',
     ticker: 'O',
+
+    isin: 'US7561091049',
     name: 'Realty Income Corporation',
     shortName: 'Realty Income',
     sectorLabel: 'Gewerbe-Immobilien (REIT)',
@@ -1793,6 +2082,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-vici',
     ticker: 'VICI',
+
+    isin: 'US9256521090',
     name: 'VICI Properties Inc.',
     shortName: 'VICI Properties',
     sectorLabel: 'Freizeit- & Hotel-Immobilien (REIT)',
@@ -1805,6 +2096,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-adc',
     ticker: 'ADC',
+
+    isin: 'US0084921008',
     name: 'Agree Realty Corporation',
     shortName: 'Agree Realty',
     sectorLabel: 'Einzelhandels-Immobilien (REIT)',
@@ -1817,6 +2110,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-pld',
     ticker: 'PLD',
+
+    isin: 'US74340W1036',
     name: 'Prologis, Inc.',
     shortName: 'Prologis',
     sectorLabel: 'Logistik-Immobilien (REIT)',
@@ -1829,6 +2124,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-amt',
     ticker: 'AMT',
+
+    isin: 'US03027X1000',
     name: 'American Tower Corporation',
     shortName: 'American Tower',
     sectorLabel: 'Funkmasten-Infrastruktur (REIT)',
@@ -1841,6 +2138,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-t',
     ticker: 'T',
+
+    isin: 'US00206R1023',
     name: 'AT&T Inc.',
     shortName: 'AT&T',
     sectorLabel: 'Telekommunikation',
@@ -1854,6 +2153,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-vz',
     ticker: 'VZ',
+
+    isin: 'US92343V1044',
     name: 'Verizon Communications Inc.',
     shortName: 'Verizon',
     sectorLabel: 'Telekommunikation',
@@ -1867,6 +2168,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-tmus',
     ticker: 'TMUS',
+
+    isin: 'US8725901040',
     name: 'T-Mobile US, Inc.',
     shortName: 'T-Mobile US',
     sectorLabel: 'Mobilfunk & Telekommunikation',
@@ -1879,6 +2182,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-lin',
     ticker: 'LIN',
+
+    isin: 'IE000S9YS762',
     name: 'Linde plc',
     shortName: 'Linde',
     sectorLabel: 'Industriegase & Grundstoffe',
@@ -1891,6 +2196,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-bkng',
     ticker: 'BKNG',
+
+    isin: 'US09857L1089',
     name: 'Booking Holdings Inc.',
     shortName: 'Booking Holdings',
     sectorLabel: 'Online-Reiseplattformen',
@@ -1902,6 +2209,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-cmcsa',
     ticker: 'CMCSA',
+
+    isin: 'US20030N1019',
     name: 'Comcast Corporation',
     shortName: 'Comcast',
     sectorLabel: 'Medien, Breitband & Telekommunikation',
@@ -1914,6 +2223,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-chtr',
     ticker: 'CHTR',
+
+    isin: 'US16119P1084',
     name: 'Charter Communications, Inc.',
     shortName: 'Charter Communications',
     sectorLabel: 'Kabelnetz & Breitband',
@@ -1925,6 +2236,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-dis',
     ticker: 'DIS',
+
+    isin: 'US2546871060',
     name: 'The Walt Disney Company',
     shortName: 'Walt Disney',
     sectorLabel: 'Unterhaltung, Freizeitparks & Streaming',
@@ -1937,6 +2250,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-tgt',
     ticker: 'TGT',
+
+    isin: 'US87612E1064',
     name: 'Target Corporation',
     shortName: 'Target',
     sectorLabel: 'Einzelhandel',
@@ -1949,6 +2264,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-gm',
     ticker: 'GM',
+
+    isin: 'US37045V1008',
     name: 'General Motors Company',
     shortName: 'General Motors',
     sectorLabel: 'Automobil',
@@ -1961,6 +2278,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-f',
     ticker: 'F',
+
+    isin: 'US3453708600',
     name: 'Ford Motor Company',
     shortName: 'Ford Motor',
     sectorLabel: 'Automobil',
@@ -1973,6 +2292,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-kmb',
     ticker: 'KMB',
+
+    isin: 'US4943681035',
     name: 'Kimberly-Clark Corporation',
     shortName: 'Kimberly-Clark',
     sectorLabel: 'Basiskonsum & Hygieneprodukte',
@@ -1985,6 +2306,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-khc',
     ticker: 'KHC',
+
+    isin: 'US5007541064',
     name: 'The Kraft Heinz Company',
     shortName: 'Kraft Heinz',
     sectorLabel: 'Nahrungsmittel & Basiskonsum',
@@ -1997,6 +2320,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-meli',
     ticker: 'MELI',
+
+    isin: 'US58733R1023',
     name: 'MercadoLibre, Inc.',
     shortName: 'MercadoLibre',
     sectorLabel: 'E-Commerce & Fintech Lateinamerika',
@@ -2008,6 +2333,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-mnst',
     ticker: 'MNST',
+
+    isin: 'US61174X1090',
     name: 'Monster Beverage Corporation',
     shortName: 'Monster Beverage',
     sectorLabel: 'Getränke & Energy-Drinks',
@@ -2019,6 +2346,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-mar',
     ticker: 'MAR',
+
+    isin: 'US5719032022',
     name: 'Marriott International, Inc.',
     shortName: 'Marriott',
     sectorLabel: 'Hotellerie & Gastgewerbe',
@@ -2031,6 +2360,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-orly',
     ticker: 'ORLY',
+
+    isin: 'US67103H1077',
     name: "O'Reilly Automotive, Inc.",
     shortName: "O'Reilly Automotive",
     sectorLabel: 'Kfz-Ersatzteilhandel',
@@ -2042,6 +2373,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-azo',
     ticker: 'AZO',
+
+    isin: 'US0533321024',
     name: 'AutoZone, Inc.',
     shortName: 'AutoZone',
     sectorLabel: 'Kfz-Ersatzteilhandel',
@@ -2053,6 +2386,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-kdp',
     ticker: 'KDP',
+
+    isin: 'US49271V1008',
     name: 'Keurig Dr Pepper Inc.',
     shortName: 'Keurig Dr Pepper',
     sectorLabel: 'Getränke & Kaffee',
@@ -2065,6 +2400,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-pdd',
     ticker: 'PDD',
+
+    isin: 'US7223041028',
     name: 'PDD Holdings Inc. ADR',
     shortName: 'PDD Holdings',
     sectorLabel: 'E-Commerce-Plattformen',
@@ -2076,6 +2413,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-spg',
     ticker: 'SPG',
+
+    isin: 'US8288061091',
     name: 'Simon Property Group, Inc.',
     shortName: 'Simon Property Group',
     sectorLabel: 'Einkaufszentren-Immobilien (REIT)',
@@ -2088,6 +2427,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-dow',
     ticker: 'DOW',
+
+    isin: 'US2605571031',
     name: 'Dow Inc.',
     shortName: 'Dow Inc.',
     sectorLabel: 'Spezial- & Grundlagenchemie',
@@ -2100,6 +2441,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-dd',
     ticker: 'DD',
+
+    isin: 'US26614N2018',
     name: 'DuPont de Nemours, Inc.',
     shortName: 'DuPont',
     sectorLabel: 'Spezialchemie & Werkstoffe',
@@ -2112,6 +2455,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-kmi',
     ticker: 'KMI',
+
+    isin: 'US49456B1017',
     name: 'Kinder Morgan, Inc.',
     shortName: 'Kinder Morgan',
     sectorLabel: 'Pipeline- & Energie-Infrastruktur',
@@ -2124,6 +2469,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-oke',
     ticker: 'OKE',
+
+    isin: 'US30609A1097',
     name: 'ONEOK, Inc.',
     shortName: 'ONEOK',
     sectorLabel: 'Erdgas-Pipelines & Midstream',
@@ -2136,6 +2483,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-eog',
     ticker: 'EOG',
+
+    isin: 'US26875P1012',
     name: 'EOG Resources, Inc.',
     shortName: 'EOG Resources',
     sectorLabel: 'Öl- & Gasförderung',
@@ -2148,6 +2497,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-slb',
     ticker: 'SLB',
+
+    isin: 'AN8068571086',
     name: 'SLB (Schlumberger N.V.)',
     shortName: 'SLB (Schlumberger)',
     sectorLabel: 'Energietechnik & Ölfeldservice',
@@ -2160,6 +2511,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-mpc',
     ticker: 'MPC',
+
+    isin: 'US56585A1025',
     name: 'Marathon Petroleum Corporation',
     shortName: 'Marathon Petroleum',
     sectorLabel: 'Raffinerien & Kraftstoffe',
@@ -2172,6 +2525,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-psx',
     ticker: 'PSX',
+
+    isin: 'US7185461040',
     name: 'Phillips 66',
     shortName: 'Phillips 66',
     sectorLabel: 'Raffinerien, Midstream & Chemie',
@@ -2184,6 +2539,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-duk',
     ticker: 'DUK',
+
+    isin: 'US26441C2044',
     name: 'Duke Energy Corporation',
     shortName: 'Duke Energy',
     sectorLabel: 'Energieversorger',
@@ -2196,6 +2553,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-so',
     ticker: 'SO',
+
+    isin: 'US8425871071',
     name: 'The Southern Company',
     shortName: 'Southern Company',
     sectorLabel: 'Energieversorger',
@@ -2208,6 +2567,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-exc',
     ticker: 'EXC',
+
+    isin: 'US30161N1019',
     name: 'Exelon Corporation',
     shortName: 'Exelon',
     sectorLabel: 'Strom- & Gasnetze',
@@ -2220,6 +2581,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-aep',
     ticker: 'AEP',
+
+    isin: 'US0255371017',
     name: 'American Electric Power Company, Inc.',
     shortName: 'American Electric Power',
     sectorLabel: 'Energieversorger & Stromnetze',
@@ -2232,6 +2595,8 @@ const US_STOCK_SEEDS: UsStockSeed[] = [
   {
     id: 'us-ceg',
     ticker: 'CEG',
+
+    isin: 'US21037T1097',
     name: 'Constellation Energy Corporation',
     shortName: 'Constellation Energy',
     sectorLabel: 'Stromerzeugung & Kernkraft',
@@ -2257,6 +2622,8 @@ export const STOCKS_US: CatalogAsset[] = US_STOCK_SEEDS.map((s) => {
     name: s.name,
     shortName: s.shortName,
     ticker: s.ticker,
+
+    isin: s.isin,
     altTickers: s.altTickers,
     aliases: s.aliases,
     kind: 'stock_us',

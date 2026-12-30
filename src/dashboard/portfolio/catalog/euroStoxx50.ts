@@ -25,6 +25,7 @@ interface EuroStoxxSeed {
   typicalEarningsMonths?: number[];
   aliases?: string[];
   monogramColor?: string;
+  isin?: string;
 }
 
 const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
@@ -32,6 +33,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-tte',
     ticker: 'TTE',
+
+    isin: 'FR0000120271',
     altTickers: ['TTE.PA', 'TOTB'],
     name: 'TotalEnergies SE',
     shortName: 'TotalEnergies',
@@ -47,6 +50,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-or',
     ticker: 'OR',
+
+    isin: 'FR0000120321',
     altTickers: ['OR.PA', 'LOR'],
     name: "L'Oréal S.A.",
     shortName: "L'Oréal",
@@ -62,6 +67,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-su',
     ticker: 'SU',
+
+    isin: 'FR0000121972',
     altTickers: ['SU.PA', 'SND'],
     name: 'Schneider Electric SE',
     shortName: 'Schneider Electric',
@@ -77,6 +84,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-san',
     ticker: 'SAN',
+
+    isin: 'FR0000120578',
     altTickers: ['SAN.PA', 'SNW', 'SNY'],
     name: 'Sanofi S.A.',
     shortName: 'Sanofi',
@@ -92,6 +101,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-rms',
     ticker: 'RMS',
+
+    isin: 'FR0000052292',
     altTickers: ['RMS.PA', 'HMI'],
     name: 'Hermès International SCA',
     shortName: 'Hermès',
@@ -107,6 +118,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-ai',
     ticker: 'AI',
+
+    isin: 'FR0000120073',
     altTickers: ['AI.PA', 'AIRL'],
     name: 'Air Liquide S.A.',
     shortName: 'Air Liquide',
@@ -122,6 +135,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-el',
     ticker: 'EL',
+
+    isin: 'FR0000121667',
     altTickers: ['EL.PA', 'ESL'],
     name: 'EssilorLuxottica S.A.',
     shortName: 'EssilorLuxottica',
@@ -137,6 +152,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-bnp',
     ticker: 'BNP',
+
+    isin: 'FR0000131104',
     altTickers: ['BNP.PA'],
     name: 'BNP Paribas S.A.',
     shortName: 'BNP Paribas',
@@ -152,6 +169,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-cs',
     ticker: 'CS',
+
+    isin: 'FR0000120628',
     altTickers: ['CS.PA', 'AXA'],
     name: 'AXA S.A.',
     shortName: 'AXA',
@@ -167,6 +186,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-gle',
     ticker: 'GLE',
+
+    isin: 'FR0000130809',
     altTickers: ['GLE.PA', 'SGE'],
     name: 'Société Générale S.A.',
     shortName: 'Société Générale',
@@ -182,6 +203,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-saf',
     ticker: 'SAF',
+
+    isin: 'FR0000073272',
     altTickers: ['SAF.PA', 'SEJ'],
     name: 'Safran S.A.',
     shortName: 'Safran',
@@ -197,6 +220,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-dg',
     ticker: 'DG',
+
+    isin: 'FR0000125486',
     altTickers: ['DG.PA', 'SQU'],
     name: 'Vinci S.A.',
     shortName: 'Vinci',
@@ -212,6 +237,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-sgo',
     ticker: 'SGO',
+
+    isin: 'FR0000125007',
     altTickers: ['SGO.PA', 'GOB'],
     name: 'Compagnie de Saint-Gobain S.A.',
     shortName: 'Saint-Gobain',
@@ -227,6 +254,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-bn',
     ticker: 'BN',
+
+    isin: 'FR0000120644',
     altTickers: ['BN.PA', 'BSN'],
     name: 'Danone S.A.',
     shortName: 'Danone',
@@ -242,6 +271,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-engi',
     ticker: 'ENGI',
+
+    isin: 'FR0010208488',
     altTickers: ['ENGI.PA', 'GZF'],
     name: 'Engie S.A.',
     shortName: 'Engie',
@@ -257,6 +288,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-ri',
     ticker: 'RI',
+
+    isin: 'FR0000120693',
     altTickers: ['RI.PA', 'PER'],
     name: 'Pernod Ricard S.A.',
     shortName: 'Pernod Ricard',
@@ -272,6 +305,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-ker',
     ticker: 'KER',
+
+    isin: 'FR0000121485',
     altTickers: ['KER.PA', 'PPX'],
     name: 'Kering S.A.',
     shortName: 'Kering',
@@ -287,6 +322,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-lr',
     ticker: 'LR',
+
+    isin: 'FR0010307819',
     altTickers: ['LR.PA'],
     name: 'Legrand S.A.',
     shortName: 'Legrand',
@@ -304,6 +341,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-inga',
     ticker: 'INGA',
+
+    isin: 'NL0011821202',
     altTickers: ['INGA.AS', 'ING'],
     name: 'ING Groep N.V.',
     shortName: 'ING Groep',
@@ -319,6 +358,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-prx',
     ticker: 'PRX',
+
+    isin: 'NL0013654783',
     altTickers: ['PRX.AS', '10P'],
     name: 'Prosus N.V.',
     shortName: 'Prosus',
@@ -334,6 +375,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-ad',
     ticker: 'AD',
+
+    isin: 'NL0011794037',
     altTickers: ['AD.AS', 'AHLN'],
     name: 'Koninklijke Ahold Delhaize N.V.',
     shortName: 'Ahold Delhaize',
@@ -349,6 +392,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-phia',
     ticker: 'PHIA',
+
+    isin: 'NL0000009538',
     altTickers: ['PHIA.AS', 'PHG'],
     name: 'Koninklijke Philips N.V.',
     shortName: 'Philips',
@@ -364,6 +409,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-wkl',
     ticker: 'WKL',
+
+    isin: 'NL0000395903',
     altTickers: ['WKL.AS', 'WOSB'],
     name: 'Wolters Kluwer N.V.',
     shortName: 'Wolters Kluwer',
@@ -379,6 +426,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-adyen',
     ticker: 'ADYEN',
+
+    isin: 'NL0012969182',
     altTickers: ['ADYEN.AS', '1N8'],
     name: 'Adyen N.V.',
     shortName: 'Adyen',
@@ -393,6 +442,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-stlam',
     ticker: 'STLAM',
+
+    isin: 'NL00150001Q9',
     altTickers: ['STLAP', 'STLA', '8TI'],
     name: 'Stellantis N.V.',
     shortName: 'Stellantis',
@@ -410,6 +461,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-abi',
     ticker: 'ABI',
+
+    isin: 'BE0974293251',
     altTickers: ['ABI.BR', '1NBA', 'BUD'],
     name: 'Anheuser-Busch InBev SA/NV',
     shortName: 'AB InBev',
@@ -427,6 +480,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-san-mc',
     ticker: 'SAN.MC',
+
+    isin: 'ES0113900J37',
     altTickers: ['BSD2'],
     name: 'Banco Santander, S.A.',
     shortName: 'Banco Santander',
@@ -442,6 +497,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-bbva',
     ticker: 'BBVA',
+
+    isin: 'ES0113211835',
     altTickers: ['BBVA.MC', 'BOY'],
     name: 'Banco Bilbao Vizcaya Argentaria, S.A.',
     shortName: 'BBVA',
@@ -457,6 +514,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-ibe',
     ticker: 'IBE',
+
+    isin: 'ES0144580Y14',
     altTickers: ['IBE.MC', 'IBE1'],
     name: 'Iberdrola, S.A.',
     shortName: 'Iberdrola',
@@ -472,6 +531,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-itx',
     ticker: 'ITX',
+
+    isin: 'ES0148396007',
     altTickers: ['ITX.MC', 'IXD1'],
     name: 'Industria de Diseño Textil, S.A. (Inditex)',
     shortName: 'Inditex',
@@ -489,6 +550,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-isp',
     ticker: 'ISP',
+
+    isin: 'IT0000072618',
     altTickers: ['ISP.MI', 'IES'],
     name: 'Intesa Sanpaolo S.p.A.',
     shortName: 'Intesa Sanpaolo',
@@ -504,6 +567,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-ucg',
     ticker: 'UCG',
+
+    isin: 'IT0005239360',
     altTickers: ['UCG.MI', 'CRIN'],
     name: 'UniCredit S.p.A.',
     shortName: 'UniCredit',
@@ -519,6 +584,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-enel',
     ticker: 'ENEL',
+
+    isin: 'IT0003128367',
     altTickers: ['ENEL.MI', 'ENL'],
     name: 'Enel S.p.A.',
     shortName: 'Enel',
@@ -534,6 +601,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-eni',
     ticker: 'ENI',
+
+    isin: 'IT0003132476',
     altTickers: ['ENI.MI'],
     name: 'Eni S.p.A.',
     shortName: 'Eni',
@@ -549,6 +618,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-race',
     ticker: 'RACE',
+
+    isin: 'NL0011585146',
     altTickers: ['RACE.MI', '2FE'],
     name: 'Ferrari N.V.',
     shortName: 'Ferrari',
@@ -564,6 +635,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-g',
     ticker: 'G.MI',
+
+    isin: 'IT0000062072',
     altTickers: ['ASG', 'G'],
     name: 'Assicurazioni Generali S.p.A.',
     shortName: 'Generali',
@@ -581,6 +654,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-nokia',
     ticker: 'NOKIA',
+
+    isin: 'FI0009000681',
     altTickers: ['NOKIA.HE', 'NOA3', 'NOK'],
     name: 'Nokia Oyj',
     shortName: 'Nokia',
@@ -596,6 +671,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-nda',
     ticker: 'NDA',
+
+    isin: 'FI4000297767',
     altTickers: ['NDA-FI', 'NDE1'],
     name: 'Nordea Bank Abp',
     shortName: 'Nordea Bank',
@@ -613,6 +690,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-fltr',
     ticker: 'FLTR',
+
+    isin: 'IE00BWT6H894',
     altTickers: ['FLUT', 'P5J'],
     name: 'Flutter Entertainment plc',
     shortName: 'Flutter Entertainment',
@@ -627,6 +706,8 @@ const EURO_STOXX_50_EXTRA_SEEDS: EuroStoxxSeed[] = [
   {
     id: 'eu-crh',
     ticker: 'CRH',
+
+    isin: 'IE0001827041',
     altTickers: ['CRH.L', 'CRG'],
     name: 'CRH plc',
     shortName: 'CRH',
@@ -647,6 +728,8 @@ export const EURO_STOXX_50_EXTRA: CatalogAsset[] =
     name: s.name,
     shortName: s.shortName,
     ticker: s.ticker,
+
+    isin: s.isin,
     altTickers: s.altTickers,
     aliases: s.aliases,
     kind: 'stock_eu',

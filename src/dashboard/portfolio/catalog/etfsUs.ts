@@ -6,6 +6,8 @@ export const ETFS_US: CatalogAsset[] = [
     name: 'Vanguard S&P 500 ETF (US-Domizil)',
     shortName: 'Vanguard S&P 500 (VOO)',
     ticker: 'VOO',
+
+    isin: 'US9229083632',
     aliases: ['vanguard sp500 us'],
     kind: 'etf_us',
     wealthGroup: 'etfs',
@@ -29,6 +31,8 @@ export const ETFS_US: CatalogAsset[] = [
     name: 'SPDR S&P 500 ETF Trust (US-Domizil)',
     shortName: 'SPDR S&P 500 (SPY)',
     ticker: 'SPY',
+
+    isin: 'US78462F1030',
     aliases: ['spdr sp500 us'],
     kind: 'etf_us',
     wealthGroup: 'etfs',
@@ -51,6 +55,8 @@ export const ETFS_US: CatalogAsset[] = [
     name: 'Invesco QQQ Trust Nasdaq-100 (US-Domizil)',
     shortName: 'Invesco QQQ (US)',
     ticker: 'QQQ',
+
+    isin: 'US46090E1038',
     aliases: ['invesco qqq', 'nasdaq 100 us etf'],
     kind: 'etf_us',
     wealthGroup: 'etfs',
@@ -81,6 +87,8 @@ export const ETFS_US: CatalogAsset[] = [
     name: 'Vanguard Total Stock Market ETF (US-Domizil)',
     shortName: 'Vanguard Total US Market (VTI)',
     ticker: 'VTI',
+
+    isin: 'US9229087690',
     aliases: ['total stock market', 'us gesamtmarkt'],
     kind: 'etf_us',
     wealthGroup: 'etfs',
@@ -103,6 +111,8 @@ export const ETFS_US: CatalogAsset[] = [
     name: 'Vanguard Total World Stock ETF (US-Domizil)',
     shortName: 'Vanguard Total World (VT)',
     ticker: 'VT',
+
+    isin: 'US9220427424',
     aliases: ['vanguard total world'],
     kind: 'etf_us',
     wealthGroup: 'etfs',
@@ -125,6 +135,8 @@ export const ETFS_US: CatalogAsset[] = [
     name: 'Vanguard Total International Stock ETF (US-Domizil)',
     shortName: 'Vanguard Intl ex-US (VXUS)',
     ticker: 'VXUS',
+
+    isin: 'US9219097683',
     aliases: ['total international stock', 'world ex us vanguard'],
     kind: 'etf_us',
     wealthGroup: 'etfs',
@@ -147,6 +159,8 @@ export const ETFS_US: CatalogAsset[] = [
     name: 'Schwab U.S. Dividend Equity ETF (US-Domizil)',
     shortName: 'Schwab US Dividend (SCHD)',
     ticker: 'SCHD',
+
+    isin: 'US8085247976',
     aliases: ['schwab dividend'],
     kind: 'etf_us',
     wealthGroup: 'etfs',
@@ -170,6 +184,8 @@ export const ETFS_US: CatalogAsset[] = [
     name: 'Vanguard High Dividend Yield ETF (US-Domizil)',
     shortName: 'Vanguard High Div US (VYM)',
     ticker: 'VYM',
+
+    isin: 'US9219464065',
     aliases: ['vanguard high dividend us'],
     kind: 'etf_us',
     wealthGroup: 'etfs',
@@ -193,6 +209,8 @@ export const ETFS_US: CatalogAsset[] = [
     name: 'Vanguard Dividend Appreciation ETF (US-Domizil)',
     shortName: 'Vanguard Div Appreciation (VIG)',
     ticker: 'VIG',
+
+    isin: 'US9219088443',
     aliases: ['dividend appreciation'],
     kind: 'etf_us',
     wealthGroup: 'etfs',
@@ -215,6 +233,8 @@ export const ETFS_US: CatalogAsset[] = [
     name: 'VanEck Semiconductor ETF (US-Domizil)',
     shortName: 'VanEck Semiconductor (SMH)',
     ticker: 'SMH',
+
+    isin: 'US92189F6768',
     aliases: ['halbleiter etf', 'semiconductor etf'],
     kind: 'etf_us',
     wealthGroup: 'etfs',
@@ -239,6 +259,8 @@ export const ETFS_US: CatalogAsset[] = [
     name: 'JPMorgan Equity Premium Income ETF (US-Domizil)',
     shortName: 'JPMorgan Equity Premium (JEPI)',
     ticker: 'JEPI',
+
+    isin: 'US46641Q3323',
     aliases: ['covered call etf', 'optionsprämien etf'],
     kind: 'etf_us',
     wealthGroup: 'etfs',
@@ -262,6 +284,8 @@ export const ETFS_US: CatalogAsset[] = [
     name: 'iShares Core High Dividend ETF (US-Domizil)',
     shortName: 'iShares Core High Div US (HDV)',
     ticker: 'HDV',
+
+    isin: 'US46429B6636',
     aliases: ['ishares core high dividend', 'us high dividend etf'],
     kind: 'etf_us',
     wealthGroup: 'etfs',
@@ -285,6 +309,8 @@ export const ETFS_US: CatalogAsset[] = [
     name: 'iShares Core Dividend Growth ETF (US-Domizil)',
     shortName: 'iShares Core Div Growth (DGRO)',
     ticker: 'DGRO',
+
+    isin: 'US46434V6213',
     aliases: ['ishares dividend growth', 'dividendenwachstum us etf'],
     kind: 'etf_us',
     wealthGroup: 'etfs',
@@ -307,6 +333,8 @@ export const ETFS_US: CatalogAsset[] = [
     name: 'iShares Select Dividend ETF (US-Domizil)',
     shortName: 'iShares Select Dividend (DVY)',
     ticker: 'DVY',
+
+    isin: 'US4642871689',
     aliases: ['ishares select dividend'],
     kind: 'etf_us',
     wealthGroup: 'etfs',
@@ -329,6 +357,8 @@ export const ETFS_US: CatalogAsset[] = [
     name: 'ProShares S&P 500 Dividend Aristocrats ETF (US-Domizil)',
     shortName: 'S&P 500 Div Aristocrats (NOBL)',
     ticker: 'NOBL',
+
+    isin: 'US74348A4673',
     aliases: ['dividend aristocrats', 'dividenden aristokraten etf'],
     kind: 'etf_us',
     wealthGroup: 'etfs',
@@ -351,6 +381,8 @@ export const ETFS_US: CatalogAsset[] = [
     name: 'JPMorgan Nasdaq Equity Premium Income ETF (US-Domizil)',
     shortName: 'JPMorgan Nasdaq Premium (JEPQ)',
     ticker: 'JEPQ',
+
+    isin: 'US46654Q2030',
     aliases: ['nasdaq covered call', 'jepq optionsprämien'],
     kind: 'etf_us',
     wealthGroup: 'etfs',

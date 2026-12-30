@@ -854,6 +854,8 @@ export const ETFS_EU: CatalogAsset[] = [
     name: 'iShares MSCI EM UCITS ETF (Dist)',
     shortName: 'iShares MSCI EM Dist',
     ticker: 'IEEM',
+
+    isin: 'IE00B0M63177',
     altTickers: ['IQQE'],
     aliases: ['ishares msci em', 'msci emerging markets dist'],
     kind: 'etf_ucits',
@@ -915,6 +917,8 @@ export const ETFS_EU: CatalogAsset[] = [
     name: 'Vanguard FTSE All-World High Dividend Yield UCITS ETF (USD) Acc',
     shortName: 'Vanguard High Dividend Yield Acc',
     ticker: 'VHYA',
+
+    isin: 'IE00BK5BR626',
     altTickers: ['VGWE'],
     aliases: [
       'vanguard high dividend acc',
@@ -947,6 +951,8 @@ export const ETFS_EU: CatalogAsset[] = [
     name: 'iShares STOXX Global Select Dividend 100 UCITS ETF (DE)',
     shortName: 'iShares Global Select Dividend 100',
     ticker: 'ISPA',
+
+    isin: 'DE000A0F5UH1',
     aliases: [
       'global select dividend',
       'stoxx global select dividend 100',
@@ -972,6 +978,8 @@ export const ETFS_EU: CatalogAsset[] = [
     name: 'iShares MSCI World Quality Dividend ESG UCITS ETF (Dist)',
     shortName: 'iShares World Quality Dividend Dist',
     ticker: 'QDVW',
+
+    isin: 'IE00BYYHSQ67',
     altTickers: ['WQDV'],
     aliases: [
       'world quality dividend',
@@ -997,6 +1005,8 @@ export const ETFS_EU: CatalogAsset[] = [
     name: 'iShares MSCI World Quality Dividend ESG UCITS ETF (Acc)',
     shortName: 'iShares World Quality Dividend Acc',
     ticker: 'WQDA',
+
+    isin: 'IE00BKPSFC54',
     aliases: [
       'world quality dividend acc',
       'msci world quality dividend acc',
@@ -1019,6 +1029,8 @@ export const ETFS_EU: CatalogAsset[] = [
     name: 'iShares STOXX Europe Select Dividend 30 UCITS ETF (DE)',
     shortName: 'iShares Europe Select Dividend 30',
     ticker: 'EXSH',
+
+    isin: 'DE0002635299',
     aliases: [
       'europe select dividend 30',
       'stoxx europe select dividend',
@@ -1044,6 +1056,8 @@ export const ETFS_EU: CatalogAsset[] = [
     name: 'iShares DivDAX UCITS ETF (DE)',
     shortName: 'iShares DivDAX (DE)',
     ticker: 'EXSB',
+
+    isin: 'DE0002635273',
     aliases: ['divdax', 'divdax etf', 'dax dividenden etf'],
     kind: 'etf_ucits',
     wealthGroup: 'etfs',
@@ -1065,6 +1079,8 @@ export const ETFS_EU: CatalogAsset[] = [
     name: 'iShares EURO Dividend UCITS ETF',
     shortName: 'iShares EURO Dividend',
     ticker: 'IDVY',
+
+    isin: 'IE00B0M62S72',
     altTickers: ['IQQA'],
     aliases: ['euro dividend', 'ishares euro dividend', 'eurozone dividenden etf'],
     kind: 'etf_ucits',
@@ -1087,6 +1103,8 @@ export const ETFS_EU: CatalogAsset[] = [
     name: 'iShares Asia Pacific Dividend UCITS ETF',
     shortName: 'iShares Asia Pacific Dividend',
     ticker: 'IAPD',
+
+    isin: 'IE00B14X4T88',
     altTickers: ['IQQX'],
     aliases: ['asia pacific dividend', 'asien pazifik dividenden etf'],
     kind: 'etf_ucits',
@@ -1108,6 +1126,8 @@ export const ETFS_EU: CatalogAsset[] = [
     name: 'iShares EM Dividend UCITS ETF',
     shortName: 'iShares EM Dividend',
     ticker: 'EUNY',
+
+    isin: 'IE00B652H904',
     altTickers: ['SEDY'],
     aliases: [
       'em dividend',
@@ -1134,6 +1154,8 @@ export const ETFS_EU: CatalogAsset[] = [
     name: 'iShares Dow Jones U.S. Select Dividend UCITS ETF (DE)',
     shortName: 'iShares US Select Dividend (DE)',
     ticker: 'EXX5',
+
+    isin: 'DE000A0D8Q49',
     aliases: [
       'us select dividend',
       'dow jones us select dividend',
@@ -1158,6 +1180,8 @@ export const ETFS_EU: CatalogAsset[] = [
     name: 'iShares Developed Markets Property Yield UCITS ETF',
     shortName: 'iShares Property Yield (REITs)',
     ticker: 'IWDP',
+
+    isin: 'IE00B1FZS350',
     altTickers: ['IQQ6'],
     aliases: [
       'property yield',
@@ -1182,11 +1206,13 @@ export const ETFS_EU: CatalogAsset[] = [
   },
   {
     id: 'etf-qdva',
-    name: 'iShares Edge MSCI USA Quality Factor UCITS ETF (Acc)',
-    shortName: 'iShares MSCI USA Quality Factor',
+    name: 'iShares Edge MSCI USA Momentum Factor UCITS ETF (Acc)',
+    shortName: 'iShares MSCI USA Momentum Factor',
     ticker: 'QDVA',
-    altTickers: ['IUQA'],
-    aliases: ['msci usa quality', 'usa quality factor', 'iuqa'],
+
+    isin: 'IE00BD1F4N50',
+    altTickers: ['IUMO'],
+    aliases: ['msci usa momentum', 'usa momentum factor', 'iumo'],
     kind: 'etf_ucits',
     wealthGroup: 'etfs',
     provider: 'iShares',
@@ -1202,11 +1228,13 @@ export const ETFS_EU: CatalogAsset[] = [
   },
   {
     id: 'etf-qdvb',
-    name: 'iShares Edge MSCI USA Momentum Factor UCITS ETF (Acc)',
-    shortName: 'iShares MSCI USA Momentum Factor',
+    name: 'iShares Edge MSCI USA Quality Factor UCITS ETF (Acc)',
+    shortName: 'iShares MSCI USA Quality Factor',
     ticker: 'QDVB',
-    altTickers: ['IUMO'],
-    aliases: ['msci usa momentum', 'usa momentum factor', 'iumo'],
+
+    isin: 'IE00BD1F4L37',
+    altTickers: ['IUQA'],
+    aliases: ['msci usa quality', 'usa quality factor', 'iuqa'],
     kind: 'etf_ucits',
     wealthGroup: 'etfs',
     provider: 'iShares',

@@ -1,7 +1,7 @@
 const { createProxyMiddleware } = require('http-proxy-middleware');
 
 const DEFAULT_TARGET =
-  'https://yagibasan-capital-fzxnjtbaj-xbuuh96s-projects.vercel.app';
+  'https://yagibasan-capital-opk75wucx-xbuuh96s-projects.vercel.app';
 
 module.exports = function setupProxy(app) {
   const rawTarget = process.env.LOCAL_API_PROXY_TARGET || DEFAULT_TARGET;

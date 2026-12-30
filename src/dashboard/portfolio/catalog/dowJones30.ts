@@ -25,12 +25,15 @@ interface DowSeed {
   typicalEarningsMonths?: number[];
   aliases?: string[];
   monogramColor?: string;
+  isin?: string;
 }
 
 const DOW_JONES_30_EXTRA_SEEDS: DowSeed[] = [
   {
     id: 'us-shw',
     ticker: 'SHW',
+
+    isin: 'US8243481061',
     name: 'The Sherwin-Williams Company',
     shortName: 'Sherwin-Williams',
     sectorLabel: 'Farben, Lacke & Bauchemie',
@@ -49,6 +52,8 @@ export const DOW_JONES_30_EXTRA: CatalogAsset[] = DOW_JONES_30_EXTRA_SEEDS.map(
     name: s.name,
     shortName: s.shortName,
     ticker: s.ticker,
+
+    isin: s.isin,
     aliases: s.aliases,
     kind: 'stock_us',
     wealthGroup: 'einzelaktien',
