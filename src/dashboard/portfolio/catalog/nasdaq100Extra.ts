@@ -204,18 +204,6 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
     monogramColor: '#c47a63',
   },
   {
-    id: 'us-anss',
-    ticker: 'ANSS',
-    name: 'ANSYS, Inc.',
-    shortName: 'Ansys',
-    sectorLabel: 'Simulationssoftware & Engineering',
-    sectorKey: 'tech',
-    distPolicy: 'none',
-    typicalEarningsMonths: Q_FEB,
-    aliases: ['ansys', 'simulation', 'cad'],
-    monogramColor: '#d4b37e',
-  },
-  {
     id: 'us-ttd',
     ticker: 'TTD',
 
@@ -359,20 +347,6 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
     monogramColor: '#e0937a',
   },
   {
-    id: 'us-wbd',
-    ticker: 'WBD',
-
-    isin: 'US9344231041',
-    name: 'Warner Bros. Discovery, Inc.',
-    shortName: 'Warner Bros. Discovery',
-    sectorLabel: 'Medien, Film & Streaming',
-    sectorKey: 'communication',
-    distPolicy: 'none',
-    typicalEarningsMonths: Q_FEB,
-    aliases: ['warner bros', 'discovery', 'hbo', 'max'],
-    monogramColor: '#a89b8d',
-  },
-  {
     id: 'us-siri',
     ticker: 'SIRI',
 
@@ -386,21 +360,6 @@ const NASDAQ_100_EXTRA_SEEDS: NasdaqExtraSeed[] = [
     typicalEarningsMonths: Q_FEB,
     aliases: ['sirius xm', 'siriusxm', 'radio'],
     monogramColor: '#c47a63',
-  },
-  {
-    id: 'us-ea',
-    ticker: 'EA',
-
-    isin: 'US2855121099',
-    name: 'Electronic Arts Inc.',
-    shortName: 'Electronic Arts',
-    sectorLabel: 'Videospiele & Entertainment',
-    sectorKey: 'communication',
-    distPolicy: 'dist',
-    dividendMonths: Q_MAR,
-    typicalEarningsMonths: Q_JAN,
-    aliases: ['electronic arts', 'ea sports', 'fc', 'gaming'],
-    monogramColor: '#e0937a',
   },
   {
     id: 'us-ttwo',

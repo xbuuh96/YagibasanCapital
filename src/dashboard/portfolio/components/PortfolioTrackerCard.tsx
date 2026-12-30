@@ -46,11 +46,16 @@ import { DEFAULT_PORTFOLIO_ACCOUNTS } from '../portfolioStorage';
 import {
   QUOTE_AUTO_REFRESH_INTERVAL_MS,
   QUOTE_MANUAL_COOLDOWN_MS,
-  fetchSparceroQuotes,
+  fetchCombinedQuotes,
   fetchUsdToEurFrankfurter,
   formatBerlinTimeLabel,
 } from '../providers/quoteProvider';
-import { getPositionQuotePair, isAutoQuoteEligible } from '../isinUtils';
+import {
+  getEffectiveSpotSymbol,
+  getPositionQuotePair,
+  isAutoQuoteEligible,
+  isAutoSpotEligible,
+} from '../isinUtils';
 import type {
   CatalogAsset,
   PortfolioAccount,
@@ -254,13 +259,30 @@ export const PortfolioTrackerCard: React.FC<PortfolioTrackerCardProps> = ({
 
   const autoEligiblePositions = useMemo(
     () =>
-      portfolioState.positions.filter((pos) =>
-        isAutoQuoteEligible(pos, getCatalogAssetById(pos.catalogId))
-      ),
+      portfolioState.positions.filter((pos) => {
+        const asset = getCatalogAssetById(pos.catalogId);
+        return (
+          isAutoQuoteEligible(pos, asset) || isAutoSpotEligible(pos, asset)
+        );
+      }),
     [portfolioState.positions]
   );
 
   const hasActiveAutoQuotes = autoEligiblePositions.length > 0;
+
+  const activeAutoSources = useMemo(() => {
+    let usesSparcero = false;
+    let usesSpot = false;
+    for (const pos of autoEligiblePositions) {
+      const asset = getCatalogAssetById(pos.catalogId);
+      if (isAutoSpotEligible(pos, asset)) {
+        usesSpot = true;
+      } else if (isAutoQuoteEligible(pos, asset)) {
+        usesSparcero = true;
+      }
+    }
+    return { usesSparcero, usesSpot };
+  }, [autoEligiblePositions]);
 
   const latestAutoQuoteInfo = useMemo(() => {
     let latestIso: string | null = null;
@@ -292,16 +314,20 @@ export const PortfolioTrackerCard: React.FC<PortfolioTrackerCardProps> = ({
 
     const candidates = currentState.positions.filter((pos) => {
       const asset = getCatalogAssetById(pos.catalogId);
-      if (!isAutoQuoteEligible(pos, asset)) return false;
+      const secOk = isAutoQuoteEligible(pos, asset);
+      const spotOk = isAutoSpotEligible(pos, asset);
+      if (!secOk && !spotOk) return false;
       if (forceManual) return true;
       const lastMs = pos.lastQuoteAt ? Date.parse(pos.lastQuoteAt) : NaN;
       const isStale =
         Number.isNaN(lastMs) || nowMs - lastMs >= QUOTE_AUTO_REFRESH_INTERVAL_MS;
       if (!isStale) return false;
-      const pair = getPositionQuotePair(pos, asset);
-      if (!pair) return false;
+      const key = spotOk
+        ? `SPOT:${getEffectiveSpotSymbol(pos, asset) ?? ''}`
+        : getPositionQuotePair(pos, asset) ?? '';
+      if (!key || key === 'SPOT:') return false;
       // Verhindert Endlos-Retries innerhalb von 5 Min. bei Offline/localhost/404
-      const prevAttempt = lastAutoAttemptRef.current.get(pair) ?? 0;
+      const prevAttempt = lastAutoAttemptRef.current.get(key) ?? 0;
       return !pos.lastQuoteAt ? nowMs - prevAttempt > 15_000 : nowMs - prevAttempt > 5 * 60_000;
     });
 
@@ -310,16 +336,29 @@ export const PortfolioTrackerCard: React.FC<PortfolioTrackerCardProps> = ({
     const pairs = Array.from(
       new Set(
         candidates
+          .filter((pos) => isAutoQuoteEligible(pos, getCatalogAssetById(pos.catalogId)))
           .map((pos) => getPositionQuotePair(pos, getCatalogAssetById(pos.catalogId)))
           .filter((p): p is string => Boolean(p))
       )
     ).sort();
 
-    if (pairs.length === 0) return;
+    const spots = Array.from(
+      new Set(
+        candidates
+          .filter((pos) => isAutoSpotEligible(pos, getCatalogAssetById(pos.catalogId)))
+          .map((pos) => getEffectiveSpotSymbol(pos, getCatalogAssetById(pos.catalogId)))
+          .filter((s): s is NonNullable<typeof s> => Boolean(s))
+      )
+    ).sort();
+
+    if (pairs.length === 0 && spots.length === 0) return;
 
     autoSyncInFlightRef.current = true;
     for (const pair of pairs) {
       lastAutoAttemptRef.current.set(pair, nowMs);
+    }
+    for (const sym of spots) {
+      lastAutoAttemptRef.current.set(`SPOT:${sym}`, nowMs);
     }
 
     if (forceManual) {
@@ -331,7 +370,7 @@ export const PortfolioTrackerCard: React.FC<PortfolioTrackerCardProps> = ({
     }
 
     try {
-      const result = await fetchSparceroQuotes(pairs);
+      const result = await fetchCombinedQuotes({ pairs, spots });
 
       if (!result.ok) {
         if (forceManual) {
@@ -357,7 +396,65 @@ export const PortfolioTrackerCard: React.FC<PortfolioTrackerCardProps> = ({
       const nextPositions = latestState.positions.map((pos) => {
         const asset = getCatalogAssetById(pos.catalogId);
         // Manueller Schutz: niemals überschreiben, wenn Nutzer auf Manuell gestellt hat
-        if (pos.quoteSource === 'manual' || !isAutoQuoteEligible(pos, asset)) {
+        if (pos.quoteSource === 'manual') return pos;
+
+        const isSpot = isAutoSpotEligible(pos, asset);
+        if (isSpot) {
+          const sym = getEffectiveSpotSymbol(pos, asset);
+          if (!sym) return pos;
+          const entry = result.spotQuotes[sym];
+          if (
+            !entry ||
+            entry.status !== 'ok' ||
+            typeof entry.priceEur !== 'number' ||
+            !Number.isFinite(entry.priceEur) ||
+            entry.priceEur <= 0
+          ) {
+            if (spots.includes(sym)) {
+              fallbackNoticeCount += 1;
+              didChangeAny = true;
+              return {
+                ...pos,
+                lastQuoteAt: result.fetchedAt,
+                dayChangePct: null,
+                quoteStatus: 'error' as const,
+              };
+            }
+            return pos;
+          }
+
+          updatedCount += 1;
+          didChangeAny = true;
+          const oldPrice = pos.currentPrice;
+          const priceChanged =
+            typeof oldPrice === 'number' &&
+            oldPrice > 0 &&
+            Math.abs(entry.priceEur - oldPrice) > 0.000001;
+
+          return {
+            ...pos,
+            currentPrice: entry.priceEur,
+            priceCurrency: 'EUR' as const,
+            spotSymbol: sym,
+            spotUnit: entry.unit,
+            quoteOrigin: 'gold-api' as const,
+            previousPrice: priceChanged ? oldPrice : pos.previousPrice,
+            previousUpdatedAt: priceChanged ? pos.lastUpdatedAt : pos.previousUpdatedAt,
+            lastUpdatedAt: todayIso,
+            priceSource: 'api' as const,
+            quoteSource: 'auto' as const,
+            lastQuoteAt: result.fetchedAt,
+            lastQuoteTradeAt:
+              typeof entry.timestamp === 'number' && Number.isFinite(entry.timestamp)
+                ? entry.timestamp
+                : pos.lastQuoteTradeAt,
+            dayChangePct: null,
+            quoteUnit: 'currency' as const,
+            quoteStatus: 'ok' as const,
+          };
+        }
+
+        if (!isAutoQuoteEligible(pos, asset)) {
           return pos;
         }
         const pair = getPositionQuotePair(pos, asset);
@@ -365,6 +462,9 @@ export const PortfolioTrackerCard: React.FC<PortfolioTrackerCardProps> = ({
         const entry = result.quotes[pair];
 
         if (!entry || entry.status === 'missing') {
+          if (result.sparceroStatus === 'missing_key' || result.sparceroStatus === 'upstream_error') {
+            return pos;
+          }
           fallbackNoticeCount += 1;
           didChangeAny = true;
           return {
@@ -416,6 +516,7 @@ export const PortfolioTrackerCard: React.FC<PortfolioTrackerCardProps> = ({
           currentPrice: entry.price,
           priceCurrency: 'EUR' as const,
           exchangeMic: entry.exchangeMic || pos.exchangeMic,
+          quoteOrigin: 'sparcero' as const,
           previousPrice: priceChanged ? oldPrice : pos.previousPrice,
           previousUpdatedAt: priceChanged ? pos.lastUpdatedAt : pos.previousUpdatedAt,
           lastUpdatedAt: todayIso,
@@ -455,7 +556,7 @@ export const PortfolioTrackerCard: React.FC<PortfolioTrackerCardProps> = ({
           );
         } else if (fallbackNoticeCount > 0) {
           setQuoteStatusMsg(
-            'Kein neuer EUR-Stückkurs verfügbar — letzter bekannter Stand bleibt aktiv.'
+            'Kein neuer EUR-Kurs verfügbar — letzter bekannter Stand bleibt aktiv.'
           );
         }
       }
@@ -469,8 +570,11 @@ export const PortfolioTrackerCard: React.FC<PortfolioTrackerCardProps> = ({
     () =>
       autoEligiblePositions
         .map((p) => {
-          const pair = getPositionQuotePair(p, getCatalogAssetById(p.catalogId)) ?? '';
-          return `${p.id}:${pair}:${p.lastQuoteAt ? '1' : '0'}`;
+          const asset = getCatalogAssetById(p.catalogId);
+          const key = isAutoSpotEligible(p, asset)
+            ? `SPOT:${getEffectiveSpotSymbol(p, asset) ?? ''}`
+            : getPositionQuotePair(p, asset) ?? '';
+          return `${p.id}:${key}:${p.lastQuoteAt ? '1' : '0'}`;
         })
         .sort()
         .join('|'),
@@ -1212,11 +1316,17 @@ export const PortfolioTrackerCard: React.FC<PortfolioTrackerCardProps> = ({
               aria-hidden="true"
             />
             <span className="min-w-0 leading-relaxed">
-              Kurse ca. 15 Min. verzögert · Stand:{' '}
+              {activeAutoSources.usesSparcero
+                ? 'Kurse ca. 15 Min. verzögert'
+                : 'Spot-Kurse'}
+              {' · Stand: '}
               {formatBerlinTimeLabel(
                 latestAutoQuoteInfo.latestTradeSec ?? latestAutoQuoteInfo.latestIso
-              )}{' '}
-              · Data by Sparcero
+              )}
+              {activeAutoSources.usesSparcero ? ' · Data by Sparcero' : ''}
+              {activeAutoSources.usesSpot
+                ? ' · Spot: gold-api.com · FX: frankfurter.dev'
+                : ''}
             </span>
           </span>
           {quoteStatusMsg && (

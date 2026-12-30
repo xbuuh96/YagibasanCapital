@@ -48,7 +48,6 @@ const SP500_PART2_TUPLES: readonly Sp500Tuple[] = [
   ['us-mgm', 'MGM', 'MGM Resorts International', 'MGM Resorts', 'Hotels, Resorts & Unterhaltung', 'consumer', 'none', undefined, ['mgm resorts', 'bellagio']],
   ['us-mhk', 'MHK', 'Mohawk Industries, Inc.', 'Mohawk Industries', 'Bodenbeläge & Keramikfliesen', 'consumer', 'none', undefined, ['mohawk']],
   ['us-mkc', 'MKC', 'McCormick & Company, Incorporated', 'McCormick', 'Gewürze, Kräuter & Aromen', 'consumer', 'dist', Q_JAN, ['mccormick', 'gewürze']],
-  ['us-mktx', 'MKTX', 'MarketAxess Holdings Inc.', 'MarketAxess', 'Elektronischer Anleihenhandel', 'financials', 'dist', Q_MAR, ['marketaxess']],
   ['us-mlm', 'MLM', 'Martin Marietta Materials, Inc.', 'Martin Marietta', 'Zuschlagstoffe, Zement & Baustoffe', 'materials', 'dist', Q_MAR, ['martin marietta']],
   ['us-mmc', 'MMC', 'Marsh & McLennan Companies, Inc.', 'Marsh McLennan', 'Versicherungsmakler & Unternehmensberatung', 'financials', 'dist', Q_FEB, ['marsh mclennan', 'oliver wyman', 'mercer']],
   ['us-moh', 'MOH', 'Molina Healthcare, Inc.', 'Molina Healthcare', 'Krankenversicherung (Medicaid/Medicare)', 'healthcare', 'none', undefined, ['molina healthcare']],
@@ -77,7 +76,6 @@ const SP500_PART2_TUPLES: readonly Sp500Tuple[] = [
   ['us-oxy', 'OXY', 'Occidental Petroleum Corporation', 'Occidental Petroleum', 'Öl-, Gas- & Chemieproduktion', 'energy', 'dist', Q_JAN, ['occidental', 'oxy']],
 
   // --- P & Q ---
-  ['us-para', 'PARA', 'Paramount Global Class B', 'Paramount Global', 'Filmstudio, TV & Streaming', 'communication', 'dist', Q_JAN, ['paramount', 'cbs', 'pluto tv']],
   ['us-payc', 'PAYC', 'Paycom Software, Inc.', 'Paycom', 'Cloud-HR- & Lohnsoftware', 'industrials', 'dist', Q_MAR, ['paycom']],
   ['us-pcg', 'PCG', 'PG&E Corporation', 'PG&E', 'Strom- & Gasversorgung (Nordkalifornien)', 'utilities', 'dist', Q_JAN, ['pge', 'pacific gas and electric']],
   ['us-peg', 'PEG', 'Public Service Enterprise Group Incorporated', 'PSEG', 'Energieversorger & Kernkraft', 'utilities', 'dist', Q_MAR, ['pseg']],
@@ -94,7 +92,6 @@ const SP500_PART2_TUPLES: readonly Sp500Tuple[] = [
   ['us-pru', 'PRU', 'Prudential Financial, Inc.', 'Prudential Financial', 'Lebensversicherung & Vermögensverwaltung', 'financials', 'dist', Q_MAR, ['prudential', 'pgim']],
   ['us-psa', 'PSA', 'Public Storage', 'Public Storage', 'Self-Storage-Immobilien (REIT)', 'realEstate', 'dist', Q_MAR, ['public storage', 'self storage']],
   ['us-pwr', 'PWR', 'Quanta Services, Inc.', 'Quanta Services', 'Stromnetz- & Energie-Infrastrukturbau', 'industrials', 'dist', Q_JAN, ['quanta services']],
-  ['us-qrvo', 'QRVO', 'Qorvo, Inc.', 'Qorvo', 'Hochfrequenz- & Mobilfunk-Halbleiter', 'tech', 'none', undefined, ['qorvo']],
 
   // --- R ---
   ['us-rcl', 'RCL', 'Royal Caribbean Cruises Ltd.', 'Royal Caribbean', 'Kreuzfahrten & Resorts', 'consumer', 'dist', Q_JAN, ['royal caribbean']],
@@ -127,7 +124,6 @@ const SP500_PART2_TUPLES: readonly Sp500Tuple[] = [
   ['us-tap', 'TAP', 'Molson Coors Beverage Company', 'Molson Coors', 'Brauereien & Getränke', 'consumer', 'dist', Q_MAR, ['molson coors', 'coors', 'miller']],
   ['us-tdg', 'TDG', 'TransDigm Group Incorporated', 'TransDigm', 'Hochspezialisierte Luftfahrtteile', 'industrials', 'none', undefined, ['transdigm']],
   ['us-tdy', 'TDY', 'Teledyne Technologies Incorporated', 'Teledyne', 'Sensorik, Bildgebung & Luftfahrttechnik', 'tech', 'none', undefined, ['teledyne', 'flir']],
-  ['us-tech', 'TECH', 'Bio-Techne Corporation', 'Bio-Techne', 'Biotech-Reagenzien & Diagnostik', 'healthcare', 'dist', Q_FEB, ['bio techne']],
   ['us-tel', 'TEL', 'TE Connectivity plc', 'TE Connectivity', 'Steckverbinder & Industriesensorik', 'tech', 'dist', Q_MAR, ['te connectivity']],
   ['us-tfc', 'TFC', 'Truist Financial Corporation', 'Truist Financial', 'Groß- & Regionalbank', 'financials', 'dist', Q_MAR, ['truist']],
   ['us-tfx', 'TFX', 'Teleflex Incorporated', 'Teleflex', 'Medizinische Einweg- & Gefäßprodukte', 'healthcare', 'dist', Q_MAR, ['teleflex']],
@@ -158,7 +154,6 @@ const SP500_PART2_TUPLES: readonly Sp500Tuple[] = [
   // --- W ---
   ['us-wab', 'WAB', 'Westinghouse Air Brake Technologies Corporation', 'Wabtec', 'Schienenverkehrstechnik & Lokomotiven', 'industrials', 'dist', Q_MAR, ['wabtec']],
   ['us-wat', 'WAT', 'Waters Corporation', 'Waters Corp.', 'Chromatographie & Laborsysteme', 'healthcare', 'none', undefined, ['waters']],
-  ['us-wba', 'WBA', 'Walgreens Boots Alliance, Inc.', 'Walgreens Boots', 'Apothekenketten & Drogerien', 'consumer', 'dist', Q_MAR, ['walgreens', 'boots']],
   ['us-wec', 'WEC', 'WEC Energy Group, Inc.', 'WEC Energy', 'Strom- & Gasversorgung (Wisconsin)', 'utilities', 'dist', Q_MAR, ['wec energy']],
   ['us-well', 'WELL', 'Welltower Inc.', 'Welltower', 'Senioren- & Pflegeimmobilien (REIT)', 'realEstate', 'dist', Q_MAR, ['welltower']],
   ['us-wmb', 'WMB', 'The Williams Companies, Inc.', 'Williams Companies', 'Erdgas-Pipelines & Infrastruktur', 'energy', 'dist', Q_MAR, ['williams companies']],
@@ -184,7 +179,6 @@ const SP500_PART2_VERIFIED_ISINS: Readonly<Record<string, string>> = {
   'us-mgm': 'US5529531015',
   'us-mhk': 'US6081901042',
   'us-mkc': 'US5797802064',
-  'us-mktx': 'US57060D1081',
   'us-mlm': 'US5732841060',
   'us-mmc': 'US5717481023',
   'us-moh': 'US60855R1005',
@@ -207,7 +201,6 @@ const SP500_PART2_VERIFIED_ISINS: Readonly<Record<string, string>> = {
   'us-omc': 'US6819191064',
   'us-otis': 'US68902V1070',
   'us-oxy': 'US6745991058',
-  'us-para': 'US92556H2067',
   'us-payc': 'US70432V1026',
   'us-pcg': 'US69331C1080',
   'us-peg': 'US7445731067',
@@ -224,7 +217,6 @@ const SP500_PART2_VERIFIED_ISINS: Readonly<Record<string, string>> = {
   'us-pru': 'US7443201022',
   'us-psa': 'US74460D1090',
   'us-pwr': 'US74762E1029',
-  'us-qrvo': 'US74736K1016',
   'us-rcl': 'LR0008862868',
   'us-reg': 'US7588491032',
   'us-rf': 'US7591EP1005',
@@ -251,7 +243,6 @@ const SP500_PART2_VERIFIED_ISINS: Readonly<Record<string, string>> = {
   'us-tap': 'US60871R2094',
   'us-tdg': 'US8936411003',
   'us-tdy': 'US8793601050',
-  'us-tech': 'US09073M1045',
   'us-tel': 'IE000IVNQZ81',
   'us-tfc': 'US89832Q1094',
   'us-tfx': 'US8793691069',

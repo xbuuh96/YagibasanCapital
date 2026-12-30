@@ -1,4 +1,6 @@
-import type { CatalogAsset, PortfolioPosition } from './types';
+import type { CatalogAsset, PortfolioPosition, SpotSymbol } from './types';
+
+const VALID_SPOT_SYMBOLS = new Set<string>(['BTC', 'ETH', 'XAU', 'XAG']);
 
 export type ExchangeMic =
   | 'XETR'
@@ -136,4 +138,25 @@ export function getPositionQuotePair(
   if (!isin) return null;
   const mic = normalizeExchangeMic(pos.exchangeMic);
   return `${mic}:${isin}`;
+}
+
+export function getEffectiveSpotSymbol(
+  pos: Pick<PortfolioPosition, 'spotSymbol'>,
+  asset?: Pick<CatalogAsset, 'spotSymbol'> | null
+): SpotSymbol | undefined {
+  const candidate = pos.spotSymbol ?? asset?.spotSymbol;
+  if (typeof candidate === 'string') {
+    const upper = candidate.trim().toUpperCase();
+    if (VALID_SPOT_SYMBOLS.has(upper)) return upper as SpotSymbol;
+  }
+  return undefined;
+}
+
+export function isAutoSpotEligible(
+  pos: Pick<PortfolioPosition, 'inputMode' | 'quoteSource' | 'spotSymbol'>,
+  asset?: Pick<CatalogAsset, 'spotSymbol'> | null
+): boolean {
+  if (pos.inputMode !== 'units') return false;
+  if (pos.quoteSource === 'manual') return false;
+  return Boolean(getEffectiveSpotSymbol(pos, asset));
 }

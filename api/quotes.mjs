@@ -3,9 +3,39 @@
 
 const SPARCERO_BASE_URL = 'https://mifid.sparcero.com/api/1.0';
 const SPARCERO_LAST_PRICES_PC_URL = `${SPARCERO_BASE_URL}/cgi/last-prices-pc/`;
+const FRANKFURTER_LATEST_URL = 'https://api.frankfurter.dev/v1/latest';
+const GOLD_API_PRICE_BASE_URL = 'https://api.gold-api.com/price';
+export const TROY_OZ_TO_GRAM = 31.1035;
+
 const MAX_PAIRS = 500;
 const POST_THRESHOLD = 30;
 const UPSTREAM_TIMEOUT_MS = 8000;
+
+const FX_WHITELIST = new Set([
+  'EUR',
+  'USD',
+  'CHF',
+  'GBP',
+  'JPY',
+  'CAD',
+  'AUD',
+  'SEK',
+  'NOK',
+  'DKK',
+  'PLN',
+]);
+const SPOT_UNITS = {
+  BTC: 'coin',
+  ETH: 'coin',
+  XAU: 'troy_oz',
+  XAG: 'troy_oz',
+};
+const SPOT_WHITELIST = new Set(Object.keys(SPOT_UNITS));
+
+const FX_CACHE_TTL_MS = 4 * 60 * 60 * 1000;
+const fxMemoryCache = {
+  ratesByCode: new Map(), // code -> { eurToCurrency, date, expiresAtMs }
+};
 const FALLBACK_MICS = [
   'XETR',
   'TGAT',
@@ -177,6 +207,323 @@ function extractRawPairs(req) {
     return pairsParam.split(',');
   }
   return [];
+}
+
+function extractQueryList(req, paramName) {
+  let raw = req.query?.[paramName];
+  if (raw === undefined && typeof req.url === 'string') {
+    const qIdx = req.url.indexOf('?');
+    if (qIdx >= 0) {
+      const sp = new URLSearchParams(req.url.slice(qIdx + 1));
+      const fromUrl = sp.get(paramName);
+      if (fromUrl !== null) raw = fromUrl;
+    }
+  }
+  if (Array.isArray(raw)) {
+    return raw.reduce((acc, v) => acc.concat(String(v).split(',')), []);
+  }
+  if (typeof raw === 'string') {
+    return raw.split(',');
+  }
+  return [];
+}
+
+export function convertTroyOzToGram(pricePerTroyOz) {
+  if (typeof pricePerTroyOz !== 'number' || !Number.isFinite(pricePerTroyOz) || pricePerTroyOz <= 0) {
+    return null;
+  }
+  return Math.round((pricePerTroyOz / TROY_OZ_TO_GRAM) * 10000) / 10000;
+}
+
+function round4(val) {
+  return Math.round(val * 10000) / 10000;
+}
+
+function round6(val) {
+  return Math.round(val * 1_000_000) / 1_000_000;
+}
+
+function toUnixSeconds(raw) {
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
+    return raw > 1e12 ? Math.floor(raw / 1000) : raw;
+  }
+  if (typeof raw === 'string' && raw.trim() !== '') {
+    const ms = Date.parse(raw);
+    if (!Number.isNaN(ms) && ms > 0) {
+      return Math.floor(ms / 1000);
+    }
+  }
+  return null;
+}
+
+async function fetchFrankfurterFxRates(requestedCodes, now = new Date()) {
+  const uniqueCodes = Array.from(
+    new Set(requestedCodes.map((c) => c.trim().toUpperCase()).filter((c) => FX_WHITELIST.has(c)))
+  ).sort();
+
+  const fxRates = {};
+  const nonEurToFetch = [];
+  const nowMs = now.getTime();
+
+  for (const code of uniqueCodes) {
+    if (code === 'EUR') {
+      fxRates.EUR = {
+        currency: 'EUR',
+        rateToEur: 1,
+        eurToCurrency: 1,
+        date: null,
+        source: 'frankfurter.dev',
+        status: 'ok',
+      };
+      continue;
+    }
+    const cached = fxMemoryCache.ratesByCode.get(code);
+    if (cached && cached.expiresAtMs > nowMs) {
+      fxRates[code] = {
+        currency: code,
+        rateToEur: round6(1 / cached.eurToCurrency),
+        eurToCurrency: round6(cached.eurToCurrency),
+        date: cached.date,
+        source: 'frankfurter.dev',
+        status: 'ok',
+      };
+    } else {
+      nonEurToFetch.push(code);
+    }
+  }
+
+  if (nonEurToFetch.length === 0) {
+    return fxRates;
+  }
+
+  try {
+    const url = `${FRANKFURTER_LATEST_URL}?base=EUR&symbols=${encodeURIComponent(nonEurToFetch.join(','))}`;
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+    });
+
+    if (!response.ok) {
+      throw new Error(`frankfurter_http_${response.status}`);
+    }
+
+    const data = await response.json();
+    const isoDate =
+      typeof data?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.date)
+        ? data.date
+        : null;
+    const rates = data?.rates && typeof data.rates === 'object' ? data.rates : {};
+
+    for (const code of nonEurToFetch) {
+      const eurToCur = parseFinitePositive(rates[code]);
+      if (eurToCur !== null) {
+        fxMemoryCache.ratesByCode.set(code, {
+          eurToCurrency: eurToCur,
+          date: isoDate,
+          expiresAtMs: nowMs + FX_CACHE_TTL_MS,
+        });
+        fxRates[code] = {
+          currency: code,
+          rateToEur: round6(1 / eurToCur),
+          eurToCurrency: round6(eurToCur),
+          date: isoDate,
+          source: 'frankfurter.dev',
+          status: 'ok',
+        };
+      } else {
+        fxRates[code] = {
+          currency: code,
+          rateToEur: null,
+          eurToCurrency: null,
+          date: isoDate,
+          source: 'frankfurter.dev',
+          status: 'error',
+        };
+      }
+    }
+  } catch {
+    // Fallback auf ggf. älteren In-Memory-Kurs, sonst sauberer Fehlerstatus ohne NaN/0
+    for (const code of nonEurToFetch) {
+      const stale = fxMemoryCache.ratesByCode.get(code);
+      if (stale) {
+        fxRates[code] = {
+          currency: code,
+          rateToEur: round6(1 / stale.eurToCurrency),
+          eurToCurrency: round6(stale.eurToCurrency),
+          date: stale.date,
+          source: 'frankfurter.dev',
+          status: 'ok',
+        };
+      } else {
+        fxRates[code] = {
+          currency: code,
+          rateToEur: null,
+          eurToCurrency: null,
+          date: null,
+          source: 'frankfurter.dev',
+          status: 'error',
+        };
+      }
+    }
+  }
+
+  return fxRates;
+}
+
+async function fetchSingleSpotSymbol(symbol) {
+  const url = `${GOLD_API_PRICE_BASE_URL}/${encodeURIComponent(symbol)}`;
+  const response = await fetch(url, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+  });
+
+  if (!response.ok) {
+    throw new Error(`gold_api_http_${response.status}`);
+  }
+
+  const data = await response.json();
+  const rawPrice = parseFinitePositive(data?.price);
+  if (rawPrice === null) {
+    throw new Error('gold_api_invalid_price');
+  }
+
+  const rawCurrency =
+    typeof data?.currency === 'string' && data.currency.trim()
+      ? data.currency.trim().toUpperCase()
+      : 'USD';
+
+  return {
+    symbol,
+    rawPrice,
+    rawCurrency,
+    timestamp: toUnixSeconds(data?.updatedAt ?? data?.timestamp),
+  };
+}
+
+async function fetchSpotQuotesWithFx(symbols, existingFxRates, now) {
+  const uniqueSymbols = Array.from(
+    new Set(symbols.map((s) => s.trim().toUpperCase()).filter((s) => SPOT_WHITELIST.has(s)))
+  ).sort();
+
+  const spotQuotes = {};
+  if (uniqueSymbols.length === 0) {
+    return { spotQuotes, fxRates: existingFxRates };
+  }
+
+  const settled = await Promise.allSettled(
+    uniqueSymbols.map((sym) => fetchSingleSpotSymbol(sym))
+  );
+
+  const okItems = [];
+  const neededFx = new Set();
+
+  for (let i = 0; i < uniqueSymbols.length; i += 1) {
+    const sym = uniqueSymbols[i];
+    const res = settled[i];
+    if (res.status === 'fulfilled') {
+      okItems.push(res.value);
+      if (res.value.rawCurrency !== 'EUR' && !existingFxRates[res.value.rawCurrency]) {
+        neededFx.add(res.value.rawCurrency);
+      }
+    } else {
+      spotQuotes[sym] = {
+        symbol: sym,
+        priceEur: null,
+        rawPrice: null,
+        rawCurrency: null,
+        fxRateToEur: null,
+        fxDate: null,
+        unit: SPOT_UNITS[sym],
+        ...(SPOT_UNITS[sym] === 'troy_oz' ? { priceEurPerGram: null } : {}),
+        timestamp: null,
+        dayChangePct: null,
+        source: 'gold-api.com',
+        fxSource: null,
+        status: 'error',
+      };
+    }
+  }
+
+  let mergedFx = { ...existingFxRates };
+  if (neededFx.size > 0) {
+    const extraFx = await fetchFrankfurterFxRates(Array.from(neededFx), now);
+    mergedFx = { ...mergedFx, ...extraFx };
+  }
+
+  for (const item of okItems) {
+    const unit = SPOT_UNITS[item.symbol];
+    if (item.rawCurrency === 'EUR') {
+      const priceEur = round4(item.rawPrice);
+      spotQuotes[item.symbol] = {
+        symbol: item.symbol,
+        priceEur,
+        ...(unit === 'troy_oz' ? { priceEurPerGram: convertTroyOzToGram(priceEur) } : {}),
+        rawPrice: item.rawPrice,
+        rawCurrency: 'EUR',
+        fxRateToEur: 1,
+        fxDate: null,
+        unit,
+        timestamp: item.timestamp,
+        dayChangePct: null,
+        source: 'gold-api.com',
+        fxSource: null,
+        status: 'ok',
+      };
+      continue;
+    }
+
+    const fxEntry = mergedFx[item.rawCurrency];
+    if (
+      !fxEntry ||
+      fxEntry.status !== 'ok' ||
+      typeof fxEntry.rateToEur !== 'number' ||
+      !Number.isFinite(fxEntry.rateToEur) ||
+      fxEntry.rateToEur <= 0
+    ) {
+      spotQuotes[item.symbol] = {
+        symbol: item.symbol,
+        priceEur: null,
+        ...(unit === 'troy_oz' ? { priceEurPerGram: null } : {}),
+        rawPrice: item.rawPrice,
+        rawCurrency: item.rawCurrency,
+        fxRateToEur: null,
+        fxDate: null,
+        unit,
+        timestamp: item.timestamp,
+        dayChangePct: null,
+        source: 'gold-api.com',
+        fxSource: 'frankfurter.dev',
+        status: 'error',
+        error: 'fx_unavailable',
+      };
+      continue;
+    }
+
+    const priceEur = round4(item.rawPrice * fxEntry.rateToEur);
+    spotQuotes[item.symbol] = {
+      symbol: item.symbol,
+      priceEur,
+      ...(unit === 'troy_oz' ? { priceEurPerGram: convertTroyOzToGram(priceEur) } : {}),
+      rawPrice: item.rawPrice,
+      rawCurrency: item.rawCurrency,
+      fxRateToEur: fxEntry.rateToEur,
+      fxDate: fxEntry.date,
+      unit,
+      timestamp: item.timestamp,
+      dayChangePct: null,
+      source: 'gold-api.com',
+      fxSource: 'frankfurter.dev',
+      status: 'ok',
+    };
+  }
+
+  return { spotQuotes, fxRates: mergedFx };
+}
+
+export function __resetFxMemoryCacheForTest() {
+  fxMemoryCache.ratesByCode.clear();
 }
 
 function parseFinitePositive(val) {
@@ -545,13 +892,6 @@ export default async function handler(req, res) {
     return;
   }
 
-  const apiKey = process.env.SPARCERO_API_KEY?.trim();
-  if (!apiKey) {
-    res.setHeader('Cache-Control', 'no-store');
-    res.status(503).json({ ok: false, error: 'missing_key' });
-    return;
-  }
-
   const rawList = extractRawPairs(req);
   const invalidSet = new Set();
   const uniquePairsSet = new Set();
@@ -573,12 +913,46 @@ export default async function handler(req, res) {
   const sortedPairs = Array.from(uniquePairsSet).sort();
   const invalid = Array.from(invalidSet);
 
-  if (sortedPairs.length === 0) {
+  const rawSpotList = extractQueryList(req, 'spot');
+  const uniqueSpotSet = new Set();
+  const invalidSpotSet = new Set();
+  for (const item of rawSpotList) {
+    const sym = String(item ?? '').trim().toUpperCase();
+    if (!sym) continue;
+    if (SPOT_WHITELIST.has(sym)) uniqueSpotSet.add(sym);
+    else invalidSpotSet.add(sym);
+  }
+  const sortedSpots = Array.from(uniqueSpotSet).sort();
+  const invalidSpot = Array.from(invalidSpotSet);
+
+  const rawFxList = extractQueryList(req, 'fx');
+  const uniqueFxSet = new Set();
+  const invalidFxSet = new Set();
+  for (const item of rawFxList) {
+    const code = String(item ?? '').trim().toUpperCase();
+    if (!code) continue;
+    if (FX_WHITELIST.has(code)) uniqueFxSet.add(code);
+    else invalidFxSet.add(code);
+  }
+  const sortedFx = Array.from(uniqueFxSet).sort();
+  const invalidFx = Array.from(invalidFxSet);
+
+  const hasPairs = sortedPairs.length > 0;
+  const hasSpots = sortedSpots.length > 0;
+  const hasFx = sortedFx.length > 0;
+
+  if (!hasPairs && !hasSpots && !hasFx) {
     res.setHeader('Cache-Control', 'no-store');
     res.status(400).json({
       ok: false,
-      error: 'invalid_pairs',
+      error: rawSpotList.length > 0 && invalidSpot.length > 0
+        ? 'invalid_spot'
+        : rawFxList.length > 0 && invalidFx.length > 0
+          ? 'invalid_fx'
+          : 'invalid_pairs',
       invalid,
+      ...(invalidSpot.length > 0 ? { invalidSpot } : {}),
+      ...(invalidFx.length > 0 ? { invalidFx } : {}),
     });
     return;
   }
@@ -593,9 +967,29 @@ export default async function handler(req, res) {
     return;
   }
 
+  const apiKey = process.env.SPARCERO_API_KEY?.trim();
+  // Pure pairs= request without SPARCERO_API_KEY keeps exact backwards-compatible 503 behavior.
+  if (hasPairs && !hasSpots && !hasFx && !apiKey) {
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(503).json({ ok: false, error: 'missing_key' });
+    return;
+  }
+
   const now = new Date();
-  const cachePolicy = resolveCacheControl(now);
-  const cacheKey = sortedPairs.join(',');
+  const cachePolicy =
+    !hasPairs && hasFx && !hasSpots
+      ? {
+          header: 'public, s-maxage=14400, stale-while-revalidate=86400',
+          ttlSeconds: 14400,
+        }
+      : hasSpots
+        ? {
+            header: 'public, s-maxage=3600, stale-while-revalidate=86400',
+            ttlSeconds: 3600,
+          }
+        : resolveCacheControl(now);
+
+  const cacheKey = `p:${sortedPairs.join(',')}|s:${sortedSpots.join(',')}|f:${sortedFx.join(',')}`;
   const ifNoneMatch = getHeaderValue(req.headers, 'if-none-match');
 
   if (method === 'GET' || method === 'HEAD') {
@@ -619,41 +1013,89 @@ export default async function handler(req, res) {
   }
 
   try {
-    const primaryPayload = await fetchSparceroBatch(sortedPairs, apiKey);
-    const firstPass = parseSparceroPayload(sortedPairs, primaryPayload, null, now);
+    let quotes = {};
+    let missing = [];
+    let sparceroStatus = undefined;
 
-    let finalParsed = firstPass;
-    if (firstPass.missingFallbackIsins.length > 0) {
-      try {
-        const fallbackPayload = await fetchSparceroIsinsBatch(
-          firstPass.missingFallbackIsins,
-          apiKey
-        );
-        finalParsed = parseSparceroPayload(
-          sortedPairs,
-          primaryPayload,
-          fallbackPayload,
-          now
-        );
-      } catch {
-        // Keep primary result cleanly if all-venue fallback lookup times out or fails
+    if (hasPairs) {
+      if (!apiKey) {
+        sparceroStatus = 'missing_key';
+      } else {
+        try {
+          const primaryPayload = await fetchSparceroBatch(sortedPairs, apiKey);
+          const firstPass = parseSparceroPayload(sortedPairs, primaryPayload, null, now);
+
+          let finalParsed = firstPass;
+          if (firstPass.missingFallbackIsins.length > 0) {
+            try {
+              const fallbackPayload = await fetchSparceroIsinsBatch(
+                firstPass.missingFallbackIsins,
+                apiKey
+              );
+              finalParsed = parseSparceroPayload(
+                sortedPairs,
+                primaryPayload,
+                fallbackPayload,
+                now
+              );
+            } catch {
+              // Keep primary result cleanly if all-venue fallback lookup times out or fails
+            }
+          }
+          quotes = finalParsed.quotes;
+          missing = finalParsed.missing;
+        } catch (sparceroErr) {
+          if (!hasSpots && !hasFx) {
+            throw sparceroErr;
+          }
+          sparceroStatus = 'upstream_error';
+        }
+      }
+    }
+
+    let fxRates = {};
+    if (hasFx) {
+      fxRates = await fetchFrankfurterFxRates(sortedFx, now);
+    }
+
+    let spotQuotes = {};
+    if (hasSpots) {
+      const spotRes = await fetchSpotQuotesWithFx(sortedSpots, fxRates, now);
+      spotQuotes = spotRes.spotQuotes;
+      if (hasFx) {
+        fxRates = spotRes.fxRates;
       }
     }
 
     const basePayload = {
       ok: true,
-      source: 'sparcero-mifid-ii',
-      attribution: 'Data by Sparcero',
-      delayedMinutes: 15,
+      ...(hasPairs
+        ? {
+            source: 'sparcero-mifid-ii',
+            attribution: 'Data by Sparcero',
+            delayedMinutes: 15,
+          }
+        : {}),
       fetchedAt: now.toISOString(),
       requestedCount: sortedPairs.length,
-      quotes: finalParsed.quotes,
-      missing: finalParsed.missing,
+      quotes,
+      missing,
       invalid,
+      ...(hasSpots ? { spotQuotes, spotSource: 'gold-api.com' } : {}),
+      ...(hasFx ? { fxRates, fxSource: 'frankfurter.dev' } : {}),
+      ...(invalidSpot.length > 0 ? { invalidSpot } : {}),
+      ...(invalidFx.length > 0 ? { invalidFx } : {}),
+      ...(sparceroStatus ? { sparceroStatus } : {}),
     };
 
     const etag = computeWeakEtag(
-      JSON.stringify({ q: basePayload.quotes, m: basePayload.missing, i: basePayload.invalid })
+      JSON.stringify({
+        q: basePayload.quotes,
+        m: basePayload.missing,
+        i: basePayload.invalid,
+        s: hasSpots ? basePayload.spotQuotes : undefined,
+        f: hasFx ? basePayload.fxRates : undefined,
+      })
     );
 
     if (method === 'GET' || method === 'HEAD') {

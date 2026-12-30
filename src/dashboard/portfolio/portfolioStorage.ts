@@ -253,6 +253,26 @@ function sanitizePosition(
       ? obj.quoteStatus
       : undefined;
 
+  const spotSymbol: PortfolioPosition['spotSymbol'] =
+    obj.spotSymbol === 'BTC' ||
+    obj.spotSymbol === 'ETH' ||
+    obj.spotSymbol === 'XAU' ||
+    obj.spotSymbol === 'XAG'
+      ? obj.spotSymbol
+      : undefined;
+
+  const spotUnit: PortfolioPosition['spotUnit'] =
+    obj.spotUnit === 'coin' ||
+    obj.spotUnit === 'troy_oz' ||
+    obj.spotUnit === 'gram'
+      ? obj.spotUnit
+      : undefined;
+
+  const quoteOrigin: PortfolioPosition['quoteOrigin'] =
+    obj.quoteOrigin === 'sparcero' || obj.quoteOrigin === 'gold-api'
+      ? obj.quoteOrigin
+      : undefined;
+
   return {
     id,
     accountId,
@@ -305,6 +325,9 @@ function sanitizePosition(
     ...(isin ? { isin } : {}),
     ...(exchangeMic ? { exchangeMic } : {}),
     ...(quoteSource ? { quoteSource } : {}),
+    ...(spotSymbol ? { spotSymbol } : {}),
+    ...(spotUnit ? { spotUnit } : {}),
+    ...(quoteOrigin ? { quoteOrigin } : {}),
     ...(lastQuoteAt ? { lastQuoteAt } : {}),
     ...(lastQuoteTradeAt !== undefined ? { lastQuoteTradeAt } : {}),
     ...(prevClose !== undefined ? { prevClose } : {}),

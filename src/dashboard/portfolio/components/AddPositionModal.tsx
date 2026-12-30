@@ -29,6 +29,7 @@ import {
 import { calcPositionMetrics } from '../portfolioMath';
 import {
   EXCHANGE_OPTIONS,
+  getEffectiveSpotSymbol,
   getIsinValidationMessage,
   isNonSecurityPosition,
   isValidIsin,
@@ -38,9 +39,10 @@ import {
 import type { ExchangeMic } from '../isinUtils';
 import {
   fetchSparceroQuotes,
+  fetchSpotQuotes,
   formatBerlinTimeLabel,
 } from '../providers/quoteProvider';
-import type { SparceroQuoteEntry } from '../providers/quoteProvider';
+import type { SparceroQuoteEntry, SpotQuoteEntry } from '../providers/quoteProvider';
 import type {
   AssetKind,
   CatalogAsset,
@@ -49,6 +51,8 @@ import type {
   PortfolioPosition,
   PortfolioSyncGroup,
   PortfolioSyncGroups,
+  SpotSymbol,
+  SpotUnit,
   WealthGroupTarget,
 } from '../types';
 import { AssetLogoBadge } from './AssetLogoBadge';
@@ -123,7 +127,11 @@ function areMonthArraysEqual(
 
 interface ModalQuotePreviewState {
   status: 'idle' | 'loading' | 'ok' | 'empty';
+  kind?: 'isin' | 'spot';
   pair?: string;
+  spotSymbol?: SpotSymbol;
+  spotUnit?: SpotUnit;
+  priceEurPerGram?: number | null;
   price?: number;
   exchangeMic?: string;
   timestamp?: number | null;
@@ -245,7 +253,8 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
     setIsinStr(nextIsin);
     setExchangeMic('XETR');
     const nonSec = asset.kind === 'crypto' || asset.kind === 'metal';
-    const nextAuto = !nonSec && isValidIsin(nextIsin);
+    const hasSpot = Boolean(asset.spotSymbol);
+    const nextAuto = hasSpot || (!nonSec && isValidIsin(nextIsin));
     setQuoteSource(nextAuto ? 'auto' : 'manual');
     if (nextAuto) {
       setPriceCurrency('EUR');
@@ -298,9 +307,10 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
       setIsinStr(initIsin);
       setExchangeMic(normalizeExchangeMic(editingPosition.exchangeMic));
       const nonSec = isNonSecurityPosition(editingPosition, cat);
+      const hasSpot = Boolean(getEffectiveSpotSymbol(editingPosition, cat));
       const nextSource =
         editingPosition.quoteSource ??
-        (!nonSec && isValidIsin(initIsin) ? 'auto' : 'manual');
+        (hasSpot || (!nonSec && isValidIsin(initIsin)) ? 'auto' : 'manual');
       setQuoteSource(nextSource);
       skipNextDebounceRef.current = true;
       setInputMode(editingPosition.inputMode);
@@ -448,6 +458,7 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
   }, [isOpen, editingPosition, initialAsset, initialManualMode]);
 
   const activeAssetForQuote = isManualMode ? undefined : selectedAsset;
+  const activeSpotSymbol = activeAssetForQuote?.spotSymbol ?? (editingPosition ? getEffectiveSpotSymbol(editingPosition, activeAssetForQuote) : undefined);
   const isNonSecForQuote = isNonSecurityPosition(
     { wealthGroup },
     activeAssetForQuote
@@ -462,9 +473,16 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
     hasValidIsinForQuote
       ? `${exchangeMic}:${normalizedIsinForQuote}`
       : null;
+  const activeSpotRequest =
+    isOpen &&
+    inputMode === 'units' &&
+    quoteSource === 'auto' &&
+    activeSpotSymbol
+      ? activeSpotSymbol
+      : null;
 
   useEffect(() => {
-    if (!activeQuotePair) {
+    if (!activeQuotePair && !activeSpotRequest) {
       previewReqSeqRef.current += 1;
       setQuotePreview((prev) =>
         prev.status === 'idle' ? prev : { status: 'idle' }
@@ -477,7 +495,81 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
     const delayMs = skipNextDebounceRef.current ? 0 : 300;
     skipNextDebounceRef.current = false;
 
-    setQuotePreview({ status: 'loading', pair: activeQuotePair });
+    if (activeSpotRequest) {
+      setQuotePreview({
+        status: 'loading',
+        kind: 'spot',
+        spotSymbol: activeSpotRequest,
+      });
+
+      const timer = window.setTimeout(async () => {
+        const result = await fetchSpotQuotes([activeSpotRequest]);
+        if (
+          cancelled ||
+          previewReqSeqRef.current !== reqSeq ||
+          quoteSourceRef.current !== 'auto'
+        ) {
+          return;
+        }
+        if (!result.ok) {
+          setQuotePreview({
+            status: 'empty',
+            kind: 'spot',
+            spotSymbol: activeSpotRequest,
+            reason: 'error',
+          });
+          return;
+        }
+        const entry: SpotQuoteEntry | undefined =
+          result.spotQuotes[activeSpotRequest];
+        if (
+          !entry ||
+          entry.status !== 'ok' ||
+          typeof entry.priceEur !== 'number' ||
+          !Number.isFinite(entry.priceEur) ||
+          entry.priceEur <= 0
+        ) {
+          setQuotePreview({
+            status: 'empty',
+            kind: 'spot',
+            spotSymbol: activeSpotRequest,
+            reason: 'error',
+          });
+          return;
+        }
+        if (!userTypedPriceRef.current) {
+          setCurrentPriceStr(formatPrefillDe(entry.priceEur, 2, 4));
+          setPriceCurrency('EUR');
+          setValidationError('');
+        }
+        setQuotePreview({
+          status: 'ok',
+          kind: 'spot',
+          spotSymbol: activeSpotRequest,
+          spotUnit: entry.unit,
+          priceEurPerGram: entry.priceEurPerGram ?? null,
+          price: entry.priceEur,
+          timestamp:
+            typeof entry.timestamp === 'number' &&
+            Number.isFinite(entry.timestamp)
+              ? entry.timestamp
+              : null,
+          fetchedAt: result.fetchedAt,
+        });
+      }, delayMs);
+
+      return () => {
+        cancelled = true;
+        window.clearTimeout(timer);
+      };
+    }
+
+    if (!activeQuotePair) return;
+    setQuotePreview({
+      status: 'loading',
+      kind: 'isin',
+      pair: activeQuotePair,
+    });
 
     const timer = window.setTimeout(async () => {
       const result = await fetchSparceroQuotes([activeQuotePair]);
@@ -492,6 +584,7 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
       if (!result.ok) {
         setQuotePreview({
           status: 'empty',
+          kind: 'isin',
           pair: activeQuotePair,
           reason: 'error',
         });
@@ -503,6 +596,7 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
       if (!entry || entry.status === 'missing') {
         setQuotePreview({
           status: 'empty',
+          kind: 'isin',
           pair: activeQuotePair,
           reason: 'missing',
         });
@@ -511,6 +605,7 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
       if (entry.status === 'percent_unit') {
         setQuotePreview({
           status: 'empty',
+          kind: 'isin',
           pair: activeQuotePair,
           reason: 'percent_unit',
         });
@@ -525,6 +620,7 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
       ) {
         setQuotePreview({
           status: 'empty',
+          kind: 'isin',
           pair: activeQuotePair,
           reason: 'no_eur_price',
         });
@@ -539,6 +635,7 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
       }
       setQuotePreview({
         status: 'ok',
+        kind: 'isin',
         pair: activeQuotePair,
         price: entry.price,
         exchangeMic: entry.exchangeMic || exchangeMic,
@@ -563,7 +660,7 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [activeQuotePair, exchangeMic, quotePreviewRefreshNonce]);
+  }, [activeQuotePair, activeSpotRequest, exchangeMic, quotePreviewRefreshNonce]);
 
   const handleIsinInputChange = useCallback(
     (rawVal: string, syncCustomIsin: boolean) => {
@@ -726,7 +823,14 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
     const previewMatchesCurrent =
       quoteSource === 'auto' &&
       quotePreview.status === 'ok' &&
+      quotePreview.kind !== 'spot' &&
       quotePreview.pair === `${exchangeMic}:${normalizeIsin(isinStr)}`;
+    const spotPreviewMatches =
+      quoteSource === 'auto' &&
+      quotePreview.status === 'ok' &&
+      quotePreview.kind === 'spot' &&
+      Boolean(activeSpotSymbol) &&
+      quotePreview.spotSymbol === activeSpotSymbol;
 
     return {
       id: editingPosition?.id ?? `pos-${Date.now()}`,
@@ -789,7 +893,8 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
       priceSource:
         editingPosition && !changedUnitsPrice && !changedLumpVal
           ? editingPosition.priceSource
-          : quoteSource === 'auto' && isValidIsin(isinStr)
+          : quoteSource === 'auto' &&
+              (Boolean(activeSpotSymbol) || isValidIsin(isinStr))
             ? 'api'
             : 'manual',
       ...(isValidIsin(isinStr) ? { isin: normalizeIsin(isinStr) } : {}),
@@ -801,34 +906,58 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
               : exchangeMic,
           }
         : {}),
+      ...(activeSpotSymbol
+        ? {
+            spotSymbol: activeSpotSymbol,
+            spotUnit:
+              activeSpotSymbol === 'XAU' || activeSpotSymbol === 'XAG'
+                ? 'troy_oz'
+                : 'coin',
+          }
+        : {}),
+      quoteOrigin: spotPreviewMatches
+        ? 'gold-api'
+        : previewMatchesCurrent
+          ? 'sparcero'
+          : activeSpotSymbol && quoteSource === 'auto'
+            ? 'gold-api'
+            : editingPosition?.quoteOrigin,
       quoteSource:
         inputMode === 'units' &&
-        isValidIsin(isinStr) &&
-        !isNonSecurityPosition({ wealthGroup }, isManualMode ? undefined : selectedAsset)
+        (Boolean(activeSpotSymbol) ||
+          (isValidIsin(isinStr) &&
+            !isNonSecurityPosition(
+              { wealthGroup },
+              isManualMode ? undefined : selectedAsset
+            )))
           ? quoteSource
           : 'manual',
-      lastQuoteAt: previewMatchesCurrent
+      lastQuoteAt: spotPreviewMatches
         ? quotePreview.fetchedAt
-        : editingPosition &&
-            !changedUnitsPrice &&
-            normalizeIsin(isinStr) ===
-              normalizeIsin(
-                editingPosition.isin ?? editingPosition.customIsin ?? ''
-              ) &&
-            exchangeMic === normalizeExchangeMic(editingPosition.exchangeMic)
-          ? editingPosition.lastQuoteAt
-          : undefined,
-      lastQuoteTradeAt: previewMatchesCurrent
+        : previewMatchesCurrent
+          ? quotePreview.fetchedAt
+          : editingPosition &&
+              !changedUnitsPrice &&
+              normalizeIsin(isinStr) ===
+                normalizeIsin(
+                  editingPosition.isin ?? editingPosition.customIsin ?? ''
+                ) &&
+              exchangeMic === normalizeExchangeMic(editingPosition.exchangeMic)
+            ? editingPosition.lastQuoteAt
+            : undefined,
+      lastQuoteTradeAt: spotPreviewMatches
         ? quotePreview.timestamp ?? undefined
-        : editingPosition &&
-            !changedUnitsPrice &&
-            normalizeIsin(isinStr) ===
-              normalizeIsin(
-                editingPosition.isin ?? editingPosition.customIsin ?? ''
-              ) &&
-            exchangeMic === normalizeExchangeMic(editingPosition.exchangeMic)
-          ? editingPosition.lastQuoteTradeAt
-          : undefined,
+        : previewMatchesCurrent
+          ? quotePreview.timestamp ?? undefined
+          : editingPosition &&
+              !changedUnitsPrice &&
+              normalizeIsin(isinStr) ===
+                normalizeIsin(
+                  editingPosition.isin ?? editingPosition.customIsin ?? ''
+                ) &&
+              exchangeMic === normalizeExchangeMic(editingPosition.exchangeMic)
+            ? editingPosition.lastQuoteTradeAt
+            : undefined,
       prevClose: previewMatchesCurrent
         ? quotePreview.prevClose ?? null
         : editingPosition &&
@@ -966,11 +1095,12 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
     const canAutoFetchWithoutInitialPrice =
       inputMode === 'units' &&
       quoteSource === 'auto' &&
-      !isNonSecurityPosition(
-        { wealthGroup: resolvedWealthGroup },
-        isManualMode ? undefined : targetAsset
-      ) &&
-      isValidIsin(isinStr);
+      (Boolean(activeSpotSymbol) ||
+        (!isNonSecurityPosition(
+          { wealthGroup: resolvedWealthGroup },
+          isManualMode ? undefined : targetAsset
+        ) &&
+          isValidIsin(isinStr)));
 
     if (inputMode === 'units') {
       if (!draftPosition.units || draftPosition.units <= 0) {
@@ -1771,7 +1901,7 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
               </div>
             )}
 
-            {/* Optionales ISIN-Feld & Börsenwahl für automatischen EUR-Kursabruf */}
+            {/* Optionales ISIN-Feld & Börsenwahl bzw. Live-Spot für automatischen EUR-Kursabruf */}
             {inputMode === 'units' && (() => {
               const isNonSec = isNonSecurityPosition(
                 { wealthGroup },
@@ -1779,13 +1909,19 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
               );
               const isinMessage = !isNonSec ? getIsinValidationMessage(isinStr) : null;
               const hasValidIsinVal = !isNonSec && isValidIsin(isinStr);
+              const hasSpotVal = Boolean(activeSpotSymbol);
+              const showToggle = hasValidIsinVal || hasSpotVal;
+              const isMetalOz =
+                activeSpotSymbol === 'XAU' || activeSpotSymbol === 'XAG';
               return (
                 <div className="rounded-xl border border-white/[0.08] bg-[#14110f] p-3 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11px] font-medium text-[#efe7dd]/75">
-                      Automatischer Kursabruf (EUR, ca. 15 Min. verzögert)
+                      {hasSpotVal
+                        ? `Automatischer Spot-Kursabruf (EUR${isMetalOz ? ', je Feinunze' : ', je Coin'})`
+                        : 'Automatischer Kursabruf (EUR, ca. 15 Min. verzögert)'}
                     </span>
-                    {hasValidIsinVal && (
+                    {showToggle && (
                       <div className="inline-flex rounded-lg border border-white/[0.12] bg-[#0b0b0b] p-0.5 text-[10.5px] font-semibold">
                         <button
                           type="button"
@@ -1813,9 +1949,47 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
                     )}
                   </div>
 
-                  {isNonSec ? (
+                  {hasSpotVal ? (
+                    quoteSource === 'manual' ? (
+                      <p className="text-[11px] text-[#e0937a]/85 leading-snug">
+                        Manueller Kurs aktiv — automatische Spot-Aktualisierung ist für diese Position pausiert.
+                      </p>
+                    ) : quotePreview.status === 'loading' ? (
+                      <p className="text-[11px] text-[#efe7dd]/65 leading-snug">
+                        Lade letzten verfügbaren Spot-Kurs (gold-api.com · FX: frankfurter.dev) …
+                      </p>
+                    ) : quotePreview.status === 'ok' &&
+                      typeof quotePreview.price === 'number' ? (
+                      <p className="text-[11px] text-[#7ab093]/90 leading-relaxed tabular-nums">
+                        Automatischer Spot-Abruf aktiv — du musst keinen Kurs manuell eingeben. Letzter Spot-Kurs:{' '}
+                        <strong className="text-[#efe7dd]">
+                          {formatQuotePriceDe(quotePreview.price)} €
+                        </strong>{' '}
+                        {isMetalOz
+                          ? `je Feinunze (31,1 g${
+                              typeof quotePreview.priceEurPerGram === 'number'
+                                ? ` · ca. ${formatQuotePriceDe(quotePreview.priceEurPerGram)} €/g`
+                                : ''
+                            })`
+                          : 'je Coin'}{' '}
+                        (Stand:{' '}
+                        {formatBerlinTimeLabel(
+                          quotePreview.timestamp ?? quotePreview.fetchedAt
+                        )}{' '}
+                        · Spot: gold-api.com · FX: frankfurter.dev). Nur bei Abweichungen auf „Manuell“ wechseln.
+                      </p>
+                    ) : quotePreview.status === 'empty' ? (
+                      <p className="text-[11px] text-[#d8a47f]/90 leading-relaxed">
+                        Aktuell kein Spot-Kurs erreichbar — du kannst bei Bedarf auf „Manuell“ wechseln oder ohne Kurs speichern.
+                      </p>
+                    ) : (
+                      <p className="text-[11px] text-[#efe7dd]/65 leading-snug">
+                        Lade letzten verfügbaren Spot-Kurs (gold-api.com · FX: frankfurter.dev) …
+                      </p>
+                    )
+                  ) : isNonSec ? (
                     <p className="text-[11px] text-[#efe7dd]/60 leading-relaxed">
-                      Automatischer Abruf gilt für Wertpapiere mit Börsen-ISIN in EUR (Gold-ETCs/Krypto-ETPs mit ISIN laufen automatisch).
+                      Live-Spot-Abruf ist aktuell für BTC, ETH, Gold und Silber aktiv (Gold-ETCs/Krypto-ETPs mit ISIN laufen ebenfalls automatisch). Für weitere Coins/Metalle gilt der manuelle Modus.
                     </p>
                   ) : (
                     <div className="space-y-2">

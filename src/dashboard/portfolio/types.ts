@@ -29,6 +29,10 @@ export type DataQuality = 'verified' | 'editable';
 
 export type PriceSource = 'manual' | 'csv' | 'fx' | 'api';
 
+export type SpotSymbol = 'BTC' | 'ETH' | 'XAU' | 'XAG';
+
+export type SpotUnit = 'coin' | 'troy_oz' | 'gram';
+
 export interface RegionExposure {
   us?: number;
   europe?: number;
@@ -105,6 +109,8 @@ export interface CatalogAsset {
   note?: string;
   dataQuality: DataQuality;
   dataStand: string;
+  /** Optionales Live-Spot-Symbol für gold-api.com (nur BTC, ETH, XAU, XAG). */
+  spotSymbol?: SpotSymbol;
 }
 
 export interface PortfolioAccount {
@@ -162,6 +168,12 @@ export interface PortfolioPosition {
   quoteUnit?: 'currency' | 'percent';
   /** Optional: Status des letzten automatischen Abrufs für ruhige Hinweise. */
   quoteStatus?: 'ok' | 'missing' | 'no_eur_price' | 'percent_unit' | 'error';
+  /** Optional: Live-Spot-Symbol für Krypto/Edelmetalle (BTC, ETH, XAU, XAG). */
+  spotSymbol?: SpotSymbol;
+  /** Optional: Einheit des Spot-Preises (coin, troy_oz oder gram). */
+  spotUnit?: SpotUnit;
+  /** Optional: Ursprung des automatischen Kurses (für dynamische Quellenzeile). */
+  quoteOrigin?: 'sparcero' | 'gold-api';
   note?: string;
 }
 
