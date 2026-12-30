@@ -1206,9 +1206,12 @@ export const PortfolioTrackerCard: React.FC<PortfolioTrackerCardProps> = ({
 
       {hasPositions && hasActiveAutoQuotes && (
         <div className="wb-no-print -mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#efe7dd]/60 tabular-nums">
-          <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#7ab093] shrink-0" aria-hidden="true" />
-            <span>
+          <span className="inline-flex items-start gap-2">
+            <span
+              className="mt-[6px] h-1.5 w-1.5 rounded-full bg-[#7ab093] shrink-0"
+              aria-hidden="true"
+            />
+            <span className="min-w-0 leading-relaxed">
               Kurse ca. 15 Min. verzögert · Stand:{' '}
               {formatBerlinTimeLabel(
                 latestAutoQuoteInfo.latestTradeSec ?? latestAutoQuoteInfo.latestIso
