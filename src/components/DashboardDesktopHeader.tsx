@@ -6,6 +6,7 @@ export interface DashboardDesktopHeaderProps {
   onTogglePrivacy: () => void;
   onOpenSearch: () => void;
   onBack: () => void;
+  onLogoClick?: () => void;
   onOpenAudit: () => void;
 }
 
@@ -19,6 +20,7 @@ export const DashboardDesktopHeader: React.FC<DashboardDesktopHeaderProps> = ({
   onTogglePrivacy,
   onOpenSearch,
   onBack,
+  onLogoClick,
   onOpenAudit,
 }) => {
   const [isScrolled, setIsScrolled] = useState<boolean>(false);
@@ -49,9 +51,7 @@ export const DashboardDesktopHeader: React.FC<DashboardDesktopHeaderProps> = ({
     >
       <div
         aria-hidden="true"
-        className={`pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-[#e0937a]/35 to-transparent transition-opacity duration-300 motion-reduce:transition-none ${
-          isScrolled ? 'opacity-100' : 'opacity-0'
-        }`}
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-[#e0937a]/35 to-transparent"
       />
       {/* DESKTOP NAVBAR (ab lg: / 1024px) — Höhen & Logo-Übergang 1:1 aus src/App.tsx */}
       <div
@@ -62,7 +62,7 @@ export const DashboardDesktopHeader: React.FC<DashboardDesktopHeaderProps> = ({
         {/* Links: Icon + HighRes Kupfer-Wortmarke (YAGIBASAN CAPITAL optisch auf Icon-Mittellinie) */}
         <button
           type="button"
-          onClick={onBack}
+          onClick={onLogoClick ?? onBack}
           data-desktop-navbar-logo="true"
           className="flex items-center gap-2.5 lg:gap-3 shrink-0 group cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#e0937a]/60 rounded-lg"
           aria-label="Zurück zur Startseite"

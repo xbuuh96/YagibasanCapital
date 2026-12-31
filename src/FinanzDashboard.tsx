@@ -330,8 +330,10 @@ const hashAccessCode = (raw: string): string => {
 const EXPECTED_UNLOCK_HASH = hashAccessCode(MENTORING_ACCESS_CODE);
 
 export interface FinanzDashboardProps {
-  /** Rückkehr zur Startseite */
+  /** Rückkehr zur Startseite (Dashboard-Sektion) */
   onBack: () => void;
+  /** Optionaler Rücksprung zum Seitenanfang/Hero (Marken-Logo) */
+  onLogoClick?: () => void;
   /** Öffnet das bestehende kostenlose Erstgespräch / Mentoring-Audit Modal */
   onOpenAudit: () => void;
 }
@@ -3626,6 +3628,7 @@ const DeltaBadge: React.FC<{ text: string; tone?: 'pos' | 'neg' | 'neutral' }> =
 
 export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
   onBack,
+  onLogoClick,
   onOpenAudit,
 }) => {
   const [state, setState] = useState<DashboardState>(loadInitialState);
@@ -6032,6 +6035,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
         onTogglePrivacy={togglePrivacy}
         onOpenSearch={() => setIsCommandPaletteOpen(true)}
         onBack={onBack}
+        onLogoClick={onLogoClick}
         onOpenAudit={onOpenAudit}
       />
 
