@@ -10411,11 +10411,6 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
 
         {/* Mobile (< lg): kompakter Mini-Brand-Footer mit Modal „Rechtlicher Hinweis“ */}
         <MobileMiniBrandFooter />
-
-        {/* Desktop (lg+) & Print: unveränderte Hinweis-Box */}
-        <div className="hidden lg:block wb-print-block wb-print-bg-soft rounded-xl border border-white/10 bg-[#0d0d0d] px-4 py-3.5 text-center text-xs leading-relaxed text-[#efe7dd]/70">
-          Modellrechnung zur allgemeinen Finanzbildung – ausdrücklich keine Anlageberatung, Anlagevermittlung oder Finanzportfolioverwaltung im Sinne des KWG, WpIG oder § 34f/h GewO. Alle Eingaben bleiben lokal auf deinem Gerät gesichert.
-        </div>
         </main>
       </div>
 

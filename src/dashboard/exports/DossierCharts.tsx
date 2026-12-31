@@ -580,6 +580,7 @@ export const CrashRecoveryCurveSvg: React.FC<{
 }> = ({ startGrossEuro, troughEuro, monthlySavingsEuro, annualReturnPct }) => {
   const s0 = Math.max(1000, startGrossEuro);
   const tr = Math.max(0, troughEuro);
+  const hasLoss = tr < s0;
   const mRate = Math.pow(1 + Math.max(1, annualReturnPct) / 100, 1 / 12) - 1;
 
   // Simuliere bis beide Linien wieder >= s0 sind (max 96 Monate, mind. 24 Monate)
@@ -596,8 +597,8 @@ export const CrashRecoveryCurveSvg: React.FC<{
     bN = bN * (1 + mRate);
     seriesWith.push(bW);
     seriesNo.push(bN);
-    if (recWith === 0 && bW >= s0) recWith = m;
-    if (recNo === 0 && bN >= s0) recNo = m;
+    if (hasLoss && recWith === 0 && bW >= s0) recWith = m;
+    if (hasLoss && recNo === 0 && bN >= s0) recNo = m;
   }
 
   const displayMonths = Math.max(
@@ -655,16 +656,18 @@ export const CrashRecoveryCurveSvg: React.FC<{
       >
         {formatCompactAxisK(s0)}
       </text>
-      <text
-        x={padL - 6}
-        y={yPos(tr) + 2.5}
-        textAnchor="end"
-        fill={C.terracotta}
-        fontSize="6.4"
-        style={{ fontVariantNumeric: 'tabular-nums' }}
-      >
-        {formatCompactAxisK(tr)}
-      </text>
+      {hasLoss && (
+        <text
+          x={padL - 6}
+          y={yPos(tr) + 2.5}
+          textAnchor="end"
+          fill={C.terracotta}
+          fontSize="6.4"
+          style={{ fontVariantNumeric: 'tabular-nums' }}
+        >
+          {formatCompactAxisK(tr)}
+        </text>
+      )}
 
       {/* X-Achse */}
       {[0, Math.round(displayMonths / 2), displayMonths].map((m) => (
@@ -677,7 +680,7 @@ export const CrashRecoveryCurveSvg: React.FC<{
           fontSize="6.4"
           style={{ fontVariantNumeric: 'tabular-nums' }}
         >
-          {m === 0 ? 'Tief' : `M\u00a0${m}`}
+          {m === 0 ? (hasLoss ? 'Tief' : 'Start') : `M\u00a0${m}`}
         </text>
       ))}
 
@@ -700,7 +703,7 @@ export const CrashRecoveryCurveSvg: React.FC<{
       />
 
       {/* Marker Erholung mit Sparplan */}
-      {recWith > 0 && recWith <= displayMonths && (
+      {hasLoss && recWith > 0 && recWith <= displayMonths && (
         <g>
           <circle cx={xPos(recWith)} cy={yPos(s0)} r="3.4" fill={C.sage} />
           <text
@@ -712,6 +715,21 @@ export const CrashRecoveryCurveSvg: React.FC<{
             fontWeight="700"
           >
             {`${recWith}\u00a0Mt.`}
+          </text>
+        </g>
+      )}
+      {!hasLoss && (
+        <g>
+          <circle cx={xPos(0)} cy={yPos(s0)} r="3.2" fill={C.sage} />
+          <text
+            x={xPos(0)}
+            y={Math.max(9, yPos(s0) - 7)}
+            textAnchor="start"
+            fill={C.sage}
+            fontSize="6.2"
+            fontWeight="700"
+          >
+            Sofort
           </text>
         </g>
       )}

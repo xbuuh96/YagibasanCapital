@@ -2470,7 +2470,7 @@ export const PrintDossierView: React.FC<{ data: PrintDossierData }> = ({ data })
                 ? `Im Basis-Plan wächst das Bruttovermögen in ${data.projHorizonYears}\u00a0Jahren auf ca. ${fmtPrintEuro(
                     data.projPlanEndEuro
                   )} (vor Steuern).`
-                : `Im Basis-Plan wächst das Bruttovermögen in ${data.projHorizonYears}\u00a0Jahren auf ca. ${fmtPrintEuro(
+                : `Im Basis-Plan wächst das Finanzvermögen in ${data.projHorizonYears}\u00a0Jahren auf ca. ${fmtPrintEuro(
                     data.projPlanEndEuro
                   )} (Zielchance Monte Carlo: ${fmtPrintPct(data.mcSuccessProbPct, 0, 0)}).`
             }
