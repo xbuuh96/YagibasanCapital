@@ -66,6 +66,8 @@ export interface DossierLifeEventRow {
 }
 
 export interface PrintDossierData {
+  /** True im Vorschau-Modus: druckt ausschließlich offene Bereiche ohne gesperrte Mentoring-Inhalte. */
+  isPreviewMode?: boolean;
   // Deckblatt & Profil
   ownerName: string;
   updatedAtIso: string;
@@ -86,6 +88,10 @@ export interface PrintDossierData {
   grossAssetsEuro: number;
   debtsEuro: number;
   netWorthEuro: number;
+  /** Finanz-Startkapital ohne synchronisierte Immobilien/Konsumschulden (für 07/08/12-Grafiken). */
+  financialStartEuro?: number;
+  /** Wertpapier-/Sachwert-Kapital ohne Immobilien (für 04 Kosten-Röntgen-Basis). */
+  securitiesCapitalEuro?: number;
   targetCapitalEuro: number;
   monthlyNetEuro: number;
   monthlyFixedEuro: number;
@@ -167,6 +173,8 @@ export interface PrintDossierData {
   projPlanEndEuro: number;
   projHighEndEuro: number;
   projTargetHitYear: number | null;
+  projRequiredReturnPct?: number | null;
+  projRequiredAlreadyFunded?: boolean;
   projCoastFireTodayEuro: number;
   mcP10Euro: number;
   mcP50Euro: number;
@@ -268,6 +276,9 @@ function classifyWealthMeta(groupLabel: string): {
   if (g.includes('edelmetall') || g.includes('gold')) {
     return { role: 'Sachwert', order: 6, color: ALLOC_COLORS.edelmetalle };
   }
+  if (g.includes('immobilie') || g.includes('sachwert')) {
+    return { role: 'Sachwert', order: 6, color: '#8c6d53' };
+  }
   if (g.includes('verbind') || g.includes('schuld')) {
     return { role: 'Verbindlichkeit', order: 7, color: ALLOC_COLORS.schuld };
   }
@@ -310,20 +321,20 @@ function getSpecificPillarTodo(
   if (pillar.id === 'kosten') {
     const modItem = pillar.breakdown.find((b) => b.id === 'k-m5to8' && b.earned < b.max);
     if (modItem) return 'ETF-Automatik (4 Module)';
-    if (data.subscriptionsCount === 0) return 'Abos in Tab 03 prüfen';
+    if (data.subscriptionsCount === 0) return 'Abos in Tab 04 prüfen';
     return 'Depot- & Orderkosten prüfen';
   }
   if (pillar.id === 'risiko') {
     const firstOpen = pillar.breakdown.find((b) => b.earned < b.max);
     if (firstOpen?.id === 'r-m13') return 'Crash-Protokoll (Nr.\u00a013) abhaken';
     if (firstOpen?.id === 'r-guardrails') return 'IPS-Obergrenzen abstimmen';
-    return 'Crash-Regel in Tab 07 hinterlegen';
+    return 'Crash-Regel in Tab 08 hinterlegen';
   }
   if (pillar.id === 'entnahme') {
     const firstOpen = pillar.breakdown.find((b) => b.earned < b.max);
     if (firstOpen?.id === 'e-swr') return 'Entnahmequote ≤\u00a04,0\u00a0% prüfen';
     if (firstOpen?.id === 'e-m16') return 'Zielalter-Plan (Nr.\u00a016) abhaken';
-    return 'Renten-/GKV-Basis in Tab 09 prüfen';
+    return 'Renten-/GKV-Basis in Tab 10 prüfen';
   }
   if (pillar.id === 'steuern') {
     const firstOpen = pillar.breakdown.find((b) => b.earned < b.max);
@@ -726,37 +737,48 @@ export const PrintDossierView: React.FC<{ data: PrintDossierData }> = ({ data })
     }
   }
 
+  const isPreview = Boolean(data.isPreviewMode);
   const extraTrackerPages = Math.max(0, positionChunks.length - 1);
   const pFundament = 2;
   const pTrackerStart = 3;
   const pEinstiegKosten = 4 + extraTrackerPages;
   const pLebensplanImmo = 5 + extraTrackerPages;
   const pProjektionStress = 6 + extraTrackerPages;
-  const pStellEntnahme = 7 + extraTrackerPages;
-  const pSteuernVermaechtnis = 8 + extraTrackerPages;
+  const pStellEntnahme = isPreview ? pProjektionStress : 7 + extraTrackerPages;
+  const pSteuernVermaechtnis = isPreview ? 7 + extraTrackerPages : 8 + extraTrackerPages;
   const pRegelnFazit = 9 + extraTrackerPages;
-  const totalPages = pRegelnFazit;
+  const totalPages = isPreview ? pSteuernVermaechtnis : pRegelnFazit;
 
   const targetProgressPct =
     data.targetCapitalEuro > 0
       ? Math.min(100, (data.netWorthEuro / data.targetCapitalEuro) * 100)
       : 0;
 
-  // Inhaltsverzeichnis 01 → 12
-  const tocEntries = [
-    { num: '01', title: 'Basis & Kapitalverteilung', page: pFundament },
-    { num: '02', title: 'Depot-Tracker & Analyse', page: pTrackerStart },
-    { num: '03', title: 'Einstieg & Tranchen', page: pEinstiegKosten },
-    { num: '04', title: 'Kosten-Röntgen & Verträge', page: pEinstiegKosten },
-    { num: '05', title: 'Lebensplan & Sparziele', page: pLebensplanImmo },
-    { num: '06', title: 'Immobilie · Mieten vs. Kaufen', page: pLebensplanImmo },
-    { num: '07', title: 'Projektion & Schwankungsbreite', page: pProjektionStress },
-    { num: '08', title: 'Stresstest & Resilienz', page: pProjektionStress },
-    { num: '09', title: 'Stellschrauben & Hebel', page: pStellEntnahme },
-    { num: '10', title: 'Entnahme, Rente & 3\u00a0Töpfe', page: pStellEntnahme },
-    { num: '11', title: 'Steuern, FIFO & Vermächtnis', page: pSteuernVermaechtnis },
-    { num: '12', title: 'Regeln, Yagibasan-Score & Umsetzung', page: pRegelnFazit },
-  ];
+  // Inhaltsverzeichnis: im Vorschau-Modus ausschließlich offene Bereiche!
+  const tocEntries = isPreview
+    ? [
+        { num: '01', title: 'Basis & Kapitalverteilung', page: pFundament },
+        { num: '02', title: 'Depot-Tracker & Analyse', page: pTrackerStart },
+        { num: '03', title: 'Einstieg & Tranchen', page: pEinstiegKosten },
+        { num: '04', title: 'Kosten-Röntgen & Verträge', page: pEinstiegKosten },
+        { num: '06', title: 'Immobilie · Mieten vs. Kaufen', page: pLebensplanImmo },
+        { num: '07', title: 'Projektion & Ziel-Rechner', page: pProjektionStress },
+        { num: '11', title: 'Vorabpauschale 2026 (Auszug)', page: pSteuernVermaechtnis },
+      ]
+    : [
+        { num: '01', title: 'Basis & Kapitalverteilung', page: pFundament },
+        { num: '02', title: 'Depot-Tracker & Analyse', page: pTrackerStart },
+        { num: '03', title: 'Einstieg & Tranchen', page: pEinstiegKosten },
+        { num: '04', title: 'Kosten-Röntgen & Verträge', page: pEinstiegKosten },
+        { num: '05', title: 'Lebensplan & Sparziele', page: pLebensplanImmo },
+        { num: '06', title: 'Immobilie · Mieten vs. Kaufen', page: pLebensplanImmo },
+        { num: '07', title: 'Projektion & Schwankungsbreite', page: pProjektionStress },
+        { num: '08', title: 'Stresstest & Resilienz', page: pProjektionStress },
+        { num: '09', title: 'Stellschrauben & Hebel', page: pStellEntnahme },
+        { num: '10', title: 'Entnahme, Rente & 3\u00a0Töpfe', page: pStellEntnahme },
+        { num: '11', title: 'Steuern, FIFO & Vermächtnis', page: pSteuernVermaechtnis },
+        { num: '13', title: 'Regeln, Yagibasan-Score & Umsetzung', page: pRegelnFazit },
+      ];
 
   // Vermögenspositionen (Aktiva vs. Verbindlichkeiten sauber getrennt!)
   const assetRows = [...data.wealthRows]
@@ -969,7 +991,9 @@ export const PrintDossierView: React.FC<{ data: PrintDossierData }> = ({ data })
                 color: C.copperOnDark,
               }}
             >
-              YAGIBASAN-SCORE · GESAMTANALYSE
+              {isPreview
+                ? 'VORSCHAU-AUSGABE · OFFENE BEREICHE'
+                : 'YAGIBASAN-SCORE · GESAMTANALYSE'}
             </p>
             <h1
               className="yc-print-serif"
@@ -1139,7 +1163,9 @@ export const PrintDossierView: React.FC<{ data: PrintDossierData }> = ({ data })
                     color: C.copperOnDark,
                   }}
                 >
-                  Inhaltsverzeichnis · Kapitel 01 – 12
+                  {isPreview
+                    ? 'Inhaltsverzeichnis · Vorschau (offene Bereiche)'
+                    : 'Inhaltsverzeichnis · Kapitel 01 – 13'}
                 </span>
                 <span
                   className="yc-num"
@@ -1212,6 +1238,23 @@ export const PrintDossierView: React.FC<{ data: PrintDossierData }> = ({ data })
                   </div>
                 ))}
               </div>
+              {isPreview && (
+                <p
+                  style={{
+                    margin: '3.8mm 0 0 0',
+                    paddingTop: '2.8mm',
+                    borderTop: '0.5pt solid rgba(201, 122, 96, 0.22)',
+                    fontSize: '6.8pt',
+                    lineHeight: 1.4,
+                    color: C.mutedOnDark,
+                  }}
+                >
+                  Die vollständige 13-Bereiche-Auswertung (inkl. Lebensplan, Stresstest,
+                  Stellschrauben, Entnahme &amp; Rente, FIFO/§&nbsp;23&nbsp;EStG,
+                  Vermächtnis, Checklisten und Notfall-Ordner) ist Teil des
+                  Mentorings.
+                </p>
+              )}
             </section>
 
             <PrintFooter page={1} total={totalPages} variant="onDark" />
@@ -2129,8 +2172,8 @@ export const PrintDossierView: React.FC<{ data: PrintDossierData }> = ({ data })
           <div style={{ marginTop: 'auto' }}>
             <PremisesLine
               text={`Annahmen: Kosten-Röntgen auf Basis von ${fmtPrintEuro(
-                data.investedCapitalEuro
-              )} investiertem Kapital (Brutto) + ${fmtPrintEuroPerMonth(
+                data.securitiesCapitalEuro ?? data.investedCapitalEuro
+              )} Wertpapier-/Sachwertkapital (ohne Immobilien) + ${fmtPrintEuroPerMonth(
                 data.monthlySavingsEuro
               )} Sparrate über ${data.costHorizonYears}\u00a0J. · Rendite vor Produktkosten · ${fmtPrintPct(
                 data.inflationPct,
@@ -2147,10 +2190,14 @@ export const PrintDossierView: React.FC<{ data: PrintDossierData }> = ({ data })
         </div>
       </div>
 
-      {/* ===================== SEITE 5: 05 · 06 LEBENSPLAN & IMMOBILIE ===================== */}
+      {/* ===================== SEITE 5: 05 · 06 LEBENSPLAN & IMMOBILIE (bzw. nur 06 im Vorschau-Modus) ===================== */}
       <div className="yc-print-page yc-print-page--flush-top">
         <InnerPageBanner
-          chapterLabel="05 · LEBENSPLAN & 06 · IMMOBILIE"
+          chapterLabel={
+            isPreview
+              ? '06 · IMMOBILIE (MIETEN VS. KAUFEN)'
+              : '05 · LEBENSPLAN & 06 · IMMOBILIE'
+          }
           dateDE={dateDE}
         />
         <div
@@ -2163,13 +2210,22 @@ export const PrintDossierView: React.FC<{ data: PrintDossierData }> = ({ data })
           }}
         >
           <ChapterTitle
-            num="05 · 06"
-            title="Lebensereignisse, Sparziele & Immobilien-Bilanz"
-            takeaway={`Nach geplanten Ereignissen liegt das Zielvermögen bei ${fmtPrintEuro(
-              data.lifePlanEndWithEventsEuro
-            )}. ${data.immoWinnerSummary}.`}
+            num={isPreview ? '06' : '05 · 06'}
+            title={
+              isPreview
+                ? 'Immobilien-Bilanz · Mieten vs. Kaufen'
+                : 'Lebensereignisse, Sparziele & Immobilien-Bilanz'
+            }
+            takeaway={
+              isPreview
+                ? `${data.immoWinnerSummary}.`
+                : `Nach geplanten Ereignissen liegt das Zielvermögen bei ${fmtPrintEuro(
+                    data.lifePlanEndWithEventsEuro
+                  )}. ${data.immoWinnerSummary}.`
+            }
           />
 
+          {!isPreview && (
           <section style={{ marginBottom: '8mm' }}>
             <SectionLabel
               left="05 · Lebensereignisse & Spartöpfe"
@@ -2263,6 +2319,7 @@ export const PrintDossierView: React.FC<{ data: PrintDossierData }> = ({ data })
               />
             </div>
           </section>
+          )}
 
           {/* 06: 25-Jahres-Vermögenskurve (SVG) + kompakte Eckdaten-Spalte */}
           <section style={{ marginBottom: '5.5mm' }}>
@@ -2382,10 +2439,14 @@ export const PrintDossierView: React.FC<{ data: PrintDossierData }> = ({ data })
         </div>
       </div>
 
-      {/* ===================== SEITE 6: 07 · 08 PROJEKTION & STRESSTEST ===================== */}
+      {/* ===================== SEITE 6: 07 · 08 PROJEKTION & STRESSTEST (bzw. nur 07 Basis im Vorschau-Modus) ===================== */}
       <div className="yc-print-page yc-print-page--flush-top">
         <InnerPageBanner
-          chapterLabel="07 · PROJEKTION & 08 · STRESSTEST"
+          chapterLabel={
+            isPreview
+              ? '07 · PROJEKTION (SZENARIEN & ZIEL-RECHNER)'
+              : '07 · PROJEKTION & 08 · STRESSTEST'
+          }
           dateDE={dateDE}
         />
         <div
@@ -2398,17 +2459,31 @@ export const PrintDossierView: React.FC<{ data: PrintDossierData }> = ({ data })
           }}
         >
           <ChapterTitle
-            num="07 · 08"
-            title="Vermögenskorridor & Krisen-Belastbarkeit"
-            takeaway={`Im Basis-Plan wächst das Bruttovermögen in ${data.projHorizonYears}\u00a0Jahren auf ca. ${fmtPrintEuro(
-              data.projPlanEndEuro
-            )} (Zielchance Monte Carlo: ${fmtPrintPct(data.mcSuccessProbPct, 0, 0)}).`}
+            num={isPreview ? '07' : '07 · 08'}
+            title={
+              isPreview
+                ? 'Vermögensprojektion & Ziel-Rückwärtsrechner'
+                : 'Vermögenskorridor & Krisen-Belastbarkeit'
+            }
+            takeaway={
+              isPreview
+                ? `Im Basis-Plan wächst das Bruttovermögen in ${data.projHorizonYears}\u00a0Jahren auf ca. ${fmtPrintEuro(
+                    data.projPlanEndEuro
+                  )} (vor Steuern).`
+                : `Im Basis-Plan wächst das Bruttovermögen in ${data.projHorizonYears}\u00a0Jahren auf ca. ${fmtPrintEuro(
+                    data.projPlanEndEuro
+                  )} (Zielchance Monte Carlo: ${fmtPrintPct(data.mcSuccessProbPct, 0, 0)}).`
+            }
           />
 
-          {/* 07: Echter Monte-Carlo-Fächer (P10–P90, 0 abgeschnittene Punkte!) + Szenario-Spalte */}
+          {/* 07: Im Vorschau-Modus nur die offenen Basis-Szenarien (kein Monte-Carlo / Coast-FIRE!) */}
           <section style={{ marginBottom: '8mm' }}>
             <SectionLabel
-              left={`07 · Monte-Carlo-Fächer & Szenarien (${data.projHorizonYears}\u00a0Jahre)`}
+              left={
+                isPreview
+                  ? `07 · Szenarien über ${data.projHorizonYears}\u00a0Jahre`
+                  : `07 · Monte-Carlo-Fächer & Szenarien (${data.projHorizonYears}\u00a0Jahre)`
+              }
               right={`Basis ${fmtPrintPct(data.projBaseReturnPct, 2, 2)} p.\u00a0a. · Einzahlungen ${fmtPrintEuro(
                 data.projContribTotalEuro
               )}`}
@@ -2417,11 +2492,12 @@ export const PrintDossierView: React.FC<{ data: PrintDossierData }> = ({ data })
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: '1.45fr 0.85fr',
+                gridTemplateColumns: isPreview ? '1fr' : '1.45fr 0.85fr',
                 gap: '6mm',
                 alignItems: 'center',
               }}
             >
+              {!isPreview && (
               <div
                 style={{
                   backgroundColor: C.parchmentSoft,
@@ -2445,7 +2521,7 @@ export const PrintDossierView: React.FC<{ data: PrintDossierData }> = ({ data })
                 </p>
                 <MonteCarloFanSvg
                   horizonYears={data.projHorizonYears}
-                  startGrossEuro={data.grossAssetsEuro}
+                  startGrossEuro={data.financialStartEuro ?? data.grossAssetsEuro}
                   planEndEuro={data.projPlanEndEuro}
                   mcP10Euro={data.mcP10Euro}
                   mcP50Euro={data.mcP50Euro}
@@ -2453,6 +2529,7 @@ export const PrintDossierView: React.FC<{ data: PrintDossierData }> = ({ data })
                   targetCapitalEuro={data.targetCapitalEuro}
                 />
               </div>
+              )}
 
               <table className="yc-editorial-table">
                 <tbody>
@@ -2480,24 +2557,92 @@ export const PrintDossierView: React.FC<{ data: PrintDossierData }> = ({ data })
                       {fmtPrintEuro(data.projHighEndEuro)}
                     </td>
                   </tr>
-                  <tr className="yc-row-zebra">
-                    <td style={{ color: C.inkSecondary }}>P50 (Median MC)</td>
-                    <td className="yc-num" style={{ textAlign: 'right', fontWeight: 600 }}>
-                      {fmtPrintEuro(data.mcP50Euro)}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td style={{ color: C.inkSecondary }}>Zielchance ({fmtPrintEuro(data.targetCapitalEuro)})</td>
-                    <td className="yc-num" style={{ textAlign: 'right', fontWeight: 700 }}>
-                      {fmtPrintPct(data.mcSuccessProbPct, 0, 0)}
-                    </td>
-                  </tr>
+                  {!isPreview && (
+                    <>
+                      <tr className="yc-row-zebra">
+                        <td style={{ color: C.inkSecondary }}>P50 (Median MC)</td>
+                        <td className="yc-num" style={{ textAlign: 'right', fontWeight: 600 }}>
+                          {fmtPrintEuro(data.mcP50Euro)}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td style={{ color: C.inkSecondary }}>Zielchance ({fmtPrintEuro(data.targetCapitalEuro)})</td>
+                        <td className="yc-num" style={{ textAlign: 'right', fontWeight: 700 }}>
+                          {fmtPrintPct(data.mcSuccessProbPct, 0, 0)}
+                        </td>
+                      </tr>
+                    </>
+                  )}
                 </tbody>
               </table>
             </div>
           </section>
 
-          {/* 08: Crash-Erholungskurve + kompakte 4er-Leiste */}
+          {/* 07 Zone 02: Ziel-Rückwärtsrechner (nur Vorschau-Ausgabe — offen!) */}
+          {isPreview && (
+            <section style={{ marginBottom: '8mm' }}>
+              <SectionLabel
+                left={`07 · Ziel-Rückwärtsrechner (${fmtPrintEuro(data.targetCapitalEuro)} in ${data.projHorizonYears}\u00a0Jahren)`}
+                right={
+                  data.projTargetHitYear !== null
+                    ? `Erreicht in ca. ${data.projTargetHitYear}\u00a0J.`
+                    : `Aktuell ${fmtPrintEuro(data.projPlanEndEuro)} im Basis-Plan`
+                }
+              />
+              <MetricStrip
+                marginBottom="0"
+                items={[
+                  {
+                    label: 'Mindest-Rendite',
+                    value: data.projRequiredAlreadyFunded
+                      ? '0,0 % p.\u00a0a.'
+                      : typeof data.projRequiredReturnPct === 'number'
+                        ? `ca. ${fmtPrintPct(data.projRequiredReturnPct, 1, 1)} p.\u00a0a.`
+                        : '> 24 % p.\u00a0a.',
+                    sub: 'Für exakt das Zielkapital',
+                    color: C.copperOnLight,
+                  },
+                  {
+                    label: 'Aktuelle Plan-Rendite',
+                    value: `${fmtPrintPct(data.projBaseReturnPct, 2, 2)} p.\u00a0a.`,
+                    sub: `Basis ${fmtPrintEuro(data.grossAssetsEuro)} + ${fmtPrintEuroPerMonth(data.monthlySavingsEuro)}`,
+                  },
+                  {
+                    label:
+                      data.projRequiredAlreadyFunded ||
+                      (typeof data.projRequiredReturnPct === 'number' &&
+                        data.projBaseReturnPct >= data.projRequiredReturnPct)
+                        ? 'Puffer'
+                        : 'Lücke',
+                    value: data.projRequiredAlreadyFunded
+                      ? 'gedeckt'
+                      : typeof data.projRequiredReturnPct === 'number'
+                        ? `${data.projBaseReturnPct - data.projRequiredReturnPct >= 0 ? '+' : '\u2212'}${fmtPrintPct(
+                            Math.abs(data.projBaseReturnPct - data.projRequiredReturnPct),
+                            1,
+                            1
+                          ).replace('\u00a0%', '')}\u00a0%-Pkt.`
+                        : 'zu groß',
+                    sub:
+                      data.projRequiredAlreadyFunded ||
+                      (typeof data.projRequiredReturnPct === 'number' &&
+                        data.projBaseReturnPct >= data.projRequiredReturnPct)
+                        ? 'Auf Zielkurs'
+                        : 'Sparrate oder Zeit prüfen',
+                    color:
+                      data.projRequiredAlreadyFunded ||
+                      (typeof data.projRequiredReturnPct === 'number' &&
+                        data.projBaseReturnPct >= data.projRequiredReturnPct)
+                        ? C.sage
+                        : C.terracotta,
+                  },
+                ]}
+              />
+            </section>
+          )}
+
+          {/* 08: Crash-Erholungskurve + kompakte 4er-Leiste (nur freigeschaltet) */}
+          {!isPreview && (
           <section style={{ marginBottom: '5mm' }}>
             <SectionLabel
               left={`08 · Stresstest (\u2212${fmtPrintPct(
@@ -2556,44 +2701,68 @@ export const PrintDossierView: React.FC<{ data: PrintDossierData }> = ({ data })
                   color: C.inkSecondary,
                 }}
               >
-                Erholungskurve ab Tiefpunkt ({fmtPrintEuro(data.stressTroughEuro)}) zurück auf {fmtPrintEuro(data.grossAssetsEuro)}
+                Erholungskurve ab Tiefpunkt ({fmtPrintEuro(data.stressTroughEuro)}) zurück auf {fmtPrintEuro(data.financialStartEuro ?? data.grossAssetsEuro)}
               </p>
               <CrashRecoveryCurveSvg
-                startGrossEuro={data.grossAssetsEuro}
+                startGrossEuro={data.financialStartEuro ?? data.grossAssetsEuro}
                 troughEuro={data.stressTroughEuro}
                 monthlySavingsEuro={data.monthlySavingsEuro}
                 annualReturnPct={data.weightedReturnPct}
               />
             </div>
           </section>
+          )}
 
           <div style={{ marginTop: 'auto' }}>
-            <AnalystNote
-              text={`Ein fortlaufender Sparplan verkürzt die Erholung nach einem ${fmtPrintPct(
-                data.stressMarketDropPct,
-                0,
-                0
-              )}-Einbruch von ${data.stressRecoveryNoSavingsLabel} auf ${data.stressRecoveryWithSavingsLabel}${
-                data.stressRecoveryWithSavingsLabel.endsWith('.') ? '' : '.'
-              }`}
-            />
+            {!isPreview && (
+              <AnalystNote
+                text={
+                  data.stressLossTodayEuro <= 0
+                    ? `Im aktuellen Finanz-Mix entsteht bei einem ${fmtPrintPct(
+                        data.stressMarketDropPct,
+                        0,
+                        0
+                      )}-Aktienmarkt-Einbruch kein direkter Buchrückgang (Immobilien werden separat geführt).`
+                    : `Ein fortlaufender Sparplan verkürzt die Erholung nach einem ${fmtPrintPct(
+                        data.stressMarketDropPct,
+                        0,
+                        0
+                      )}-Einbruch von ${data.stressRecoveryNoSavingsLabel} auf ${data.stressRecoveryWithSavingsLabel}${
+                        data.stressRecoveryWithSavingsLabel.endsWith('.') ? '' : '.'
+                      }`
+                }
+              />
+            )}
             <PremisesLine
-              text={`Basis: ${fmtPrintEuro(data.grossAssetsEuro)} Brutto · ${fmtPrintPct(
-                data.projBaseReturnPct,
-                2,
-                2
-              )} p.\u00a0a. · ${fmtPrintPct(
-                data.inflationPct,
-                1,
-                1
-              )} Inflation · vor Steuern. Coast-FIRE-Berechnung siehe Kapitel 10 (Seite\u00a0${pStellEntnahme}).`}
+              text={
+                isPreview
+                  ? `Basis: ${fmtPrintEuro(data.financialStartEuro ?? data.grossAssetsEuro)} Finanzvermögen · ${fmtPrintPct(
+                      data.projBaseReturnPct,
+                      2,
+                      2
+                    )} p.\u00a0a. · ${fmtPrintPct(
+                      data.inflationPct,
+                      1,
+                      1
+                    )} Inflation · vor Steuern. Schwankungsbreite (Zone\u00a003), Meilenstein-Fahrplan und Stresstest sind Teil des Mentorings.`
+                  : `Basis: ${fmtPrintEuro(data.financialStartEuro ?? data.grossAssetsEuro)} Finanzvermögen · ${fmtPrintPct(
+                      data.projBaseReturnPct,
+                      2,
+                      2
+                    )} p.\u00a0a. · ${fmtPrintPct(
+                      data.inflationPct,
+                      1,
+                      1
+                    )} Inflation · vor Steuern. Coast-FIRE-Berechnung siehe Kapitel 10 (Seite\u00a0${pStellEntnahme}).`
+              }
             />
             <PrintFooter page={pProjektionStress} total={totalPages} />
           </div>
         </div>
       </div>
 
-      {/* ===================== SEITE 7: 09 · 10 STELLSCHRAUBEN & ENTNAHME & RENTE ===================== */}
+      {/* ===================== SEITE 7: 09 · 10 STELLSCHRAUBEN & ENTNAHME & RENTE (nur freigeschaltet) ===================== */}
+      {!isPreview && (
       <div className="yc-print-page yc-print-page--flush-top">
         <InnerPageBanner
           chapterLabel="09 · STELLSCHRAUBEN & 10 · ENTNAHME & RENTE"
@@ -2849,10 +3018,16 @@ export const PrintDossierView: React.FC<{ data: PrintDossierData }> = ({ data })
         </div>
       </div>
 
-      {/* ===================== SEITE 8: 11 · STEUERN, FIFO & VERMÄCHTNIS ===================== */}
+      )}
+
+      {/* ===================== SEITE 8: 11 · STEUERN, FIFO & VERMÄCHTNIS (bzw. nur Vorabpauschale im Vorschau-Modus) ===================== */}
       <div className="yc-print-page yc-print-page--flush-top">
         <InnerPageBanner
-          chapterLabel="11 · STEUERN, FIFO & VERMÄCHTNIS"
+          chapterLabel={
+            isPreview
+              ? '11 · VORABPAUSCHALE 2026 (AUSZUG)'
+              : '11 · STEUERN, FIFO & VERMÄCHTNIS'
+          }
           dateDE={dateDE}
         />
         <div
@@ -2866,17 +3041,31 @@ export const PrintDossierView: React.FC<{ data: PrintDossierData }> = ({ data })
         >
           <ChapterTitle
             num="11"
-            title="Steuerstundung, Vorabpauschale & Vermächtnis"
-            takeaway={`Mit FIFO-Splitting lassen sich bei einem Verkauf von ${fmtPrintEuro(
-              data.fifoWithdrawalEuro
-            )} ca. ${fmtPrintEuro(
-              data.fifoTaxDeferredEuro
-            )} Steuer liquiditätswirksam stunden (Stand 2026).`}
+            title={
+              isPreview
+                ? 'Vorabpauschale 2026 & Steuer-Rücklage'
+                : 'Steuerstundung, Vorabpauschale & Vermächtnis'
+            }
+            takeaway={
+              isPreview
+                ? `Geschätzte Vorabpauschale 2026 nach Teilfreistellung: ca. ${fmtPrintEuro(
+                    data.vorabAfterTfsEuro
+                  )} (BMF-Basiszins ${fmtPrintPct(data.vorabBasiszinsPct, 2, 2)}).`
+                : `Mit FIFO-Splitting lassen sich bei einem Verkauf von ${fmtPrintEuro(
+                    data.fifoWithdrawalEuro
+                  )} ca. ${fmtPrintEuro(
+                    data.fifoTaxDeferredEuro
+                  )} Steuer liquiditätswirksam stunden (Stand 2026).`
+            }
           />
 
           <section style={{ marginBottom: '7.5mm' }}>
             <SectionLabel
-              left="FIFO-Splitting & Vorabpauschale 2026"
+              left={
+                isPreview
+                  ? 'Vorabpauschale 2026'
+                  : 'FIFO-Splitting & Vorabpauschale 2026'
+              }
               right={`Eff. Aktien-ETF-Steuer: ${fmtPrintPct(
                 data.taxAbgeltungEffEtfPct,
                 2,
@@ -2886,6 +3075,7 @@ export const PrintDossierView: React.FC<{ data: PrintDossierData }> = ({ data })
               })`}
             />
 
+            {!isPreview && (
             <div style={{ marginBottom: '4.5mm' }}>
               <HorizontalBarRow
                 label={`Steuer bei 1 ETF-Topf (Verkauf ${fmtPrintEuro(data.fifoWithdrawalEuro)})`}
@@ -2908,6 +3098,7 @@ export const PrintDossierView: React.FC<{ data: PrintDossierData }> = ({ data })
                 marginBottomMm={0}
               />
             </div>
+            )}
 
             <MetricStrip
               marginBottom="0"
@@ -2933,7 +3124,8 @@ export const PrintDossierView: React.FC<{ data: PrintDossierData }> = ({ data })
             />
           </section>
 
-          {/* 3-Generationen-Exponentialkurve (SVG) */}
+          {/* 3-Generationen-Exponentialkurve (SVG, nur freigeschaltet) */}
+          {!isPreview && (
           <section style={{ marginBottom: '6mm' }}>
             <SectionLabel
               left={`3-Generationen-Zinseszins (0 → ${data.horizonYears + 60}\u00a0Jahre)`}
@@ -2950,7 +3142,7 @@ export const PrintDossierView: React.FC<{ data: PrintDossierData }> = ({ data })
               }}
             >
               <GenerationsCurveSvg
-                startGrossEuro={data.grossAssetsEuro}
+                startGrossEuro={data.financialStartEuro ?? data.grossAssetsEuro}
                 stage1Years={data.horizonYears}
                 gen1EndEuro={data.gen1EndEuro}
                 gen2EndEuro={data.gen2EndEuro}
@@ -2981,33 +3173,43 @@ export const PrintDossierView: React.FC<{ data: PrintDossierData }> = ({ data })
               </tbody>
             </table>
           </section>
+          )}
 
           <div style={{ marginTop: 'auto' }}>
             <AnalystNote text="Die Vorabpauschale wird beim späteren Verkauf vollständig angerechnet — sie begrenzt nur das unbefristete Aufschieben der Steuer." />
             <PremisesLine
-              text={`Annahmen: Aktien-ETF mit 30\u00a0% Teilfreistellung · Stand 2026 (BMF-Basiszins ${fmtPrintPct(
-                data.vorabBasiszinsPct,
-                2,
-                2
-              )}) · 3-Generationen-Kurve auf Brutto-Basis (${fmtPrintPct(
-                data.weightedReturnPct,
-                2,
-                2
-              )} p.\u00a0a. nominal, reale Werte bei ${fmtPrintPct(
-                data.inflationPct,
-                1,
-                1
-              )} Inflation). Keine Steuer- oder Rechtsberatung.`}
+              text={
+                isPreview
+                  ? `Annahmen: Aktien-ETF mit 30\u00a0% Teilfreistellung · Stand 2026 (BMF-Basiszins ${fmtPrintPct(
+                      data.vorabBasiszinsPct,
+                      2,
+                      2
+                    )}). Die vollständige 13-Bereiche-Auswertung (inkl. FIFO-Splitting, §\u00a023\u00a0EStG, Vermächtnis, Checklisten und Notfall-Ordner) ist Teil des Mentorings. Keine Steuer- oder Rechtsberatung.`
+                  : `Annahmen: Aktien-ETF mit 30\u00a0% Teilfreistellung · Stand 2026 (BMF-Basiszins ${fmtPrintPct(
+                      data.vorabBasiszinsPct,
+                      2,
+                      2
+                    )}) · 3-Generationen-Kurve auf Brutto-Basis (${fmtPrintPct(
+                      data.weightedReturnPct,
+                      2,
+                      2
+                    )} p.\u00a0a. nominal, reale Werte bei ${fmtPrintPct(
+                      data.inflationPct,
+                      1,
+                      1
+                    )} Inflation). Keine Steuer- oder Rechtsberatung.`
+              }
             />
             <PrintFooter page={pSteuernVermaechtnis} total={totalPages} />
           </div>
         </div>
       </div>
 
-      {/* ===================== SEITE 9: 12 · REGELN, YAGIBASAN-SCORE & UMSETZUNG ===================== */}
+      {/* ===================== SEITE 9: 13 · REGELN, YAGIBASAN-SCORE & UMSETZUNG (nur freigeschaltet) ===================== */}
+      {!isPreview && (
       <div className="yc-print-page yc-print-page--flush-top">
         <InnerPageBanner
-          chapterLabel="12 · REGELN, YAGIBASAN-SCORE & UMSETZUNG"
+          chapterLabel="13 · REGELN, YAGIBASAN-SCORE & UMSETZUNG"
           dateDE={dateDE}
         />
         <div
@@ -3020,7 +3222,7 @@ export const PrintDossierView: React.FC<{ data: PrintDossierData }> = ({ data })
           }}
         >
           <ChapterTitle
-            num="12"
+            num="13"
             title="Yagibasan-Score, Grundsätze & Umsetzung"
             takeaway={`Aktueller Yagibasan-Score: ${fmtPrintPct(
               data.maturityScorePct,
@@ -3222,6 +3424,23 @@ export const PrintDossierView: React.FC<{ data: PrintDossierData }> = ({ data })
                   </div>
                 ))}
               </div>
+              {isPreview && (
+                <p
+                  style={{
+                    margin: '3.8mm 0 0 0',
+                    paddingTop: '2.8mm',
+                    borderTop: '0.5pt solid rgba(201, 122, 96, 0.22)',
+                    fontSize: '6.8pt',
+                    lineHeight: 1.4,
+                    color: C.mutedOnDark,
+                  }}
+                >
+                  Die vollständige 13-Bereiche-Auswertung (inkl. Lebensplan, Stresstest,
+                  Stellschrauben, Entnahme &amp; Rente, FIFO/§&nbsp;23&nbsp;EStG,
+                  Vermächtnis, Checklisten und Notfall-Ordner) ist Teil des
+                  Mentorings.
+                </p>
+              )}
             </section>
           )}
 
@@ -3293,6 +3512,7 @@ export const PrintDossierView: React.FC<{ data: PrintDossierData }> = ({ data })
           </section>
         </div>
       </div>
+      )}
     </div>,
     document.body
   );

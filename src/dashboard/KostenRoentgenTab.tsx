@@ -155,6 +155,7 @@ export interface KostenRoentgenTabProps {
   onUndoExtraSavings: () => void;
   onDismissUndoBanner: () => void;
   onNavigateTab?: (tab: DashboardTabId) => void;
+  onOpenAudit?: () => void;
   trackerEtfBridge?: {
     weightedEtfTerPct: number;
     weightedEtfTdPct: number | null;
@@ -428,6 +429,7 @@ export const KostenRoentgenTab: React.FC<KostenRoentgenTabProps> = ({
   onUndoExtraSavings,
   onDismissUndoBanner,
   onNavigateTab,
+  onOpenAudit,
   trackerEtfBridge,
 }) => {
   const [terAdoptedToast, setTerAdoptedToast] = useState<boolean>(false);
@@ -968,14 +970,14 @@ export const KostenRoentgenTab: React.FC<KostenRoentgenTabProps> = ({
     <div className="space-y-6">
       <div className="hidden wb-print-section-title border-b border-[#d4ccc3] pb-2 mb-4">
         <h2 className="font-serif-elegant text-2xl font-bold text-[#1a1a1a]">
-          03 · Kosten-Röntgen – Lebenszeit, Gebühren &amp; Verträge
+          04 · Kosten-Röntgen – Lebenszeit, Gebühren &amp; Verträge
         </h2>
       </div>
 
       {/* Seitenkopf */}
       <div className="space-y-1">
         <p className="wb-print-accent text-[10.5px] font-bold uppercase tracking-[0.22em] text-[#e0937a]">
-          03 · Kosten-Röntgen
+          04 · Kosten-Röntgen
         </p>
         <h2 className="wb-print-ink font-serif-elegant text-2xl sm:text-3xl font-bold text-[#efe7dd]">
           Was dich Gewohnheiten &amp; Gebühren wirklich kosten
@@ -3036,6 +3038,22 @@ export const KostenRoentgenTab: React.FC<KostenRoentgenTabProps> = ({
             </button>
           ) : (
             <span className="font-semibold text-[#e0937a]">Steuern &amp; FIFO →</span>
+          )}
+          {onOpenAudit && (
+            <>
+              {' · '}
+              <span className="wb-no-print">
+                Auf Wunsch prüfen wir deine Kostenstruktur gemeinsam:{' '}
+                <button
+                  type="button"
+                  onClick={onOpenAudit}
+                  className="inline-flex items-center gap-0.5 font-semibold text-[#e0937a] hover:text-[#f3c1ae] underline underline-offset-2 decoration-[#e0937a]/40 cursor-pointer bg-transparent border-0 p-0 align-baseline"
+                >
+                  <span>Kostenloses Erstgespräch</span>
+                  <ArrowRight className="h-3 w-3 shrink-0" />
+                </button>
+              </span>
+            </>
           )}
         </p>
       </div>

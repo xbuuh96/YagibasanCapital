@@ -31,10 +31,41 @@ import {
   Scale,
   Calendar,
   HelpCircle,
+  Smartphone,
+  Database,
+  Eye,
+  EyeOff,
+  Search,
 } from 'lucide-react';
+import { openInstallAppGuide } from './components/InstallAppPrompt';
+import { usePrivacy } from './components/PrivacyProvider';
+import { useToast } from './components/ToastProvider';
+import { DataBackupModal } from './components/DataBackupModal';
+import { SelectiveResetModal } from './components/SelectiveResetModal';
+import {
+  applySelectiveReset,
+  buildResetSectionDescriptors,
+} from './dashboard/resetEngine';
+import type {
+  ResetSectionId,
+  ResettableDashboardStateLike,
+} from './dashboard/resetEngine';
+import { CommandPalette } from './components/CommandPalette';
+import { DashboardDesktopHeader } from './components/DashboardDesktopHeader';
+import {
+  downloadBackupJson,
+  parseAndPreviewBackup,
+  readAndClearBackupUndoState,
+  saveBackupUndoState,
+} from './dashboard/backupEngine';
+import type { BackupPreviewInfo } from './dashboard/backupEngine';
+import type { CatalogAsset } from './dashboard/portfolio/types';
 import {
   ENABLED_GROUPS,
   ENABLED_MODULES,
+  PREVIEW_FEATURES,
+  getDefaultPreviewZoneForTab,
+  isModuleOpenInPreview,
 } from './dashboard/dashboardConfig';
 import type { DashboardTabId } from './dashboard/dashboardConfig';
 import { KostenRoentgenTab } from './dashboard/KostenRoentgenTab';
@@ -51,6 +82,14 @@ import type { LifeEvent, RentVsBuyConfig } from './dashboard/LebensplanTab';
 import { ImmobilieTab } from './dashboard/ImmobilieTab';
 import { DEFAULT_BUY_TO_LET } from './dashboard/BuyToLetCard';
 import type { BuyToLetConfig } from './dashboard/BuyToLetCard';
+import {
+  applyRealEstateSyncToWealthItems,
+  isAnySyncedWealthItem,
+  isImmoSyncedWealthItem,
+  removeConflictingManualImmoItems,
+  sanitizeOwnedProperties,
+} from './dashboard/realEstateSync';
+import type { OwnedRealEstateProperty } from './dashboard/realEstateSync';
 import { GERMAN_STATES_2026, getGermanState } from './dashboard/germanRealEstateData';
 import type { GermanStateCode } from './dashboard/germanRealEstateData';
 import { DEFAULT_LIFE_GOALS } from './dashboard/LifeGoalsCard';
@@ -94,7 +133,14 @@ import type {
   VpTaxYearPreset,
   VpFundType,
   VpAllowanceTotal,
+  VpEtfOverridesMap,
+  VpAccountFsaMap,
 } from './dashboard/VorabpauschaleCard';
+import {
+  computeDepotVorabpauschale,
+  sanitizeVpEtfOverrides,
+  sanitizeVpAccountFsaMap,
+} from './dashboard/vorabpauschaleDepotEngine';
 import {
   DEFAULT_FSA_ITEMS,
   getDefaultCryptoPurchaseDate,
@@ -176,9 +222,8 @@ import { QuietSelect } from './dashboard/QuietSelect';
 
 const FUNDAMENT_MOBILE_ZONES = [
   { id: 'fundament-zone-1', num: '01', label: 'Basisdaten' },
-  { id: 'fundament-zone-2', num: '02', label: 'Depot-Tracker' },
-  { id: 'fundament-zone-3', num: '03', label: 'Kapitalverteilung' },
-  { id: 'fundament-zone-4', num: '04', label: 'Prüfung & Verlauf' },
+  { id: 'fundament-zone-2', num: '02', label: 'Kapitalverteilung' },
+  { id: 'fundament-zone-3', num: '03', label: 'Prüfung & Verlauf' },
 ] as const;
 
 const STELLSCHRAUBEN_MOBILE_ZONES = [
@@ -226,15 +271,19 @@ import {
   PortfolioTrackerCard,
   aggregatePortfolio,
   applyPortfolioSyncToWealthItems,
-  calcPortfolioTtwrorPct,
-  calcPortfolioXirrPct,
   calcPositionMetrics,
   computePortfolioXRay,
+  computePositionLedgerSummary,
   createFreshPortfolioState,
   getCatalogAssetById,
   reconcileAutoSyncPortfolio,
+  restoreUnsyncedDepotGroupsOnly,
   sanitizePortfolioState,
 } from './dashboard/portfolio';
+import {
+  calcLedgerXirrPct,
+  computeLedgerTtwrorSeries,
+} from './dashboard/portfolio/portfolioLedger';
 import type {
   PortfolioState,
   PortfolioSubTabId,
@@ -471,6 +520,8 @@ interface DashboardState {
   lifeChartZoom?: '10y' | 'full';
   rentVsBuy?: RentVsBuyConfig;
   buyToLet?: BuyToLetConfig;
+  ownedProperties?: OwnedRealEstateProperty[];
+  immoSyncEnabled?: boolean;
   retirementConfig?: RetirementConfig;
   retireSpendingToday?: number;
   retireBaristaIncome?: number;
@@ -537,10 +588,14 @@ interface DashboardState {
   vpMonthlySavings?: number;
   vpAllowanceTotal?: VpAllowanceTotal;
   vpAllowanceUsed?: number;
+  vpEtfOverrides?: VpEtfOverridesMap;
+  vpAccountFsaByYear?: VpAccountFsaMap;
   fsaItems?: FsaAllocationItem[];
   guenstIncome?: number;
   cryptoPurchaseDate?: string;
   cryptoGainEuro?: number;
+  section23InputMode?: 'manual' | 'depot';
+  section23TaxYear?: number;
   kapChecklist?: Record<string, boolean>;
   emergencyFolder?: EmergencyFolderEntry[];
   legacyFolderEntries?: EmergencyFolderEntry[];
@@ -1588,12 +1643,21 @@ const sanitizeLoadedState = (input: unknown): DashboardState => {
     sanitizedPortfolio.syncGroups.einzelaktien ||
     sanitizedPortfolio.syncGroups.krypto ||
     sanitizedPortfolio.syncGroups.edelmetalle;
-  const effectiveLoadedWealthItems = hasPortfolioSyncOnLoad
+  const afterDepotLoadedWealthItems = hasPortfolioSyncOnLoad
     ? applyPortfolioSyncToWealthItems(rawLoadedWealthItems, sanitizedPortfolio)
     : rawLoadedWealthItems;
-  const syncedLoadedAgg = hasPortfolioSyncOnLoad
-    ? aggregateWealth(effectiveLoadedWealthItems)
-    : null;
+  const loadedOwnedProperties = sanitizeOwnedProperties(parsed.ownedProperties);
+  const loadedImmoSyncEnabled = parsed.immoSyncEnabled === true;
+  const loadedImmoSyncRes = applyRealEstateSyncToWealthItems(
+    afterDepotLoadedWealthItems,
+    loadedOwnedProperties,
+    loadedImmoSyncEnabled
+  );
+  const effectiveLoadedWealthItems = loadedImmoSyncRes.items;
+  const syncedLoadedAgg =
+    hasPortfolioSyncOnLoad || loadedImmoSyncRes.syncedAssetTotalEuro > 0 || loadedImmoSyncRes.syncedDebtTotalEuro > 0
+      ? aggregateWealth(effectiveLoadedWealthItems)
+      : null;
 
   const effectiveLoadedPlanAlloc = syncedLoadedAgg ? syncedLoadedAgg.planAlloc : migratedPlanAlloc;
   const matchesLegacyCustomDefault =
@@ -1610,9 +1674,22 @@ const sanitizeLoadedState = (input: unknown): DashboardState => {
     ? migratedCustomAlloc
     : { ...effectiveLoadedPlanAlloc };
 
+  const resolvedAge =
+    typeof parsed.age === 'number' && Number.isFinite(parsed.age)
+      ? clamp(Math.round(parsed.age), 16, 80)
+      : DEFAULT_STATE.age;
+  const resolvedTargetAge = Math.max(
+    resolvedAge + 1,
+    typeof parsed.targetAge === 'number' && Number.isFinite(parsed.targetAge)
+      ? clamp(Math.round(parsed.targetAge), 17, 95)
+      : DEFAULT_STATE.targetAge
+  );
+
   return {
     ...DEFAULT_STATE,
     ...parsed,
+    age: resolvedAge,
+    targetAge: resolvedTargetAge,
     startCapital: syncedLoadedAgg
       ? Math.max(0, syncedLoadedAgg.grossAssets)
       : typeof parsed.startCapital === 'number' && Number.isFinite(parsed.startCapital)
@@ -2972,7 +3049,10 @@ const sanitizeLoadedState = (input: unknown): DashboardState => {
         ? parsed.fifoMixIncludeCryptoInSale
         : true,
     taxBasiszins2026Migrated: true,
-    vpInputMode: parsed.vpInputMode === 'manual' ? 'manual' : 'fundament',
+    vpInputMode:
+      parsed.vpInputMode === 'manual' || parsed.vpInputMode === 'depot'
+        ? parsed.vpInputMode
+        : 'fundament',
     vpUseFundamentEtf:
       typeof parsed.vpUseFundamentEtf === 'boolean'
         ? parsed.vpUseFundamentEtf
@@ -2991,7 +3071,7 @@ const sanitizeLoadedState = (input: unknown): DashboardState => {
     vpAnnualGainPct:
       typeof parsed.vpAnnualGainPct === 'number' &&
       Number.isFinite(parsed.vpAnnualGainPct)
-        ? clamp(Math.round(parsed.vpAnnualGainPct * 10) / 10, -10, 20)
+        ? clamp(Math.round(parsed.vpAnnualGainPct * 10) / 10, -99, 999)
         : 7.0,
     vpDistributionsEuro:
       typeof parsed.vpDistributionsEuro === 'number' &&
@@ -3021,6 +3101,8 @@ const sanitizeLoadedState = (input: unknown): DashboardState => {
             Number.isFinite(parsed.taxConfig.usedPauschbetrag)
           ? clamp(Math.round(parsed.taxConfig.usedPauschbetrag), 0, 10_000)
           : 0,
+    vpEtfOverrides: sanitizeVpEtfOverrides(parsed.vpEtfOverrides),
+    vpAccountFsaByYear: sanitizeVpAccountFsaMap(parsed.vpAccountFsaByYear),
     fsaItems: Array.isArray(parsed.fsaItems)
       ? DEFAULT_FSA_ITEMS.map((def) => {
           const found = parsed.fsaItems?.find((it) => it && it.id === def.id);
@@ -3052,6 +3134,17 @@ const sanitizeLoadedState = (input: unknown): DashboardState => {
       Number.isFinite(parsed.cryptoGainEuro)
         ? clamp(Math.round(parsed.cryptoGainEuro), 0, 10_000_000)
         : 850,
+    ownedProperties: loadedOwnedProperties,
+    immoSyncEnabled: loadedImmoSyncEnabled,
+    section23InputMode:
+      parsed.section23InputMode === 'depot' ? 'depot' : 'manual',
+    section23TaxYear:
+      typeof parsed.section23TaxYear === 'number' &&
+      Number.isInteger(parsed.section23TaxYear) &&
+      parsed.section23TaxYear >= 2010 &&
+      parsed.section23TaxYear <= 2100
+        ? parsed.section23TaxYear
+        : Number(getLocalTodayIso().slice(0, 4)) || new Date().getFullYear(),
     kapChecklist:
       parsed.kapChecklist &&
       typeof parsed.kapChecklist === 'object' &&
@@ -3461,7 +3554,15 @@ const LockedSectionOverlay: React.FC<LockedSectionOverlayProps> = ({
     <div
       className={`relative rounded-2xl overflow-hidden max-h-[420px] md:max-h-[480px] ${className}`}
     >
-      <div className="blur-[7px] opacity-35 pointer-events-none select-none">
+      <div
+        aria-hidden="true"
+        ref={(el) => {
+          if (el) {
+            el.setAttribute('inert', '');
+          }
+        }}
+        className="blur-[7px] opacity-35 pointer-events-none select-none"
+      >
         {children}
       </div>
       {/* Weicher dunkler Fade-Verlauf nach unten */}
@@ -3550,7 +3651,18 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
   const [isStartProfileOpenMobile, setIsStartProfileOpenMobile] = useState<boolean>(false);
   const [isPlanBasisOpenMobile, setIsPlanBasisOpenMobile] = useState<boolean>(false);
   const [isChallengeOpenMobile, setIsChallengeOpenMobile] = useState<boolean>(false);
-  const [activeFundamentZone, setActiveFundamentZone] = useState<string>('fundament-zone-1');
+  const [isBackupModalOpen, setIsBackupModalOpen] = useState<boolean>(false);
+  const [backupModalMode, setBackupModalMode] = useState<'overview' | 'import'>('overview');
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
+  const [paletteAddAsset, setPaletteAddAsset] = useState<CatalogAsset | null>(null);
+  const [paletteAddNonce, setPaletteAddNonce] = useState<number>(0);
+  const [paletteRefreshNonce, setPaletteRefreshNonce] = useState<number>(0);
+  const [paletteOpenPosId, setPaletteOpenPosId] = useState<string | null>(null);
+  const [paletteOpenPosNonce, setPaletteOpenPosNonce] = useState<number>(0);
+  const [depotSyncError, setDepotSyncError] = useState<string | null>(null);
+  const [depotOpenFxNonce, setDepotOpenFxNonce] = useState<number>(0);
+  const { isPrivate, togglePrivacy } = usePrivacy();
+  const { showToast } = useToast();
   const [mobileZoneMetaByTab, setMobileZoneMetaByTab] = useState<
     Record<string, { activeIndex: number; totalZones: number; showAll: boolean }>
   >({});
@@ -3582,58 +3694,63 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
     window.addEventListener('yc:mobile-zone-state', handleZoneState);
     return () => window.removeEventListener('yc:mobile-zone-state', handleZoneState);
   }, []);
-  const [confirmReset, setConfirmReset] = useState<boolean>(false);
+  const [isResetModalOpen, setIsResetModalOpen] = useState<boolean>(false);
   const [requestedTrackerSubTab, setRequestedTrackerSubTab] = useState<{
     tab: PortfolioSubTabId;
     nonce: number;
   }>({ tab: 'positions', nonce: 0 });
   const [logoError, setLogoError] = useState<boolean>(false);
-  const [headerHeight, setHeaderHeight] = useState<number>(72);
-  const [isScrolled, setIsScrolled] = useState<boolean>(false);
-  const [scrollProgress, setScrollProgress] = useState<number>(0);
-  const headerRef = useRef<HTMLElement | null>(null);
+  const progressBarTrackRef = useRef<HTMLDivElement | null>(null);
+  const progressBarFillRef = useRef<HTMLDivElement | null>(null);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
   const wealthCardRef = useRef<HTMLDivElement | null>(null);
-  const resetTimerRef = useRef<number | null>(null);
   const nameHighlightTimerRef = useRef<number | null>(null);
   const wealthHighlightTimerRef = useRef<number | null>(null);
 
+  // Separater Scroll-Fortschrittsbalken: 0 React-Re-Renders, rAF-gebündelt, maxScroll per ResizeObserver gecacht
   useEffect(() => {
-    const handleScroll = () => {
-      const y = window.scrollY;
-      setIsScrolled((prev) => (y > 60 ? true : y < 15 ? false : prev));
-      const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
-      if (maxScroll <= 0) {
-        setScrollProgress(0);
-      } else {
-        setScrollProgress(Math.min(1, Math.max(0, y / maxScroll)));
+    let maxScroll = 0;
+    let rafId: number | null = null;
+
+    const paint = () => {
+      rafId = null;
+      const prog = maxScroll <= 0 ? 0 : Math.min(1, Math.max(0, window.scrollY / maxScroll));
+      if (progressBarTrackRef.current) {
+        progressBarTrackRef.current.style.opacity = prog > 0.005 ? '1' : '0';
+      }
+      if (progressBarFillRef.current) {
+        progressBarFillRef.current.style.transform = `translate3d(0,0,0) scaleX(${prog.toFixed(4)})`;
       }
     };
-    handleScroll();
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    window.addEventListener('resize', handleScroll, { passive: true });
-    return () => {
-      window.removeEventListener('scroll', handleScroll);
-      window.removeEventListener('resize', handleScroll);
-    };
-  }, []);
 
-  useEffect(() => {
-    const el = headerRef.current;
-    if (!el) return;
-    const measure = () => {
-      const h = Math.round(el.getBoundingClientRect().height);
-      if (h > 0) setHeaderHeight(h);
+    const schedulePaint = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(paint);
     };
+
+    const measure = () => {
+      maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      schedulePaint();
+    };
+
     measure();
+    window.addEventListener('scroll', schedulePaint, { passive: true });
+    window.addEventListener('resize', measure, { passive: true });
+
+    let resizeObserver: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
-      const observer = new ResizeObserver(measure);
-      observer.observe(el);
-      return () => observer.disconnect();
+      resizeObserver = new ResizeObserver(measure);
+      resizeObserver.observe(document.documentElement);
+      if (document.body) resizeObserver.observe(document.body);
     }
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
-  }, []);
+
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', schedulePaint);
+      window.removeEventListener('resize', measure);
+      if (resizeObserver) resizeObserver.disconnect();
+    };
+  }, [activeTab]);
 
   useEffect(() => {
     try {
@@ -3645,9 +3762,6 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
 
   useEffect(() => {
     return () => {
-      if (resetTimerRef.current !== null) {
-        window.clearTimeout(resetTimerRef.current);
-      }
       if (nameHighlightTimerRef.current !== null) {
         window.clearTimeout(nameHighlightTimerRef.current);
       }
@@ -3683,7 +3797,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
       const el = document.getElementById('dashboard-tab-start');
       if (!el) return;
       const isMobileBarVisible = window.innerWidth < 1024;
-      const offset = isMobileBarVisible ? 72 : headerHeight + 18;
+      const offset = isMobileBarVisible ? 72 : 72 + 18;
       const targetY = Math.max(
         0,
         Math.round(el.getBoundingClientRect().top + window.scrollY - offset)
@@ -3694,8 +3808,10 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
 
   const handleSelectTab = (nextTab: TabId, opts?: { zoneId?: string; skipScroll?: boolean }) => {
     setActiveTab(nextTab);
-    if (opts?.zoneId) {
-      activateMobileZone(opts.zoneId, { tabKey: nextTab });
+    const resolvedZoneId =
+      opts?.zoneId ?? (!isUnlocked ? getDefaultPreviewZoneForTab(nextTab) : undefined);
+    if (resolvedZoneId) {
+      activateMobileZone(resolvedZoneId, { tabKey: nextTab });
     } else {
       resetMobileZone(nextTab);
     }
@@ -3758,7 +3874,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
   };
 
   const handlePdfClick = () => {
-    if (!isUnlocked) {
+    if (!isUnlocked && !PREVIEW_FEATURES.pdfExportOpen) {
       setIsPdfLockModalOpen(true);
       return;
     }
@@ -3768,247 +3884,72 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
     );
   };
 
-  const handleResetClick = () => {
-    if (!confirmReset) {
-      setConfirmReset(true);
-      if (resetTimerRef.current !== null) window.clearTimeout(resetTimerRef.current);
-      resetTimerRef.current = window.setTimeout(() => setConfirmReset(false), 4000);
-      return;
+  const resetSections = useMemo(
+    () =>
+      buildResetSectionDescriptors(
+        state as unknown as ResettableDashboardStateLike,
+        DEFAULT_STATE as unknown as ResettableDashboardStateLike
+      ),
+    [state]
+  );
+
+  const handleConfirmSelectiveReset = (
+    selectedIds: ResetSectionId[],
+    opts: { downloadBackupFirst: boolean }
+  ): { ok: boolean; errorMessage?: string } => {
+    const todayIso = getLocalTodayIso();
+    let keepLastBackupDate: string | null | undefined = state.lastBackupDate;
+    let backupSavedLabel = '';
+
+    if (opts.downloadBackupFirst) {
+      try {
+        const result = downloadBackupJson(state, todayIso);
+        keepLastBackupDate = result.todayIso;
+        backupSavedLabel = ` · Backup gespeichert (${result.filename})`;
+      } catch (err) {
+        const detail = err instanceof Error && err.message ? ` (${err.message})` : '';
+        const msg = `Backup-Export fehlgeschlagen${detail}. Aus Sicherheitsgründen wurden keine Daten gelöscht.`;
+        showToast({ message: msg, tone: 'error', durationMs: 5200 });
+        return { ok: false, errorMessage: msg };
+      }
     }
-    const fresh: DashboardState = {
-      ...DEFAULT_STATE,
-      planAlloc: { ...DEFAULT_STATE.planAlloc },
-      customAlloc: { ...DEFAULT_STATE.planAlloc },
-      customAllocTouched: false,
-      lockedBlocks: { ...DEFAULT_STATE.lockedBlocks },
-      entryChecked: {},
-      entryNotes: {},
-      entryCompletedTranches: {},
-      entryTrancheNotes: {},
-      entrySourceMode: 'reserve',
-      entryCustomAmount: 15000,
-      entryIncludeMonthlySavings: false,
-      entryCadence: 'monthly',
-      entryReserveRate: 1.5,
-      entryShockScenario: 'calm',
-      entryStartMonth: getDefaultStartMonth('secondTradingDay'),
-      entryExecutionRule: 'secondTradingDay',
-      entryOrderFee: 0,
-      entryShowRealValue: false,
-      entryActiveGroups: ['etfs', 'einzelaktien', 'krypto'],
-      entryYAxisMode: 'detail',
-      entryTrackerFilter: 'next6',
-      entrySkippedTranches: {},
-      entryActualAmounts: {},
-      stressDropPct: 30,
-      stressCurveShape: 'u',
-      stressUseReserve: false,
-      stressReserveDeployPct: 50,
-      stressAssetBetas: { ...DEFAULT_STRESS_ASSET_BETAS },
-      stressHorizonMonths: null,
-      stressActiveReplayId: null,
-      emergencyRuleText: '',
-      stressNote: '',
-      stressJobLossEnabled: true,
-      stressJobLossMonths: 6,
-      stressJobLossIncomePct: 60,
-      stressJobLossLivingCost: 400,
-      stressCommitments: {
-        keepSavings: false,
-        monthlyCheck: false,
-        protectEmergency: false,
-        wait72h: false,
-      },
-      moduleChecked: { ...DEFAULT_STATE.moduleChecked },
-      auditChecklist: { ...DEFAULT_STATE.auditChecklist },
-      actualHoldings: {},
-      orderCompassChecked: {},
-      kostenChallengeItems: DEFAULT_KOSTEN_CHALLENGE.map((it) => ({ ...it })),
-      costPresets: 'auswaerts',
-      costReturnBasis: 'invested',
-      costCompareMode: 'bank-fonds',
-      costStartMode: 'invested',
-      costShowReal: false,
-      costShowTdDetails: false,
-      costFeeUnit: 'percent',
-      costSpreadPercent: 0.05,
-      costOrderFeeEuro: 1.5,
-      costTrackingDiff: 0,
-      costTdAdjustment: 0,
-      costDepotFeeAnnual: 0,
-      costOrderFeePercent: 0,
-      subscriptionsList: [],
-      challengeEnabled: true,
-      challengeSourceLabel: 'beispiel',
-      switchCurrentValue: 15000,
-      switchUnrealizedGain: 4000,
-      switchOldFee: 1.7,
-      switchNewFee: 0.2,
-      switchExpectedReturn: 7.0,
-      switchFreeAllowance: 0,
-      switchHorizon: 20,
-      oppMode: 'monthly',
-      oppOnceAmount: 20000,
-      lifeEvents: DEFAULT_LIFE_EVENTS.map((ev) => ({ ...ev })),
-      lifeGoals: DEFAULT_LIFE_GOALS.map((g) => ({ ...g })),
-      goalFundingMode: 'budget',
-      goalSortBy: 'priority',
-      goalLinkedEventIds: {},
-      sabbaticalMonthlyNeed: undefined,
-      sabbaticalMonths: 6,
-      sabbaticalBufferPct: 10,
-      sabLivingMonthly: 500,
-      sabOneTimeTravel: 2500,
-      sabInsuranceMode: 'voluntary',
-      sabInsuranceMonthly: 260,
-      sabInsuranceAllMonths: false,
-      sabExistingSavings: 0,
-      sabMonthlyIncomeOffset: 0,
-      sabReturnRate: 1.5,
-      sabStartInYears: 4,
-      partTimeMonthlyNet: undefined,
-      ptTargetPct: 80,
-      ptNetLossPct: 15,
-      ptStartAge: undefined,
-      ptDurationYears: 0,
-      ptFundingSplitMode: 'savings',
-      ptCustomHoursWeek: 40,
-      lifeShowRealValue: false,
-      lifeSavingsDynamicPct: 0,
-      rentVsBuy: { ...DEFAULT_RENT_VS_BUY },
-      buyToLet: { ...DEFAULT_BUY_TO_LET },
-      retirementConfig: { ...DEFAULT_RETIREMENT_CONFIG },
-      retireSpendingToday: 2500,
-      retireBaristaIncome: 1000,
-      retireSwrPct: 3.5,
-      retireUseInflation: true,
-      retireInflationPct: 2.0,
-      retireIncludeHealthInsurance: false,
-      retireHealthInsuranceMonthly: 250,
-      retireExitAge: 67,
-      retirePensionAge: 67,
-      retirePensionNetToday: 1400,
-      retireOtherIncomeToday: 0,
-      retirePlanMode: 'preserve',
-      retireEndAge: 95,
-      retireCreditPensionInFire: false,
-      bucketCashYears: 2,
-      bucketReserveYears: 4,
-      bucketRefillRule: 'upYear',
-      wdCapitalSource: 'target',
-      wdReturnSource: 'fundament',
-      wdSwrPct: 3.5,
-      wdDurationYears: 30,
-      wdStrategy: 'fixed',
-      wdUseBuckets: false,
-      wdUseInflation: true,
-      wdSpendingSmile: false,
-      wdCrashYear: 1,
-      wdCrashDropPct: 30,
-      wdChartView: 'timing',
-      wdShowReal: false,
-      taxConfig: { ...DEFAULT_TAX_CONFIG },
-      taxFifoMode: 'gross',
-      taxFifoSplitYears: 10,
-      taxFifoRemainingYears: 15,
-      taxFifoApplyAllowance: false,
-      taxFifoAllowanceUsed: 0,
-      taxFifoUseFundament: false,
-      taxFifoIncludeStartCapital: false,
-      taxFifoKiStPct: 0,
-      taxFifoStrategy: 'multiEtf',
-      fifoViewMode: 'sparplan',
-      fifoLotAssetType: 'stock',
-      fifoLots: DEFAULT_STOCK_LOTS.map((it) => ({ ...it })),
-      fifoCurrentPrice: 260,
-      fifoSellQty: 22,
-      fifoTransferOldestQty: 0,
-      fifoCryptoTaxRatePct: 35,
-      fifoMixMode: 'single',
-      fifoMixEtfPct: 60,
-      fifoMixStockPct: 30,
-      fifoMixCryptoPct: 10,
-      fifoMixCryptoTaxFree: true,
-      fifoMixOrder: 'proportional',
-      fifoMixIncludeCryptoInSale: true,
-      taxBasiszins2026Migrated: true,
-      vpInputMode: 'fundament',
-      vpUseFundamentEtf: true,
-      vpEtfValue: 15000,
-      vpTaxYearPreset: '2026',
-      vpBasiszinsPct: 3.2,
-      vpAnnualGainPct: 7.0,
-      vpDistributionsEuro: 0,
-      vpFundType: 'equity',
-      vpMonthlySavings: 0,
-      vpAllowanceTotal: 1000,
-      vpAllowanceUsed: 0,
-      fsaItems: DEFAULT_FSA_ITEMS.map((it) => ({ ...it })),
-      guenstIncome: 18000,
-      cryptoPurchaseDate: getDefaultCryptoPurchaseDate(),
-      cryptoGainEuro: 850,
-      kapChecklist: {},
-      emergencyFolder: DEFAULT_EMERGENCY_FOLDER.map((it) => ({ ...it })),
-      legacyConfig: { ...DEFAULT_LEGACY_CONFIG },
-      legacySyncFundament: true,
-      legacyDrawdownPct: 0,
-      legacyModelErbSt: false,
-      legacyJuniorMonthly: 100,
-      legacyJuniorReturnMode: 'world7',
-      legacyOwnerName: '',
-      legacyEmergencyDate: getLocalTodayIso(),
-      legacyFamilyLetterWhy: '',
-      legacyFamilyLetterWishes: '',
-      legacyFamilyLetterTrustedHelp: '',
-      legacyPrintIncludeLetter: true,
-      erbTransferMode: 'gift',
-      erbRelation: 'child',
-      erbBothParents: false,
-      erbCustomAllowance: 400000,
-      erbTransferAmount: 500000,
-      erbCyclesCount: 2,
-      erbRecipients: DEFAULT_ERB_RECIPIENTS.map((it) => ({ ...it })),
-      erbFamilyStatus: 'single',
-      erbChildrenCount: 0,
-      erbHasParents: true,
-      erbParentsCount: 2,
-      erbHasSiblings: true,
-      erbAssetGainSharePct: 40,
-      erbEstateSource: 'fundament',
-      erbCustomEstateEuro: 400000,
-      wealthItems: DEFAULT_WEALTH_ITEMS.map((it) => ({ ...it })),
-      portfolioState: createFreshPortfolioState(),
-      fundamentFreeTaxChecked: false,
-      separateEmergencyChecked: false,
-      reserveInterestDefault: 1.5,
-      snapshots: [],
-      lastBackupDate: null,
-      previousMonthlySavings: null,
-      challengeExtraSavings: 0,
-      savingsEscalationPct: 0,
-      manifestSigned: false,
-      manifestSignedDate: '',
-      ipsMaxStockPct: 25,
-      ipsMaxCryptoPct: 5,
-      ipsRebalanceBandPct: 5,
-      ipsRebalanceCadence: 'yearly',
-      ipsCoolDownHours: 72,
-      ipsBrokerNote: '',
-      auditHistory: [],
-      decisionLog: [],
-      updatedAt: getLocalTodayIso(),
-    };
-    setState(fresh);
+
+    const { nextState, isFullReset } = applySelectiveReset(
+      state as unknown as ResettableDashboardStateLike,
+      DEFAULT_STATE as unknown as ResettableDashboardStateLike,
+      selectedIds,
+      { keepLastBackupDate, todayIso }
+    );
+
+    setState(nextState as unknown as DashboardState);
     setSelectedWealthItemId('');
-    setConfirmReset(false);
     setPendingProfileId(null);
     setProfileUndoState(null);
     setProfileToast('');
-    try {
-      window.localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // optional
+
+    // Sperren-Passwort (UNLOCK_STORAGE_KEY) bleibt beim Reset immer unangetastet!
+    if (isFullReset && !opts.downloadBackupFirst) {
+      try {
+        window.localStorage.removeItem(STORAGE_KEY);
+      } catch {
+        // optional
+      }
     }
+
+    const names = selectedIds
+      .map((id) => resetSections.find((s) => s.id === id))
+      .filter((s): s is NonNullable<typeof s> => Boolean(s))
+      .map((s) => (s.num ? `${s.num} ${s.label}` : s.label));
+
+    showToast({
+      message: isFullReset
+        ? `Vollständiger Reset durchgeführt${backupSavedLabel}. Passwort bleibt erhalten.`
+        : `Zurückgesetzt (${names.length}): ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` +${names.length - 3}` : ''}${backupSavedLabel}.`,
+      tone: 'positive',
+      durationMs: 5200,
+    });
+
+    return { ok: true };
   };
 
   const handleDismissGuide = () => {
@@ -4022,7 +3963,12 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
 
   const handleShowGuide = () => {
     setIsGuideDismissed(false);
-    if (!TAB_GUIDES[activeTab]) setActiveTab('fundament');
+    if (
+      !ENABLED_MODULES.some((m) => m.id === activeTab) ||
+      !TAB_GUIDES[activeTab]
+    ) {
+      setActiveTab('fundament');
+    }
     try {
       window.localStorage.removeItem(GUIDE_DISMISSED_KEY);
     } catch {
@@ -4123,67 +4069,81 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
   };
 
   const handleExportBackup = () => {
-    const todayIso = getLocalTodayIso();
-    const nextState: DashboardState = {
-      ...state,
-      lastBackupDate: todayIso,
-    };
-    const payload = {
-      app: 'yagibasan-finanz-dashboard',
-      version: 2,
-      exportedAt: new Date().toISOString(),
-      state: nextState,
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], {
-      type: 'application/json',
+    const result = downloadBackupJson(state, getLocalTodayIso());
+    setState((prev) => ({ ...prev, lastBackupDate: result.todayIso }));
+    showToast({
+      message: `Backup gespeichert (${result.filename}).`,
+      tone: 'positive',
+      durationMs: 3600,
     });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `yagibasan-finanz-dashboard-${todayIso}.json`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    setState((prev) => ({ ...prev, lastBackupDate: todayIso }));
+  };
+
+  const handleOpenBackupModal = (mode: 'overview' | 'import' = 'overview') => {
+    setBackupModalMode(mode);
+    setIsBackupModalOpen(true);
+  };
+
+  const handlePreviewBackupImport = (rawJson: string) =>
+    parseAndPreviewBackup<DashboardState>(rawJson, sanitizeLoadedState, 16);
+
+  const handleApplyBackupImport = (preview: BackupPreviewInfo<DashboardState>) => {
+    saveBackupUndoState(state);
+    setState(preview.sanitizedState);
+    setSelectedWealthItemId('');
+    showToast({
+      message: 'Backup übernommen',
+      tone: 'positive',
+      actionLabel: 'Rückgängig',
+      durationMs: 9000,
+      onAction: () => {
+        const previous = readAndClearBackupUndoState<DashboardState>(sanitizeLoadedState);
+        if (previous) {
+          setState(previous);
+          setSelectedWealthItemId('');
+          showToast({
+            message: 'Vorheriger Stand wiederhergestellt.',
+            tone: 'default',
+            durationMs: 3200,
+          });
+        }
+      },
+    });
   };
 
   const handleImportBackup = (rawJson: string): { ok: boolean; message: string } => {
-    try {
-      const parsed = JSON.parse(rawJson) as unknown;
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        return { ok: false, message: 'Ungültige JSON-Datei: kein gültiges Backup-Objekt gefunden.' };
-      }
-      const wrapper = parsed as { app?: unknown; state?: unknown };
-      const candidate =
-        wrapper.app === 'yagibasan-finanz-dashboard' &&
-        wrapper.state &&
-        typeof wrapper.state === 'object'
-          ? wrapper.state
-          : parsed;
-      const candObj = candidate as Record<string, unknown>;
-      const hasValidFields =
-        typeof candObj.monthlyNet === 'number' ||
-        typeof candObj.monthlySavings === 'number' ||
-        Array.isArray(candObj.wealthItems) ||
-        Boolean(candObj.portfolioState && typeof candObj.portfolioState === 'object');
-      if (!hasValidFields) {
-        return {
-          ok: false,
-          message: 'Datei entspricht nicht dem Finanz-Dashboard-Format. Keine Daten verändert.',
-        };
-      }
-      const nextState = sanitizeLoadedState(candidate);
-      setState(nextState);
-      setSelectedWealthItemId('');
-      return { ok: true, message: 'Backup erfolgreich geladen und geprüft.' };
-    } catch {
-      return { ok: false, message: 'Datei konnte nicht gelesen werden (ungültiges JSON).' };
+    const result = handlePreviewBackupImport(rawJson);
+    if (!result.ok) {
+      return { ok: false, message: result.message };
     }
+    handleApplyBackupImport(result.preview);
+    return { ok: true, message: 'Backup erfolgreich geladen und geprüft.' };
   };
 
+  // Globaler Shortcut Strg+K / Cmd+K für Schnellsuche & Event aus iOS-Install-Sheet
+  useEffect(() => {
+    const onGlobalKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsCommandPaletteOpen((prev) => !prev);
+      }
+    };
+    const onOpenBackupEvent = (ev: Event) => {
+      const mode =
+        (ev as CustomEvent<{ mode?: 'overview' | 'import' }>).detail?.mode ??
+        'overview';
+      setBackupModalMode(mode);
+      setIsBackupModalOpen(true);
+    };
+    window.addEventListener('keydown', onGlobalKey);
+    window.addEventListener('yc:open-backup-modal', onOpenBackupEvent);
+    return () => {
+      window.removeEventListener('keydown', onGlobalKey);
+      window.removeEventListener('yc:open-backup-modal', onOpenBackupEvent);
+    };
+  }, []);
+
   const handleFocusWealthGroup = (group?: WealthGroup) => {
-    activateMobileZone('fundament-zone-3', { tabKey: 'fundament' });
+    activateMobileZone('fundament-zone-2', { tabKey: 'fundament' });
     if (group) {
       const match = wealthItemsList.find((it) => it.group === group);
       if (match) setSelectedWealthItemId(match.id);
@@ -4202,7 +4162,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
     });
   };
 
-  // --- Live-Brücke aus wealthItems (Single Source of Truth für alle 12 Tabs) ---
+  // --- Live-Brücke aus wealthItems (Single Source of Truth für alle 13 Tabs) ---
   const rawWealthItemsList = state.wealthItems ?? DEFAULT_WEALTH_ITEMS;
   const activePortfolioState = state.portfolioState ?? DEFAULT_PORTFOLIO_STATE;
   const portfolioAgg = useMemo(
@@ -4224,10 +4184,25 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
     [activePortfolioState.positions]
   );
   const hasTrackerKnownCostBasis = portfolioAgg.totalCostBasisEuro > 0;
-  const wealthItemsList = useMemo(
+  const portfolioSyncedWealthItems = useMemo(
     () => applyPortfolioSyncToWealthItems(rawWealthItemsList, activePortfolioState),
     [rawWealthItemsList, activePortfolioState]
   );
+  const ownedPropertiesList = useMemo(
+    () => state.ownedProperties ?? [],
+    [state.ownedProperties]
+  );
+  const immoSyncEnabled = Boolean(state.immoSyncEnabled);
+  const immoSyncResult = useMemo(
+    () =>
+      applyRealEstateSyncToWealthItems(
+        portfolioSyncedWealthItems,
+        ownedPropertiesList,
+        immoSyncEnabled
+      ),
+    [portfolioSyncedWealthItems, ownedPropertiesList, immoSyncEnabled]
+  );
+  const wealthItemsList = immoSyncResult.items;
   const syncTickerById = useMemo(() => {
     const map: Record<string, string> = {};
     for (const pos of activePortfolioState.positions) {
@@ -4305,18 +4280,127 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
   ]);
 
   const handleWealthItemsChange = (nextItems: WealthItem[]) => {
-    const syncedNext = applyPortfolioSyncToWealthItems(
-      nextItems,
-      state.portfolioState ?? DEFAULT_PORTFOLIO_STATE
-    );
-    const nextAgg = aggregateWealth(syncedNext);
-    setState((prev) => ({
-      ...prev,
-      wealthItems: syncedNext,
-      startCapital: Math.max(0, nextAgg.grossAssets),
-      planAlloc: nextAgg.planAlloc,
-      updatedAt: getLocalTodayIso(),
-    }));
+    setState((prev) => {
+      const afterDepot = applyPortfolioSyncToWealthItems(
+        nextItems,
+        prev.portfolioState ?? DEFAULT_PORTFOLIO_STATE
+      );
+      const syncedNext = applyRealEstateSyncToWealthItems(
+        afterDepot,
+        prev.ownedProperties ?? [],
+        Boolean(prev.immoSyncEnabled)
+      ).items;
+      const nextAgg = aggregateWealth(syncedNext);
+      return {
+        ...prev,
+        wealthItems: syncedNext,
+        startCapital: Math.max(0, nextAgg.grossAssets),
+        planAlloc: nextAgg.planAlloc,
+        updatedAt: getLocalTodayIso(),
+      };
+    });
+  };
+
+  const handleChangeOwnedProperties = (nextProps: OwnedRealEstateProperty[]) => {
+    setState((prev) => {
+      const afterDepot = applyPortfolioSyncToWealthItems(
+        prev.wealthItems ?? DEFAULT_WEALTH_ITEMS,
+        prev.portfolioState ?? DEFAULT_PORTFOLIO_STATE
+      );
+      const syncedNext = applyRealEstateSyncToWealthItems(
+        afterDepot,
+        nextProps,
+        Boolean(prev.immoSyncEnabled)
+      ).items;
+      const nextAgg = aggregateWealth(syncedNext);
+      return {
+        ...prev,
+        ownedProperties: nextProps,
+        wealthItems: syncedNext,
+        startCapital: Math.max(0, nextAgg.grossAssets),
+        planAlloc: nextAgg.planAlloc,
+        updatedAt: getLocalTodayIso(),
+      };
+    });
+  };
+
+  const handleToggleImmoSync = () => {
+    setState((prev) => {
+      const nextEnabled = !prev.immoSyncEnabled;
+      const afterDepot = applyPortfolioSyncToWealthItems(
+        prev.wealthItems ?? DEFAULT_WEALTH_ITEMS,
+        prev.portfolioState ?? DEFAULT_PORTFOLIO_STATE
+      );
+      const syncedNext = applyRealEstateSyncToWealthItems(
+        afterDepot,
+        prev.ownedProperties ?? [],
+        nextEnabled
+      ).items;
+      const nextAgg = aggregateWealth(syncedNext);
+      return {
+        ...prev,
+        immoSyncEnabled: nextEnabled,
+        wealthItems: syncedNext,
+        startCapital: Math.max(0, nextAgg.grossAssets),
+        planAlloc: nextAgg.planAlloc,
+        updatedAt: getLocalTodayIso(),
+      };
+    });
+  };
+
+  const handleResolveImmoConflictReplace = () => {
+    setState((prev) => {
+      const afterDepot = applyPortfolioSyncToWealthItems(
+        prev.wealthItems ?? DEFAULT_WEALTH_ITEMS,
+        prev.portfolioState ?? DEFAULT_PORTFOLIO_STATE
+      );
+      const curCheck = applyRealEstateSyncToWealthItems(
+        afterDepot,
+        prev.ownedProperties ?? [],
+        true
+      );
+      const cleaned = removeConflictingManualImmoItems(
+        afterDepot,
+        curCheck.conflicts.map((c) => c.id)
+      );
+      const syncedNext = applyRealEstateSyncToWealthItems(
+        cleaned,
+        prev.ownedProperties ?? [],
+        true
+      ).items;
+      const nextAgg = aggregateWealth(syncedNext);
+      return {
+        ...prev,
+        immoSyncEnabled: true,
+        wealthItems: syncedNext,
+        startCapital: Math.max(0, nextAgg.grossAssets),
+        planAlloc: nextAgg.planAlloc,
+        updatedAt: getLocalTodayIso(),
+      };
+    });
+  };
+
+  const handleResolveImmoConflictPause = () => {
+    setState((prev) => {
+      const afterDepot = applyPortfolioSyncToWealthItems(
+        prev.wealthItems ?? DEFAULT_WEALTH_ITEMS,
+        prev.portfolioState ?? DEFAULT_PORTFOLIO_STATE
+      );
+      const syncedNext = applyRealEstateSyncToWealthItems(
+        afterDepot,
+        prev.ownedProperties ?? [],
+        false
+      ).items;
+      const nextAgg = aggregateWealth(syncedNext);
+      return {
+        ...prev,
+        immoSyncEnabled: false,
+        wealthItems: syncedNext,
+        startCapital: Math.max(0, nextAgg.grossAssets),
+        planAlloc: nextAgg.planAlloc,
+        updatedAt: getLocalTodayIso(),
+      };
+    });
   };
 
   const handlePortfolioChange = (
@@ -4337,7 +4421,11 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
           : undefined
       );
       const effectivePortfolio = reconciled.portfolioState;
-      const nextWealthItems = reconciled.wealthItems;
+      const nextWealthItems = applyRealEstateSyncToWealthItems(
+        reconciled.wealthItems,
+        prev.ownedProperties ?? [],
+        Boolean(prev.immoSyncEnabled)
+      ).items;
       const nextAgg = aggregateWealth(nextWealthItems);
       const nextPortAgg = aggregatePortfolio(effectivePortfolio);
 
@@ -4410,28 +4498,22 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
       const backupWealthItems =
         turningOn && prevPort.preSyncBackupWealthItems === null
           ? currentWealth
-              .filter((it) => !it.id.startsWith('wi-sync-'))
+              .filter((it) => !isAnySyncedWealthItem(it))
               .map((it) => ({ ...it }))
           : anyStillOn
             ? prevPort.preSyncBackupWealthItems
             : null;
 
-      let baseWealth = currentWealth;
-      if (!turningOn && prevPort.preSyncBackupWealthItems) {
-        if (!anyStillOn) {
-          baseWealth = prevPort.preSyncBackupWealthItems.map((it) => ({ ...it }));
-        } else {
-          const restoredForGroup = prevPort.preSyncBackupWealthItems
-            .filter((it) => it.group === group && !it.id.startsWith('wi-sync-'))
-            .map((it) => ({ ...it }));
-          const withoutSyncStub = currentWealth.filter(
-            (it) =>
-              it.id !== `wi-sync-${group}` &&
-              !it.id.startsWith(`wi-sync-item-${group}-`)
-          );
-          baseWealth = [...withoutSyncStub, ...restoredForGroup];
-        }
-      }
+      // KRITISCHER BUGFIX: Niemals blind `preSyncBackupWealthItems` über ganz Tab 01 zurückspielen!
+      // Nur die pausierte Gruppe bereinigen/wiederherstellen; spätere Änderungen an Notgroschen,
+      // Reserve, Immobilie, Altersvorsorge und Schulden bleiben vollständig erhalten.
+      const baseWealth = !turningOn
+        ? restoreUnsyncedDepotGroupsOnly(
+            currentWealth,
+            prevPort.preSyncBackupWealthItems,
+            [group]
+          )
+        : currentWealth;
 
       const nextPort: PortfolioState = {
         ...prevPort,
@@ -4462,11 +4544,13 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
     setState((prev) => {
       const prevPort = prev.portfolioState ?? DEFAULT_PORTFOLIO_STATE;
       const prevAgg = aggregatePortfolio(prevPort);
-      const restoredWealth = prevPort.preSyncBackupWealthItems
-        ? prevPort.preSyncBackupWealthItems.map((it) => ({ ...it }))
-        : (prev.wealthItems ?? DEFAULT_WEALTH_ITEMS).filter(
-            (it) => !it.id.startsWith('wi-sync-')
-          );
+      // KRITISCHER BUGFIX: Nur synchronisierte Depot-Gruppen zurückstellen —
+      // spätere Änderungen an Notgroschen, Immobilie, Altersvorsorge, Schulden bleiben erhalten!
+      const restoredWealth = restoreUnsyncedDepotGroupsOnly(
+        prev.wealthItems ?? DEFAULT_WEALTH_ITEMS,
+        prevPort.preSyncBackupWealthItems,
+        ['etfs', 'einzelaktien', 'krypto', 'edelmetalle', 'reserve']
+      );
       const safeWealth =
         restoredWealth.length > 0
           ? restoredWealth
@@ -4502,30 +4586,21 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
   };
 
   const handleScrollToPortfolioTracker = () => {
-    activateMobileZone('fundament-zone-2', { tabKey: 'fundament' });
-    window.requestAnimationFrame(() => {
-      window.setTimeout(() => {
-        const el = document.getElementById('fundament-portfolio-tracker');
-        if (el) {
-          const offset = window.innerWidth < 1024 ? 76 : 96;
-          const top = el.getBoundingClientRect().top + window.scrollY - offset;
-          window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
-        }
-      }, 40);
-    });
+    handleSelectTab('depot');
   };
 
   const handleJumpToTrackerXRay = () => {
-    setActiveTab('fundament');
-    activateMobileZone('fundament-zone-2', { tabKey: 'fundament' });
     setRequestedTrackerSubTab((prev) => ({
       tab: 'xray',
       nonce: prev.nonce + 1,
     }));
+    handleSelectTab('depot');
     window.setTimeout(() => {
-      const el = document.getElementById('fundament-portfolio-tracker');
+      const el =
+        document.getElementById('depot-portfolio-tracker') ??
+        document.getElementById('fundament-portfolio-tracker');
       if (el) {
-        const offset = window.innerWidth < 1024 ? 132 : 96;
+        const offset = window.innerWidth < 1024 ? 76 : 96;
         const top = el.getBoundingClientRect().top + window.scrollY - offset;
         window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
       }
@@ -4559,11 +4634,38 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
   const cleanName = state.name.trim();
   const displayName = cleanName;
   const showEnterNameCta = cleanName === '' || (!isUnlocked && cleanName === 'Alex');
+  const hasUserModifiedProfile =
+    (cleanName !== '' && cleanName !== 'Alex') ||
+    state.age !== DEFAULT_STATE.age ||
+    state.targetAge !== DEFAULT_STATE.targetAge ||
+    state.monthlyNet !== DEFAULT_STATE.monthlyNet ||
+    state.monthlyFixed !== DEFAULT_STATE.monthlyFixed ||
+    state.monthlySavings !== DEFAULT_STATE.monthlySavings ||
+    state.targetCapital !== DEFAULT_STATE.targetCapital ||
+    activePortfolioState.positions.length > 0 ||
+    ownedPropertiesList.length > 0 ||
+    Math.round(wealthAgg.grossAssets) !== DEFAULT_STATE.startCapital ||
+    wealthAgg.totalDebts > 0;
+  const nonMortgageDebtsEuro = useMemo(
+    () =>
+      wealthItemsList
+        .filter((it) => it.group === 'schuld' && !isImmoSyncedWealthItem(it))
+        .reduce((s, it) => s + Math.max(0, it.amount || 0), 0),
+    [wealthItemsList]
+  );
+  const financialProjStartEuro = Math.max(
+    0,
+    wealthAgg.financialAssetsEuro - nonMortgageDebtsEuro
+  );
+  const targetBasisEuro =
+    wealthAgg.totalDebts > 0
+      ? Math.max(0, wealthAgg.netWorth)
+      : wealthAgg.grossAssets;
   const targetProgressPct =
     state.targetCapital > 0
-      ? clamp((wealthAgg.grossAssets / state.targetCapital) * 100, 0, 100)
+      ? clamp((targetBasisEuro / state.targetCapital) * 100, 0, 100)
       : 100;
-  const targetRemainingEuro = Math.max(0, state.targetCapital - wealthAgg.grossAssets);
+  const targetRemainingEuro = Math.max(0, state.targetCapital - targetBasisEuro);
 
   const planTotalPct = useMemo(
     () => BLOCKS.reduce((sum, b) => sum + (state.planAlloc[b.id] ?? 0), 0),
@@ -4869,6 +4971,12 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
     activeModuleIdx < ENABLED_MODULES.length - 1
       ? ENABLED_MODULES[activeModuleIdx + 1]
       : null;
+  const prevModuleLabel = prevModule
+    ? `${String(activeModuleIdx).padStart(2, '0')} · ${prevModule.desktopLabel}`
+    : undefined;
+  const nextModuleLabel = nextModule
+    ? `${String(activeModuleIdx + 2).padStart(2, '0')} · ${nextModule.desktopLabel}`
+    : undefined;
 
   const effectiveManifestDate =
     state.manifestSigned && state.manifestSignedDate
@@ -4954,6 +5062,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
       einzelaktien: 'Einzelaktien',
       krypto: 'Krypto',
       edelmetalle: 'Edelmetalle',
+      immobilie: 'Immobilie / Sachwert',
       schuld: 'Verbindlichkeit',
     };
     const wealthRows = wealthItemsList.map((it) => ({
@@ -4966,7 +5075,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
           ? 0
           : (Math.max(0, it.amount || 0) / wealthAgg.grossAssets) * 100,
       expectedReturnPct: Number.isFinite(it.expectedReturn) ? it.expectedReturn : 0,
-      isSynced: it.id.startsWith('wi-sync-'),
+      isSynced: isAnySyncedWealthItem(it),
     }));
 
     // Fundament-Check 6 Ampeln (1:1 wie FundamentCheckCard)
@@ -5003,32 +5112,49 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
     const accountNameById = new Map(
       activePortfolioState.accounts.map((a) => [a.id, a.name])
     );
-    const trackerPositions = activePortfolioState.positions.map((pos) => {
-      const cat = getCatalogAssetById(pos.catalogId);
-      const m = calcPositionMetrics(pos, cat, activePortfolioState.fxUsdToEur);
-      const distLabel =
-        m.effectiveDistPolicy === 'acc'
-          ? 'Acc'
-          : m.effectiveDistPolicy === 'dist'
-            ? 'Dist'
-            : '–';
-      return {
-        id: pos.id,
-        name: cat?.shortName ?? pos.customName ?? cat?.name ?? 'Position',
-        ticker: cat?.ticker ?? pos.customTicker ?? '–',
-        accountName: accountNameById.get(pos.accountId) ?? 'Hauptdepot',
-        distLabel,
-        costEuro: m.costBasisEuro,
-        valueEuro: m.marketValueEuro,
-        gainEuro: m.unrealizedGainEuro,
-        gainPct: m.unrealizedGainPct,
-      };
+    const trackerPositions = activePortfolioState.positions
+      .filter((pos) => !pos.isClosed)
+      .map((pos) => {
+        const cat = getCatalogAssetById(pos.catalogId);
+        const m = calcPositionMetrics(
+          pos,
+          cat,
+          activePortfolioState.fxUsdToEur,
+          activePortfolioState.transactions
+        );
+        const distLabel =
+          m.effectiveDistPolicy === 'acc'
+            ? 'Acc'
+            : m.effectiveDistPolicy === 'dist'
+              ? 'Dist'
+              : '–';
+        return {
+          id: pos.id,
+          name: cat?.shortName ?? pos.customName ?? cat?.name ?? 'Position',
+          ticker: cat?.ticker ?? pos.customTicker ?? '–',
+          accountName: accountNameById.get(pos.accountId) ?? 'Hauptdepot',
+          distLabel,
+          costEuro: m.costBasisEuro,
+          valueEuro: m.marketValueEuro,
+          gainEuro: m.unrealizedGainEuro,
+          gainPct: m.unrealizedGainPct,
+        };
+      });
+    const xirrLedgerRes = calcLedgerXirrPct({
+      positions: activePortfolioState.positions,
+      transactions: activePortfolioState.transactions ?? [],
+      fxUsdToEur: activePortfolioState.fxUsdToEur,
     });
-    const xirrRes = calcPortfolioXirrPct(
-      activePortfolioState.positions,
-      activePortfolioState.fxUsdToEur
-    );
-    const ttwrorRes = calcPortfolioTtwrorPct(state.snapshots);
+    const xirrRes = xirrLedgerRes.izfPct;
+    const ttwrorLedgerRes = computeLedgerTtwrorSeries({
+      snapshots: activePortfolioState.portfolioSnapshots ?? [],
+      transactions: activePortfolioState.transactions ?? [],
+      positions: activePortfolioState.positions,
+      todayIso: getLocalTodayIso(),
+      liveValueEuro: portfolioAgg.totalValueEuro,
+      liveCostBasisEuro: portfolioAgg.totalCostBasisEuro,
+    });
+    const ttwrorRes = ttwrorLedgerRes.ttwrorPct;
     const trackerTopHoldings = portfolioXRay.top10Holdings.slice(0, 6).map((h) => ({
       ticker: h.ticker,
       name: h.name,
@@ -5063,9 +5189,9 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
     const currentEinzelaktienEuro = sumWealthGroup('einzelaktien');
     const currentKryptoEuro = sumWealthGroup('krypto');
 
-    // 03 Kosten-Röntgen
+    // 03 Kosten-Röntgen (nur Wertpapiere/Sachwerte — keine Fonds-TER auf Immobilien!)
     const costHorizon = clamp(activeProjYears, 5, 45);
-    const costStart = Math.max(0, investedCapitalEuro);
+    const costStart = Math.max(0, wealthAgg.securitiesCapitalEuro);
     const costGrossRet = Math.max(0.5, wealthAgg.investedReturn || 7.0);
     const costEtfFeePct = clamp(
       portfolioAgg.weightedEtfTerPct > 0
@@ -5228,7 +5354,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
           ? `Eigenheim liegt nach ${immoYears} J. um ca. ${formatEuro(immoDiff)} vorn`
           : `Mieten + ETF-Depot liegt nach ${immoYears} J. um ca. ${formatEuro(Math.abs(immoDiff))} vorn`;
 
-    // 06 Projektion (einheitliche Rendite activeBaseReturn — 0 € Drift!)
+    // 06 Projektion (einheitliche Rendite activeBaseReturn — Finanz-Startkapital ohne unbereinigte Immobilie/Konsumschulden!)
     const projShowReal = Boolean(state.projShowReal ?? state.adjustInflation);
     const projInfl = clamp(state.projInflationPct ?? 2.0, 0, 6);
     const calcProjEnd = (rateNom: number) => {
@@ -5236,7 +5362,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
         ? ((1 + rateNom / 100) / (1 + projInfl / 100) - 1) * 100
         : rateNom;
       return calcFutureValue(
-        wealthAgg.grossAssets,
+        financialProjStartEuro,
         state.monthlySavings,
         activeProjYears,
         eff,
@@ -5244,9 +5370,26 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
         activeSavingsEscalation
       );
     };
-    const projLowRes = calcProjEnd(Math.max(0.5, activeBaseReturn - 2));
-    const projPlanRes = calcProjEnd(activeBaseReturn);
-    const projHighRes = calcProjEnd(activeBaseReturn + 2);
+    const safePlanBaseReturn = Math.max(0, activeBaseReturn);
+    const projLowRes = calcProjEnd(
+      Math.min(safePlanBaseReturn, Math.max(0, safePlanBaseReturn - 2))
+    );
+    const projPlanRes = calcProjEnd(safePlanBaseReturn);
+    const projHighRes = calcProjEnd(safePlanBaseReturn + 2);
+    const projRequiredAlreadyFunded = calcProjEnd(0).total >= state.targetCapital;
+    let projRequiredReturnPct: number | null = null;
+    if (projRequiredAlreadyFunded) {
+      projRequiredReturnPct = 0;
+    } else if (calcProjEnd(24).total >= state.targetCapital) {
+      let lo = 0;
+      let hi = 24;
+      for (let i = 0; i < 36; i += 1) {
+        const mid = (lo + hi) / 2;
+        if (calcProjEnd(mid).total >= state.targetCapital) hi = mid;
+        else lo = mid;
+      }
+      projRequiredReturnPct = Math.round(((lo + hi) / 2) * 10) / 10;
+    }
     const coastYears67 = Math.max(1, 67 - state.age);
     const projCoastFireTodayEuro = Math.round(
       state.targetCapital / Math.pow(1 + Math.max(0.5, activeBaseReturn) / 100, coastYears67)
@@ -5272,28 +5415,29 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
       99
     );
 
-    // 07 Stresstest
+    // 07 Stresstest (nur Finanzvermögen — Immobilien haben 0 % Aktien-Crash-Beta!)
     const stressMarketDropPct = clamp(state.stressDropPct ?? 30, 5, 65);
     const betas = state.stressAssetBetas ?? DEFAULT_STRESS_ASSET_BETAS;
+    const stressFinancialBaseEuro = Math.max(0, wealthAgg.financialAssetsEuro);
     const weightedBeta =
-      wealthAgg.grossAssets > 0
+      stressFinancialBaseEuro > 0
         ? (wealthAgg.currentReserveEuro * (betas.reserve ?? 0) +
             currentEtfsEuro * (betas.etfs ?? 1.0) +
             currentEinzelaktienEuro * (betas.einzelaktien ?? 1.15) +
             wealthAgg.currentEdelmetalleEuro * 0.35 +
             currentKryptoEuro * (betas.krypto ?? 1.6)) /
-          wealthAgg.grossAssets
-        : 0.75;
+          stressFinancialBaseEuro
+        : 0.0;
     const stressDepotDropPct = clamp(stressMarketDropPct * weightedBeta, 0, 90);
     const stressLossTodayEuro = Math.round(
-      wealthAgg.grossAssets * (stressDepotDropPct / 100)
+      stressFinancialBaseEuro * (stressDepotDropPct / 100)
     );
     const stressLossAtTargetEuro = Math.round(
       state.targetCapital * (stressDepotDropPct / 100)
     );
     const stressTroughEuro = Math.max(
       0,
-      Math.round(wealthAgg.grossAssets - stressLossTodayEuro)
+      Math.round(stressFinancialBaseEuro - stressLossTodayEuro)
     );
     const mRecRate = Math.pow(1 + Math.max(1, weightedPlanReturn) / 100, 1 / 12) - 1;
     let recWithM = 0;
@@ -5304,17 +5448,19 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
       for (let m = 1; m <= 360; m += 1) {
         bW = bW * (1 + mRecRate) + state.monthlySavings;
         bN = bN * (1 + mRecRate);
-        if (recWithM === 0 && bW >= wealthAgg.grossAssets) recWithM = m;
-        if (recNoM === 0 && bN >= wealthAgg.grossAssets) recNoM = m;
+        if (recWithM === 0 && bW >= stressFinancialBaseEuro) recWithM = m;
+        if (recNoM === 0 && bN >= stressFinancialBaseEuro) recNoM = m;
         if (recWithM > 0 && recNoM > 0) break;
       }
     }
     const fmtMonths = (m: number) =>
-      m <= 0
-        ? 'Sofort / > 30 J.'
-        : m < 24
-          ? `ca. ${m} Monate`
-          : `ca. ${(m / 12).toFixed(1).replace('.', ',')} Jahre`;
+      stressLossTodayEuro <= 0
+        ? 'Sofort (0 Mt.)'
+        : m <= 0
+          ? '> 30 J.'
+          : m < 24
+            ? `ca. ${m} Monate`
+            : `ca. ${(m / 12).toFixed(1).replace('.', ',')} Jahre`;
     const jobMonths = clamp(state.stressJobLossMonths ?? 6, 1, 18);
     const jobIncomePct = clamp(state.stressJobLossIncomePct ?? 60, 0, 100);
     const jobLiving = Math.max(0, state.stressJobLossLivingCost ?? 600);
@@ -5324,7 +5470,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
 
     // 08 Stellschrauben & 09 Entnahme & Rente
     const baseStell = calcFutureValue(
-      wealthAgg.grossAssets,
+      financialProjStartEuro,
       state.monthlySavings,
       activeProjYears,
       activeBaseReturn,
@@ -5432,26 +5578,47 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
         : fifoTaxSingleDepotEuro;
     const fifoTaxDeferredEuro = Math.max(0, fifoTaxSingleDepotEuro - fifoTaxSplitDepotEuro);
 
-    const etfCapForVp =
-      state.vpUseFundamentEtf !== false
-        ? Math.max(0, currentEtfsEuro || 15000)
-        : Math.max(0, state.vpEtfValue ?? 15000);
-    const vpBasiszins = state.vpBasiszinsPct ?? 3.2;
-    const vpGainPct = state.vpAnnualGainPct ?? 7.0;
-    const vpDistEuro = state.vpDistributionsEuro ?? 0;
-    const basisertrag = etfCapForVp * (vpBasiszins / 100) * 0.7;
-    const realGain = etfCapForVp * (vpGainPct / 100);
-    const rawVorab = Math.max(0, Math.min(basisertrag, realGain) - vpDistEuro);
-    const tfsFactor =
-      state.vpFundType === 'mixed' ? 0.85 : state.vpFundType === 'bond' ? 1.0 : 0.7;
-    const vorabAfterTfsEuro = Math.round(rawVorab * tfsFactor);
-    const freeFsaLeft = Math.max(
-      0,
-      heroFsaLimitEuro - (state.vpAllowanceUsed ?? 0)
-    );
-    const vorabEstimatedTaxEuro = Math.round(
-      Math.max(0, vorabAfterTfsEuro - freeFsaLeft) * baseCapTaxRate
-    );
+    const vpBasiszins =
+      state.vpTaxYearPreset === '2027custom'
+        ? clamp(state.vpBasiszinsPct ?? 3.2, 0, 6)
+        : 3.2;
+    let vorabAfterTfsEuro = 0;
+    let vorabEstimatedTaxEuro = 0;
+    if (state.vpInputMode === 'depot') {
+      const vpDepotRes = computeDepotVorabpauschale({
+        portfolioState: activePortfolioState,
+        taxYear: state.vpTaxYearPreset === '2027custom' ? 2027 : 2026,
+        activeBasiszinsPct: vpBasiszins,
+        combinedTaxRate: baseCapTaxRate,
+        fallbackAnnualGainPct: state.vpAnnualGainPct ?? 7.0,
+        allowanceTotal: heroFsaLimitEuro,
+        allowanceUsed: state.vpAllowanceUsed ?? 0,
+        etfOverrides: state.vpEtfOverrides,
+        accountFsaMap: state.vpAccountFsaByYear,
+      });
+      vorabAfterTfsEuro = Math.round(vpDepotRes.afterTfsEuro);
+      vorabEstimatedTaxEuro = Math.round(vpDepotRes.estimatedCashTaxEuro);
+    } else {
+      const etfCapForVp =
+        state.vpUseFundamentEtf !== false
+          ? Math.max(0, currentEtfsEuro || 15000)
+          : Math.max(0, state.vpEtfValue ?? 15000);
+      const vpGainPct = state.vpAnnualGainPct ?? 7.0;
+      const vpDistEuro = state.vpDistributionsEuro ?? 0;
+      const basisertrag = etfCapForVp * (vpBasiszins / 100) * 0.7;
+      const realGain = etfCapForVp * (vpGainPct / 100);
+      const rawVorab = Math.max(0, Math.min(basisertrag, realGain) - vpDistEuro);
+      const tfsFactor =
+        state.vpFundType === 'mixed' ? 0.85 : state.vpFundType === 'bond' ? 1.0 : 0.7;
+      vorabAfterTfsEuro = Math.round(rawVorab * tfsFactor);
+      const freeFsaLeft = Math.max(
+        0,
+        heroFsaLimitEuro - (state.vpAllowanceUsed ?? 0)
+      );
+      vorabEstimatedTaxEuro = Math.round(
+        Math.max(0, vorabAfterTfsEuro - freeFsaLeft) * baseCapTaxRate
+      );
+    }
 
     const genRate = Math.max(0.01, weightedPlanReturn / 100);
     const gen1EndEuro = Math.round(projPlanRes.total);
@@ -5518,6 +5685,8 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
       grossAssetsEuro: Math.round(wealthAgg.grossAssets),
       debtsEuro: Math.round(wealthAgg.totalDebts),
       netWorthEuro: Math.round(wealthAgg.netWorth),
+      financialStartEuro: Math.round(financialProjStartEuro),
+      securitiesCapitalEuro: Math.round(wealthAgg.securitiesCapitalEuro),
       targetCapitalEuro: Math.round(state.targetCapital),
       monthlyNetEuro: Math.round(state.monthlyNet),
       monthlyFixedEuro: Math.round(state.monthlyFixed),
@@ -5550,8 +5719,8 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
         hasTrackerKnownCostBasis && portfolioAgg.totalCostBasisEuro > 0
           ? (portfolioAgg.expectedAnnualDividendEuro / portfolioAgg.totalCostBasisEuro) * 100
           : null,
-      trackerXirrPct: xirrRes.izfPct,
-      trackerTtwrorPct: ttwrorRes.ttwrorPct,
+      trackerXirrPct: xirrRes,
+      trackerTtwrorPct: ttwrorRes,
       trackerTopHoldings,
       trackerUsSharePct: portfolioXRay.usPct,
 
@@ -5608,6 +5777,8 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
       projPlanEndEuro: Math.round(projPlanRes.total),
       projHighEndEuro: Math.round(projHighRes.total),
       projTargetHitYear: extendedTargetHitYear,
+      projRequiredReturnPct,
+      projRequiredAlreadyFunded,
       projCoastFireTodayEuro,
       mcP10Euro,
       mcP50Euro,
@@ -5681,8 +5852,10 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
       auditTotalCount: AUDIT_PROTOCOL_ITEMS.length,
       manifestSigned: Boolean(state.manifestSigned),
       recentDecisionsSummary,
+      isPreviewMode: !isUnlocked,
     };
   }, [
+    isUnlocked,
     state,
     displayName,
     heroHorizonYears,
@@ -5691,6 +5864,8 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
     activeSavingsEscalation,
     wealthItemsList,
     wealthAgg,
+    nonMortgageDebtsEuro,
+    financialProjStartEuro,
     emergencyTargetEuro,
     currentNotgroschenEuro,
     currentReserveEuro,
@@ -5834,71 +6009,31 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
         }
       `}</style>
 
-      {/* Eigenständige Kupfer-Scroll-Fortschrittslinie (1:1 wie App.tsx) */}
+      {/* Eigenständige Kupfer-Scroll-Fortschrittslinie (rein über DOM-Ref / GPU ohne React-Re-Renders) */}
       <div
+        ref={progressBarTrackRef}
         aria-hidden="true"
-        className={`wb-no-print fixed top-0 left-0 right-0 h-[2px] z-[110] bg-[#0a0a0a]/80 pointer-events-none overflow-hidden transition-opacity duration-150 ${
-          scrollProgress > 0.005 ? 'opacity-100' : 'opacity-0'
-        }`}
+        style={{ opacity: 0 }}
+        className="wb-no-print fixed top-0 left-0 right-0 h-[2px] z-[110] bg-[#0a0a0a]/80 pointer-events-none overflow-hidden transition-opacity duration-150 motion-reduce:transition-none"
       >
         <div
-          className="h-full w-full origin-left bg-gradient-to-r from-[#c07a63] via-[#e0937a] to-[#efe7dd]"
-          style={{ transform: `translate3d(0,0,0) scaleX(${scrollProgress})` }}
+          ref={progressBarFillRef}
+          className="h-full w-full origin-left bg-gradient-to-r from-[#c07a63] via-[#e0937a] to-[#efe7dd] will-change-transform"
+          style={{ transform: 'translate3d(0,0,0) scaleX(0)' }}
         />
       </div>
 
-      {/* Top Sticky Navbar (Desktop lg+ unverändert; auf Mobil < lg ausgeblendet und ruhig im Drawer & Dashboard-Ende verlinkt) */}
-      <header
-        ref={headerRef}
-        className={`wb-no-print hidden lg:block lg:sticky lg:top-0 z-[100] lg:bg-[#100d0b]/[0.94] lg:backdrop-blur-md lg:border-b lg:border-[#e0937a]/[0.14] lg:shadow-[0_8px_28px_rgba(0,0,0,0.38)] transition-[background-color,box-shadow] duration-300 ease-out ${
-          isScrolled ? 'lg:bg-[#100d0b]/[0.94]' : ''
-        }`}
-      >
-        <div className="mx-auto flex h-16 lg:h-[68px] lg:py-3.5 max-w-[1440px] items-center justify-between gap-3 sm:gap-6 px-3 sm:px-6 xl:px-12">
-          {/* Links: nur reines Brand-Lockup mit viel Luft */}
-          <button
-            type="button"
-            onClick={onBack}
-            className="flex items-center gap-2.5 lg:gap-3 shrink-0 group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e0937a]/70 rounded-sm"
-            aria-label="Zurück zur Startseite"
-          >
-            <img
-              src="/Icon_Verlauf_HighRes.png"
-              alt="Yagibasan Capital Icon"
-              className="h-8 w-8 lg:h-9 lg:w-9 object-contain shrink-0 transition-all duration-300 drop-shadow-[0_0_16px_rgba(224,147,122,0.36)] group-hover:drop-shadow-[0_0_20px_rgba(224,147,122,0.48)]"
-            />
-            <span className="hidden sm:block relative top-[6px] lg:top-0 overflow-hidden shrink-0 aspect-[2.765/1] h-7 lg:h-[30px]">
-              <img
-                src="/YAGIBASAN_CAPITAL_Verlauf_HighRes.png"
-                alt="Yagibasan Capital"
-                className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[114.3%] max-w-none h-auto pointer-events-none select-none transition-all duration-300"
-              />
-            </span>
-          </button>
+      {/* Statischer Layout-Spacer für Desktop fixed-Navbar (1:1 h-28 = 112px wie src/App.tsx) */}
+      <div aria-hidden="true" className="wb-no-print hidden lg:block h-[112px] shrink-0" />
 
-          {/* Rechts: rahmenloser Zurück-Link + primärer Kupfer-CTA */}
-          <div className="flex items-center gap-3 sm:gap-4 lg:gap-6 shrink-0">
-            <button
-              type="button"
-              onClick={onBack}
-              className="inline-flex min-h-[40px] items-center gap-1.5 px-1 text-xs lg:text-sm font-medium text-[#efe7dd]/70 hover:text-[#e0937a] transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e0937a]/70 rounded-sm"
-            >
-              <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
-              <span className="hidden min-[421px]:inline">Zurück zur Startseite</span>
-              <span className="min-[421px]:hidden">Startseite</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenAudit}
-              className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 sm:gap-2 rounded-sm bg-[#e0937a] px-3 sm:px-5 py-1.5 text-[11px] min-[400px]:text-xs sm:text-sm font-bold tracking-[-0.01em] sm:tracking-normal text-[#1a1a1a] shadow-[0_6px_20px_rgba(224,147,122,0.3)] hover:bg-[#efe7dd] hover:-translate-y-0.5 transition-all cursor-pointer whitespace-nowrap"
-            >
-              <span>Kostenloses Erstgespräch</span>
-              <ArrowRight className="hidden sm:block h-3.5 w-3.5 shrink-0" />
-            </button>
-          </div>
-        </div>
-      </header>
+      {/* Isolierte Desktop-Navbar (1:1 Muster & Werte aus src/App.tsx, eigener State -> 0 Re-Renders von FinanzDashboard) */}
+      <DashboardDesktopHeader
+        isPrivate={isPrivate}
+        onTogglePrivacy={togglePrivacy}
+        onOpenSearch={() => setIsCommandPaletteOpen(true)}
+        onBack={onBack}
+        onOpenAudit={onOpenAudit}
+      />
 
       {/* Hero Kopfbereich mit asymmetrischem Finanz-Dossier-Panel (PDF über eigenes Quiet-Luxury-PrintDossierView) */}
       <section className="wb-no-print relative overflow-hidden border-b border-[#e0937a]/15 bg-[#1a1a1a] px-4 py-8 sm:px-6 sm:py-11 lg:px-10">
@@ -5959,7 +6094,11 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                         : 'border-[#e0937a]/40 bg-[#e0937a]/10 text-[#e0937a]'
                     }`}
                   >
-                    {isUnlocked ? 'Persönliches Profil' : 'Beispiel-Profil'}
+                    {isUnlocked
+                      ? 'Persönliches Profil'
+                      : hasUserModifiedProfile
+                        ? 'Dein Profil'
+                        : 'Beispiel-Profil'}
                   </span>
                   <span className="wb-print-muted text-[11px] font-medium text-[#efe7dd]/75 tabular-nums whitespace-nowrap">
                     Stand: {formatDateDE(state.updatedAt)}
@@ -5992,15 +6131,25 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                     <p className="wb-print-muted text-[10px] font-semibold uppercase tracking-wider text-[#efe7dd]/70">
                       {wealthAgg.totalDebts > 0 ? 'Nettovermögen' : 'Gesamtvermögen'}
                     </p>
-                    <p className="wb-print-accent mt-0.5 font-serif-elegant text-xl sm:text-2xl font-bold text-[#e0937a] tabular-nums">
-                      {formatEuro(wealthAgg.totalDebts > 0 ? wealthAgg.netWorth : wealthAgg.grossAssets)}
+                    <p className="yc-privacy-masked wb-print-accent mt-0.5 pr-0.5 font-serif-elegant text-xl sm:text-2xl font-bold leading-snug text-[#e0937a] antialiased">
+                      <span className="tabular-nums">
+                        {formatEuro(
+                          wealthAgg.totalDebts > 0
+                            ? wealthAgg.netWorth
+                            : wealthAgg.grossAssets
+                        )
+                          .replace(/\s*€$/, '')}
+                      </span>
+                      <span className="font-['Montserrat',sans-serif] text-[0.84em] font-semibold pl-[0.14em]">
+                        €
+                      </span>
                     </p>
                   </div>
                   <div className="text-right">
                     <p className="wb-print-muted text-[10px] font-semibold uppercase tracking-wider text-[#efe7dd]/70">
                       Zielwert
                     </p>
-                    <p className="wb-print-ink mt-0.5 font-serif-elegant text-xl sm:text-2xl font-bold text-[#efe7dd] tabular-nums">
+                    <p className="yc-privacy-masked wb-print-ink mt-0.5 font-serif-elegant text-xl sm:text-2xl font-bold text-[#efe7dd] tabular-nums">
                       {formatEuro(state.targetCapital)}
                     </p>
                   </div>
@@ -6024,9 +6173,16 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                       erreicht
                     </span>
                     <span>
-                      {targetRemainingEuro > 0
-                        ? `noch ${formatEuro(targetRemainingEuro)}`
-                        : 'Ziel erreicht'}
+                      {targetRemainingEuro > 0 ? (
+                        <>
+                          noch{' '}
+                          <span className="yc-privacy-masked">
+                            {formatEuro(targetRemainingEuro)}
+                          </span>
+                        </>
+                      ) : (
+                        'Ziel erreicht'
+                      )}
                     </span>
                   </div>
                 </div>
@@ -6040,7 +6196,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                     <p className="mt-0.5 text-xs sm:text-[13px] font-bold text-[#efe7dd]">
                       {formatPercent(savingsRatePct, 1, 1)}
                     </p>
-                    <p className="text-[10px] text-[#efe7dd]/55 truncate">
+                    <p className="yc-privacy-masked text-[10px] text-[#efe7dd]/55 truncate">
                       {formatEuro(state.monthlySavings)}/Mt.
                     </p>
                   </div>
@@ -6058,7 +6214,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                     >
                       {Math.round(emergencyProgressPct)}&nbsp;%
                     </p>
-                    <p className="text-[10px] text-[#efe7dd]/55 truncate">
+                    <p className="yc-privacy-masked text-[10px] text-[#efe7dd]/55 truncate">
                       {formatEuro(currentNotgroschenEuro)} / {formatEuro(emergencyTargetEuro)}
                     </p>
                   </div>
@@ -6076,39 +6232,44 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSelectTab('regeln')}
-                    title="Zum 6-Säulen-Yagibasan-Score in Tab 12 (Regeln & Audit) springen"
-                    className="group min-h-[44px] rounded-xl border border-[#e0937a]/45 bg-[#161312] px-2.5 py-2 text-left hover:border-[#e0937a]/70 hover:bg-[#e0937a]/[0.12] transition cursor-pointer"
+                    title="Zum 6-Säulen-Yagibasan-Score in Tab 13 (Regeln & Audit) springen"
+                    className="group min-h-[44px] rounded-xl border border-[#e0937a]/45 bg-[#161312] px-2 py-2 text-left hover:border-[#e0937a]/70 hover:bg-[#e0937a]/[0.12] transition cursor-pointer"
                   >
-                    <p className="flex items-center justify-between gap-1 text-[9.5px] font-semibold uppercase tracking-[0.06em] text-[#e0937a]/85 whitespace-nowrap">
+                    <p className="flex items-center justify-between gap-0.5 text-[8.5px] xl:text-[9px] font-semibold uppercase tracking-[0.01em] text-[#e0937a]/85">
                       <span className="whitespace-nowrap">Yagibasan-Score</span>
-                      <ArrowRight className="h-3 w-3 shrink-0 transition-transform group-hover:translate-x-0.5" />
+                      <ArrowRight className="h-2.5 w-2.5 xl:h-3 xl:w-3 shrink-0 transition-transform group-hover:translate-x-0.5" />
                     </p>
                     <p className="mt-0.5 text-xs sm:text-[13px] font-bold text-[#efe7dd]">
                       {heroMaturityPct}&nbsp;%
                     </p>
-                    <p className="text-[10px] text-[#e0937a]/85 truncate">→ Tab 12</p>
+                    <p className="text-[10px] text-[#e0937a]/85 truncate">→ Tab 13</p>
                   </button>
                 </div>
               </div>
 
-              {/* 4 ruhige Pill-Buttons (durchgehend min-h-[44px]) */}
-              <div className="wb-no-print grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
+              {/* 3–4 ruhige Alltags-Pill-Buttons (Zurücksetzen liegt sicher in Sidebar / Alle 13 / Backup) */}
+              <div
+                data-profile-action-row="true"
+                className="wb-no-print grid grid-cols-2 gap-2 sm:flex sm:flex-wrap lg:flex-nowrap lg:gap-1.5 2xl:gap-2"
+              >
                 <button
                   type="button"
                   onClick={handlePdfClick}
                   title="Kompaktes A4-Finanz-Dossier drucken / als PDF speichern (Tipp im Druckdialog: ‚Kopf- und Fußzeilen‘ deaktivieren)"
-                  className="inline-flex min-h-[44px] sm:flex-1 items-center justify-center gap-1.5 rounded-full border border-white/15 bg-[#111111]/90 px-3 py-2 text-xs font-medium text-[#efe7dd] hover:border-[#e0937a]/55 hover:text-[#e0937a] hover:bg-[#e0937a]/10 transition cursor-pointer whitespace-nowrap"
+                  className="inline-flex min-h-[44px] sm:flex-none lg:flex-1 items-center justify-center gap-1 xl:gap-1.5 rounded-full border border-white/15 bg-[#111111]/90 px-3 lg:px-2.5 xl:px-3 py-2 text-xs lg:text-[11px] xl:text-[11.5px] 2xl:text-xs font-medium text-[#efe7dd] hover:border-[#e0937a]/55 hover:text-[#e0937a] hover:bg-[#e0937a]/10 transition cursor-pointer whitespace-nowrap"
                 >
                   <Printer className="h-3.5 w-3.5 shrink-0 text-[#e0937a]" />
                   <span>Als PDF speichern</span>
-                  {!isUnlocked && <Lock className="h-3 w-3 shrink-0 text-[#e0937a]/85" />}
+                  {!isUnlocked && !PREVIEW_FEATURES.pdfExportOpen && (
+                    <Lock className="h-3 w-3 shrink-0 text-[#e0937a]/85" />
+                  )}
                 </button>
 
                 {TAB_GUIDES[activeTab] && (
                   <button
                     type="button"
                     onClick={handleShowGuide}
-                    className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border px-3 py-2 text-xs font-medium transition cursor-pointer whitespace-nowrap ${
+                    className={`inline-flex min-h-[44px] sm:flex-none lg:flex-1 items-center justify-center gap-1 xl:gap-1.5 rounded-full border px-3 lg:px-2.5 xl:px-3 py-2 text-xs lg:text-[11px] xl:text-[11.5px] 2xl:text-xs font-medium transition cursor-pointer whitespace-nowrap ${
                       !isGuideDismissed
                         ? 'border-[#e0937a]/55 bg-[#e0937a]/[0.12] text-[#efe7dd]'
                         : 'border-white/15 bg-[#111111]/90 text-[#efe7dd]/90 hover:border-[#e0937a]/50 hover:text-[#efe7dd]'
@@ -6121,22 +6282,21 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
 
                 <button
                   type="button"
-                  onClick={handleResetClick}
-                  className={`inline-flex min-h-[44px] sm:flex-1 items-center justify-center gap-1.5 rounded-full border px-3 py-2 text-xs font-medium transition cursor-pointer whitespace-nowrap ${
-                    confirmReset
-                      ? 'border-[#e0937a] bg-[#e0937a]/20 text-[#efe7dd]'
-                      : 'border-white/15 bg-[#111111]/90 text-[#efe7dd]/90 hover:border-[#e0937a]/50 hover:text-[#efe7dd]'
-                  }`}
+                  onClick={() => handleOpenBackupModal('overview')}
+                  data-profile-backup-btn="true"
+                  className="inline-flex min-h-[44px] sm:flex-none lg:flex-1 items-center justify-center gap-1 xl:gap-1.5 rounded-full border border-white/15 bg-[#111111]/90 px-3 lg:px-2.5 xl:px-3 py-2 text-xs lg:text-[11px] xl:text-[11.5px] 2xl:text-xs font-medium text-[#efe7dd]/90 hover:border-[#e0937a]/50 hover:text-[#e0937a] transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#e0937a]/60"
                 >
-                  <RotateCcw className="h-3.5 w-3.5 shrink-0 text-[#e0937a]" />
-                  <span>{confirmReset ? 'Nochmal klicken' : 'Zurücksetzen'}</span>
+                  <Database className="h-3.5 w-3.5 shrink-0 text-[#e0937a]" />
+                  <span>Backup</span>
                 </button>
 
                 {!isUnlocked ? (
                   <button
                     type="button"
                     onClick={handleOpenCodeModal}
-                    className="inline-flex min-h-[44px] sm:flex-1 items-center justify-center gap-1.5 rounded-full border border-[#e0937a]/45 bg-[#e0937a]/[0.12] px-3 py-2 text-xs font-semibold text-[#e0937a] hover:bg-[#e0937a] hover:text-[#111111] transition cursor-pointer whitespace-nowrap"
+                    className={`inline-flex min-h-[44px] sm:flex-none lg:flex-1 items-center justify-center gap-1 xl:gap-1.5 rounded-full border border-[#e0937a]/45 bg-[#e0937a]/[0.12] px-3 lg:px-2.5 xl:px-3 py-2 text-xs lg:text-[11px] xl:text-[11.5px] 2xl:text-xs font-semibold text-[#e0937a] hover:bg-[#e0937a] hover:text-[#111111] transition cursor-pointer whitespace-nowrap ${
+                      !TAB_GUIDES[activeTab] ? 'col-span-2 w-full sm:col-span-1 sm:w-auto' : ''
+                    }`}
                   >
                     <KeyRound className="h-3.5 w-3.5 shrink-0" />
                     <span>Mentoring-Zugang</span>
@@ -6145,7 +6305,9 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                   <button
                     type="button"
                     onClick={handleLockDashboard}
-                    className="inline-flex min-h-[44px] sm:flex-1 items-center justify-center gap-1.5 rounded-full border border-white/15 bg-[#1a1a1a] px-3 py-2 text-xs font-medium text-[#efe7dd]/80 hover:border-[#e0937a]/50 hover:text-[#efe7dd] transition cursor-pointer whitespace-nowrap"
+                    className={`inline-flex min-h-[44px] sm:flex-none lg:flex-1 items-center justify-center gap-1 xl:gap-1.5 rounded-full border border-white/15 bg-[#1a1a1a] px-3 lg:px-2.5 xl:px-3 py-2 text-xs lg:text-[11px] xl:text-[11.5px] 2xl:text-xs font-medium text-[#efe7dd]/80 hover:border-[#e0937a]/50 hover:text-[#efe7dd] transition cursor-pointer whitespace-nowrap ${
+                      !TAB_GUIDES[activeTab] ? 'col-span-2 w-full sm:col-span-1 sm:w-auto' : ''
+                    }`}
                   >
                     <Unlock className="h-3.5 w-3.5 shrink-0 text-[#efe7dd]/65" />
                     <span>Sperren</span>
@@ -6168,10 +6330,10 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
           <>
           <nav
             aria-label="Finanz-Dashboard Bereiche (Mobil)"
-            className="wb-no-print sticky top-0 z-20 border-b border-[#e0937a]/[0.14] bg-[#0d0b09]/[0.94] backdrop-blur-md lg:hidden"
+            className="wb-no-print sticky top-0 z-20 border-b border-[#e0937a]/[0.14] bg-[#0d0b09]/[0.94] pt-[env(safe-area-inset-top)] backdrop-blur-md lg:hidden"
           >
-            <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2.5 px-3.5 py-2 sm:px-6">
-              <div className="flex items-center gap-2 min-w-0">
+            <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-1 sm:gap-2.5 px-2.5 sm:px-6 py-2">
+              <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
                 <button
                   type="button"
                   onClick={onBack}
@@ -6185,34 +6347,63 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                     className="h-[26px] w-[26px]"
                   />
                 </button>
-                <div className="min-w-0">
-                  <p className="text-[9.5px] font-semibold uppercase tracking-[0.12em] sm:tracking-[0.18em] text-[#e0937a]/85 leading-tight">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[9.5px] font-semibold uppercase tracking-[0.08em] sm:tracking-[0.18em] text-[#e0937a]/85 leading-tight">
                     <span className="sm:hidden">
                       {activeGroup.id === 'freiheit' ? 'III · FREIHEIT & STEUER' : activeGroup.label}
                     </span>
                     <span className="hidden sm:inline">{activeGroup.label}</span>
                   </p>
-                  <p className="text-xs font-semibold text-[#efe7dd] truncate leading-tight mt-0.5 flex items-center gap-1.5">
+                  <p className="text-xs font-semibold text-[#efe7dd] truncate leading-tight mt-0.5 flex items-center gap-1">
                     <ActiveIcon className="h-3.5 w-3.5 shrink-0 text-[#e0937a]/85" />
                     <span className="truncate">{activeMod.desktopLabel}</span>
                   </p>
                 </div>
               </div>
 
-              <button
-                type="button"
-                aria-expanded={isMobileNavOpen}
-                aria-controls="wb-mobile-drawer"
-                onClick={() => setIsMobileNavOpen((prev) => !prev)}
-                className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-[#e0937a]/35 bg-[#161210] px-3 py-2 text-xs font-semibold text-[#efe7dd] shadow-[inset_0_1px_0_rgba(244,237,227,0.05)] hover:border-[#e0937a] hover:bg-[#e0937a]/[0.12] transition cursor-pointer whitespace-nowrap"
-              >
-                <span>Bereiche ({ENABLED_MODULES.length})</span>
-                <ChevronDown
-                  className={`h-4 w-4 text-[#e0937a] transition-transform ${
-                    isMobileNavOpen ? 'rotate-180' : ''
+              <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setIsCommandPaletteOpen(true)}
+                  data-mobile-search-trigger="true"
+                  aria-label="Schnellsuche öffnen"
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/[0.10] bg-[#161210] text-[#b8aea5] hover:border-[#e0937a]/45 hover:text-[#f4ede3] transition cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#e0937a]/60"
+                >
+                  <Search className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={togglePrivacy}
+                  data-mobile-privacy-toggle="true"
+                  aria-pressed={isPrivate}
+                  aria-label={isPrivate ? 'Beträge wieder anzeigen' : 'Privatsphäre-Modus aktivieren'}
+                  className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#e0937a]/60 ${
+                    isPrivate
+                      ? 'border-[#e0937a]/45 bg-[#e0937a]/[0.14] text-[#e0937a]'
+                      : 'border-white/[0.10] bg-[#161210] text-[#b8aea5] hover:border-[#e0937a]/45 hover:text-[#f4ede3]'
                   }`}
-                />
-              </button>
+                >
+                  {isPrivate ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  aria-expanded={isMobileNavOpen}
+                  aria-controls="wb-mobile-drawer"
+                  onClick={() => setIsMobileNavOpen((prev) => !prev)}
+                  className="inline-flex min-h-[36px] sm:min-h-[40px] shrink-0 items-center gap-0.5 sm:gap-1 rounded-lg border border-[#e0937a]/35 bg-[#161210] px-1.5 sm:px-3 py-1 text-[10.5px] sm:text-xs font-semibold text-[#efe7dd] shadow-[inset_0_1px_0_rgba(244,237,227,0.05)] hover:border-[#e0937a] hover:bg-[#e0937a]/[0.12] transition cursor-pointer whitespace-nowrap"
+                >
+                  <span>Bereiche ({ENABLED_MODULES.length})</span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 sm:h-4 sm:w-4 text-[#e0937a] transition-transform ${
+                      isMobileNavOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+              </div>
             </div>
           </nav>
 
@@ -6228,7 +6419,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                 role="dialog"
                 aria-modal="true"
                 aria-label="Dashboard-Bereiche auswählen"
-                className="wb-no-print fixed inset-x-0 top-0 z-[55] max-h-[88vh] flex flex-col border-b border-[#e0937a]/30 bg-[#14110f] shadow-[0_24px_48px_rgba(0,0,0,0.85)] lg:hidden"
+                className="wb-no-print fixed inset-x-0 top-0 z-[55] max-h-[88vh] flex flex-col border-b border-[#e0937a]/30 bg-[#14110f] pt-[env(safe-area-inset-top)] shadow-[0_24px_48px_rgba(0,0,0,0.85)] lg:hidden"
               >
                 {/* Fixierter Drawer-Kopf mit ← Startseite & × */}
                 <div className="shrink-0 flex items-center justify-between gap-2 border-b border-white/10 px-4 py-2.5 sm:px-6 bg-[#14110f]">
@@ -6256,7 +6447,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                   </button>
                 </div>
 
-                {/* Scrollbarer Mittelteil (kompakt, alle 12 Bereiche schnell erfassbar) */}
+                {/* Scrollbarer Mittelteil (kompakt, alle 13 Bereiche schnell erfassbar) */}
                 <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-2.5 sm:px-6 space-y-2.5">
                   {/* Kompakter Status- & Fortschritts-Block */}
                   <div className="rounded-xl border border-white/[0.08] bg-[#1a1613]/80 px-3 py-2 space-y-2">
@@ -6342,11 +6533,14 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                             <button
                               key={mod.id}
                               type="button"
+                              title={!isUnlocked && mod.previewHint ? mod.previewHint : undefined}
                               onClick={() => {
                                 handleSelectTab(mod.id);
                                 setIsMobileNavOpen(false);
                               }}
                               className={`relative flex min-h-[42px] w-full items-center justify-between gap-1.5 rounded-lg px-2.5 py-2 text-left text-[12px] font-medium transition cursor-pointer ${
+                                mod.id === 'lebensplan' ? 'col-span-2' : ''
+                              } ${
                                 isActive
                                   ? 'bg-[#e0937a]/[0.14] text-[#f4ede3] border border-[#e0937a]/35'
                                   : 'border border-transparent text-[#efe7dd]/[0.78] hover:bg-white/[0.04] hover:text-[#f4ede3]'
@@ -6372,7 +6566,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                 </div>
 
                 {/* Fixierte dezente Fußzeile unten im Drawer */}
-                <div className="shrink-0 border-t border-white/10 bg-[#14110f] px-4 py-2.5 sm:px-6 pb-[calc(0.625rem+env(safe-area-inset-bottom))]">
+                <div className="shrink-0 space-y-2 border-t border-white/10 bg-[#14110f] px-4 py-2.5 sm:px-6 pb-[calc(0.625rem_+_env(safe-area-inset-bottom))]">
                   <button
                     type="button"
                     onClick={() => {
@@ -6384,6 +6578,44 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                     <span>Kostenloses Erstgespräch</span>
                     <ArrowRight className="h-3.5 w-3.5 shrink-0" />
                   </button>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMobileNavOpen(false);
+                        openInstallAppGuide();
+                      }}
+                      className="inline-flex min-h-[34px] items-center justify-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#181311] px-2 text-[11.5px] font-medium text-[#b8aea5] hover:border-[#e0937a]/40 hover:text-[#e0937a] transition cursor-pointer"
+                    >
+                      <Smartphone className="h-3.5 w-3.5 shrink-0" />
+                      <span>Als App nutzen</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMobileNavOpen(false);
+                        handleOpenBackupModal('overview');
+                      }}
+                      className="inline-flex min-h-[34px] items-center justify-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#181311] px-2 text-[11.5px] font-medium text-[#b8aea5] hover:border-[#e0937a]/40 hover:text-[#e0937a] transition cursor-pointer"
+                    >
+                      <Database className="h-3.5 w-3.5 shrink-0" />
+                      <span>Daten sichern</span>
+                    </button>
+                  </div>
+                  <div className="border-t border-white/[0.07] pt-1.5">
+                    <button
+                      type="button"
+                      data-mobile-drawer-reset="true"
+                      onClick={() => {
+                        setIsMobileNavOpen(false);
+                        setIsResetModalOpen(true);
+                      }}
+                      className="inline-flex min-h-[32px] w-full items-center justify-center gap-1.5 rounded-lg px-2 text-[11px] font-medium text-[#8a817c] hover:text-[#e0937a] transition cursor-pointer border-0 bg-transparent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#e0937a]/60"
+                    >
+                      <RotateCcw className="h-3 w-3 shrink-0" />
+                      <span>Bereiche zurücksetzen</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             </>
@@ -6397,10 +6629,10 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
         <aside
           aria-label="Finanz-Dashboard Navigation"
           style={{
-            top: `${headerHeight + 16}px`,
-            maxHeight: `calc(100vh - ${headerHeight + 36}px)`,
+            top: '88px',
+            maxHeight: 'calc(100vh - 108px)',
           }}
-          className="wb-no-print hidden lg:block w-[252px] xl:w-[260px] shrink-0 sticky lg:overflow-y-auto rounded-2xl border border-[#e0937a]/[0.16] bg-[linear-gradient(180deg,#15110e_0%,#0f0c0a_100%)] p-3.5 lg:py-3 lg:pb-4 shadow-[inset_0_1px_0_rgba(244,237,227,0.06),0_14px_38px_rgba(0,0,0,0.48)]"
+          className="wb-no-print hidden lg:block w-[252px] xl:w-[260px] shrink-0 sticky lg:overflow-y-auto rounded-2xl border border-[#e0937a]/[0.16] bg-[linear-gradient(180deg,#15110e_0%,#0f0c0a_100%)] p-3.5 lg:py-2.5 lg:pb-3 shadow-[inset_0_1px_0_rgba(244,237,227,0.06),0_14px_38px_rgba(0,0,0,0.48)]"
         >
           {ENABLED_GROUPS.map((group, groupIdx) => {
             const dotIdx = group.label.indexOf('·');
@@ -6435,6 +6667,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                         type="button"
                         role="tab"
                         aria-selected={isActive}
+                        title={!isUnlocked && mod.previewHint ? mod.previewHint : undefined}
                         onClick={() => handleSelectTab(mod.id)}
                         className={`relative flex min-h-[44px] lg:min-h-[34px] w-full items-center justify-between gap-1.5 rounded-lg px-2.5 py-2 lg:py-1 text-left text-[12.5px] transition-colors cursor-pointer ${
                           isActive
@@ -6528,6 +6761,26 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                 </div>
               </button>
             </div>
+            <button
+              type="button"
+              onClick={openInstallAppGuide}
+              data-sidebar-install-app="true"
+              className="mt-1 inline-flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-[11px] font-medium text-[#8a817c] hover:bg-white/[0.04] hover:text-[#f4ede3] transition cursor-pointer border-0 bg-transparent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#e0937a]/60"
+            >
+              <Smartphone className="h-3.5 w-3.5 shrink-0 text-[#e0937a]/80" />
+              <span>Als App nutzen</span>
+            </button>
+            <div className="border-t border-white/[0.06] pt-1">
+              <button
+                type="button"
+                data-sidebar-reset="true"
+                onClick={() => setIsResetModalOpen(true)}
+                className="inline-flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-[11px] font-medium text-[#8a817c] hover:bg-white/[0.03] hover:text-[#e0937a] transition cursor-pointer border-0 bg-transparent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#e0937a]/60"
+              >
+                <RotateCcw className="h-3 w-3 shrink-0" />
+                <span>Bereiche zurücksetzen</span>
+              </button>
+            </div>
           </div>
         </aside>
 
@@ -6539,7 +6792,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
         {/* ======================== TAB 01 · FUNDAMENT ======================== */}
         <section
           aria-hidden={!isTabVisible('fundament')}
-          className={`wb-print-block space-y-6 !mt-0 ${isTabVisible('fundament') ? 'block' : 'wb-tab-hidden'}`}
+          className={`wb-print-block space-y-6 !mt-0 ${isTabVisible('fundament') ? 'block yc-tab-enter' : 'wb-tab-hidden'}`}
         >
           <div className="hidden wb-print-section-title border-b border-[#d4ccc3] pb-2 mb-4">
             <h2 className="font-serif-elegant text-2xl font-bold text-[#1a1a1a]">
@@ -6555,9 +6808,9 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
           {/* 4 Haupt-KPI-Karten */}
           <div className="wb-quiet-info grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
             <div className={`wb-card relative overflow-hidden ${SURFACE_DATA} hover:border-[#e0937a]/35 p-3 sm:p-5 transition-colors`}>
-              <div className="flex items-start justify-between gap-2">
-                <p className="wb-print-muted flex items-center gap-1.5 text-[9.5px] sm:text-xs font-semibold uppercase tracking-wide sm:tracking-wider text-[#efe7dd]/70 min-w-0">
-                  <span className="truncate">
+              <div className="flex items-start justify-between gap-1.5">
+                <p className="wb-print-muted flex items-center gap-1 text-[9.5px] sm:text-[10.5px] 2xl:text-xs font-semibold uppercase tracking-[0.02em] xl:tracking-wide text-[#efe7dd]/70 min-w-0">
+                  <span className="whitespace-nowrap">
                     {wealthAgg.totalDebts > 0 ? 'Nettovermögen' : 'Gesamtvermögen'}
                   </span>
                   <InfoTooltip
@@ -6565,25 +6818,31 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                     text="Alles, was du aktuell als Rücklage (Tagesgeld/Reserve) und langfristig investiert (ETF, Aktien etc.) hast – eingetragene Schulden werden automatisch abgezogen."
                   />
                 </p>
-                <span className="wb-no-print hidden sm:flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#e0937a]/25 bg-[#e0937a]/10 text-[#e0937a]">
+                <span className="wb-no-print hidden xl:flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#e0937a]/25 bg-[#e0937a]/10 text-[#e0937a]">
                   <Wallet className="h-4 w-4" />
                 </span>
               </div>
-              <p className="wb-print-ink mt-2 font-serif-elegant text-xl sm:text-3xl font-bold text-[#efe7dd] tabular-nums">
+              <p className="yc-privacy-masked wb-print-ink mt-2 font-serif-elegant text-xl sm:text-3xl font-bold text-[#efe7dd] tabular-nums">
                 {formatEuro(wealthAgg.totalDebts > 0 ? wealthAgg.netWorth : wealthAgg.grossAssets)}
               </p>
-              <p className="wb-print-muted mt-1 text-[10.5px] sm:text-[11px] leading-snug text-[#efe7dd]/65 tabular-nums lg:whitespace-nowrap">
+              <p className="wb-print-muted mt-1 text-[10.5px] sm:text-[11px] leading-snug text-[#efe7dd]/65 tabular-nums">
                 {wealthAgg.totalDebts > 0 ? (
                   <>
-                    <span className="whitespace-nowrap">Vermögen {formatEuro(wealthAgg.grossAssets)}</span>
+                    <span className="whitespace-nowrap">
+                      Vermögen <span className="yc-privacy-masked">{formatEuro(wealthAgg.grossAssets)}</span>
+                    </span>
                     <span className="hidden sm:inline"> · </span>
-                    <span className="block sm:inline whitespace-nowrap">−{formatEuro(wealthAgg.totalDebts)}</span>
+                    <span className="yc-privacy-masked block sm:inline whitespace-nowrap">−{formatEuro(wealthAgg.totalDebts)}</span>
                   </>
                 ) : (
                   <>
-                    <span className="whitespace-nowrap">{formatEuro(investedCapitalEuro)} investiert</span>
+                    <span className="whitespace-nowrap">
+                      <span className="yc-privacy-masked">{formatEuro(investedCapitalEuro)}</span> investiert
+                    </span>
                     <span className="hidden sm:inline"> · </span>
-                    <span className="block sm:inline whitespace-nowrap">{formatEuro(liquidityCapitalEuro)} liquide</span>
+                    <span className="block sm:inline whitespace-nowrap">
+                      <span className="yc-privacy-masked">{formatEuro(liquidityCapitalEuro)}</span> liquide
+                    </span>
                   </>
                 )}
               </p>
@@ -6605,8 +6864,9 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
               <p className="wb-print-accent mt-2 font-serif-elegant text-xl sm:text-3xl font-bold text-[#e0937a] tabular-nums">
                 {formatPercent(savingsRatePct, 1)}
               </p>
-              <p className="wb-print-muted mt-1 text-[10.5px] sm:text-[11px] text-[#efe7dd]/65 tabular-nums truncate">
-                {formatEuro(state.monthlySavings)} / Mt. von {formatEuro(state.monthlyNet)}
+              <p className="wb-print-muted mt-1 text-[10.5px] sm:text-[11px] leading-snug text-[#efe7dd]/65 tabular-nums">
+                <span className="yc-privacy-masked">{formatEuro(state.monthlySavings)}</span> / Mt. von{' '}
+                <span className="yc-privacy-masked">{formatEuro(state.monthlyNet)}</span>
               </p>
             </div>
 
@@ -6645,7 +6905,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                 </span>
               </div>
               <div className="mt-2 flex items-baseline justify-between gap-2">
-                <p className="wb-print-ink font-serif-elegant text-lg sm:text-2xl font-bold text-[#efe7dd] tabular-nums">
+                <p className="yc-privacy-masked wb-print-ink font-serif-elegant text-lg sm:text-2xl font-bold text-[#efe7dd] tabular-nums">
                   {formatEuro(currentNotgroschenEuro)}
                 </p>
                 <span className="wb-print-accent text-xs font-bold text-[#e0937a] tabular-nums">
@@ -6661,11 +6921,21 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                 />
               </div>
               <p className="wb-print-muted mt-1.5 text-[10.5px] sm:text-[11px] text-[#efe7dd]/65 tabular-nums">
-                {emergencyGapEuro <= 0
-                  ? `Ziel erreicht (${formatEuro(emergencyTargetEuro)})`
-                  : `Ziel: ${formatEuro(emergencyTargetEuro)}${
-                      emergencyFillMonths !== null ? ` · voll in ca.\u00a0${emergencyFillMonths}\u00a0Mt.` : ''
-                    }`}
+                {emergencyGapEuro <= 0 ? (
+                  <>
+                    Ziel erreicht (
+                    <span className="yc-privacy-masked">{formatEuro(emergencyTargetEuro)}</span>
+                    )
+                  </>
+                ) : (
+                  <>
+                    Ziel:{' '}
+                    <span className="yc-privacy-masked">{formatEuro(emergencyTargetEuro)}</span>
+                    {emergencyFillMonths !== null
+                      ? ` · voll in ca.\u00a0${emergencyFillMonths}\u00a0Mt.`
+                      : ''}
+                  </>
+                )}
               </p>
             </div>
           </div>
@@ -6683,7 +6953,8 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                   text="Dein unantastbarer Schutz auf einem separaten Tagesgeldkonto – sofort verfügbar, konservativ mit 0,0 % geplant."
                 />
                 <span className="wb-print-muted text-[#efe7dd]/70 whitespace-nowrap">
-                  {formatPercent(notgroschenSplitPct, 1)} · {formatEuro(currentNotgroschenEuro)}
+                  {formatPercent(notgroschenSplitPct, 1)} ·{' '}
+                  <span className="yc-privacy-masked">{formatEuro(currentNotgroschenEuro)}</span>
                 </span>
               </div>
               <div className="flex items-center gap-2 min-w-0">
@@ -6696,7 +6967,8 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                   text="Bewusst geparktes Kapital für geplante Anschaffungen oder Nachkäufe – klar getrennt vom Notgroschen."
                 />
                 <span className="wb-print-muted text-[#efe7dd]/70 whitespace-nowrap">
-                  {formatPercent(reserveSplitPct, 1)} · {formatEuro(currentReserveEuro)}
+                  {formatPercent(reserveSplitPct, 1)} ·{' '}
+                  <span className="yc-privacy-masked">{formatEuro(currentReserveEuro)}</span>
                 </span>
               </div>
               <div className="flex items-center gap-2 min-w-0">
@@ -6709,7 +6981,8 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                   text="Langfristig angelegtes Kapital, das über Jahre für dich arbeiten soll und zwischenzeitlich deutlich schwanken kann."
                 />
                 <span className="wb-print-muted text-[#efe7dd]/75 whitespace-nowrap">
-                  {formatPercent(growthSplitPct, 1)} · {formatEuro(investedCapitalEuro)}
+                  {formatPercent(growthSplitPct, 1)} ·{' '}
+                  <span className="yc-privacy-masked">{formatEuro(investedCapitalEuro)}</span>
                 </span>
               </div>
             </div>
@@ -6826,13 +7099,17 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                       <ArrowRight className="wb-no-print hidden md:block h-3.5 w-3.5 shrink-0 opacity-50 transition-all group-hover:translate-x-0.5 group-hover:opacity-100" />
                     </p>
                     <span className="flex items-center gap-1.5 md:block md:mt-1.5 text-right md:text-left">
-                      <span className="font-serif-elegant text-sm md:text-lg font-bold text-[#e0937a] wb-print-accent tabular-nums whitespace-nowrap">
+                      <span className="yc-privacy-masked font-serif-elegant text-sm md:text-lg font-bold text-[#e0937a] wb-print-accent tabular-nums whitespace-nowrap">
                         ca.&nbsp;{numFmt(nomLow)}–{numFmt(nomHigh)}&nbsp;€/Mt.
                       </span>
                       <ArrowRight className="wb-no-print md:hidden h-3.5 w-3.5 shrink-0 text-[#e0937a]" />
                     </span>
                     <p className="hidden md:block mt-0.5 text-[11px] text-[#efe7dd]/65 wb-print-muted tabular-nums">
-                      3,5–4,0 % p. a. · ca. {numFmt(realLow)}–{numFmt(realHigh)} € Kaufkraft heute
+                      3,5–4,0 % p. a. · ca.{' '}
+                      <span className="yc-privacy-masked">
+                        {numFmt(realLow)}–{numFmt(realHigh)} €
+                      </span>{' '}
+                      Kaufkraft heute
                     </p>
                   </button>
                 );
@@ -6844,7 +7121,6 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
           <MobileZoneProvider
             tabKey="fundament"
             zones={FUNDAMENT_MOBILE_ZONES}
-            onActiveZoneChange={setActiveFundamentZone}
           >
             <MobileZoneJumpBar
               ariaLabel="Abschnitte im Bereich Fundament"
@@ -6865,7 +7141,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                     Deine Basisdaten
                   </h2>
                   <p className="wb-print-muted mt-0.5 text-xs text-[#efe7dd]/65">
-                    Jede Änderung aktualisiert alle 12 Bereiche live.
+                    Jede Änderung aktualisiert alle {ENABLED_MODULES.length} Bereiche live.
                   </p>
                 </div>
 
@@ -6999,7 +7275,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                   setState((prev) => {
                     const nextTargetAge =
                       prev.targetAge <= nextAge
-                        ? Math.min(95, nextAge + 10)
+                        ? Math.min(95, Math.max(prev.targetAge, nextAge + 1))
                         : prev.targetAge;
                     const nextEvents = syncLifeEventsForNewAge(
                       prev.lifeEvents ?? DEFAULT_LIFE_EVENTS,
@@ -7340,7 +7616,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                         <span className="truncate">Familienstand</span>
                         <InfoTooltip
                           title="Familienstand (Steuer & Erbrecht)"
-                          text="Setzt automatisch den Sparer-Pauschbetrag in Tab 10 (1.000 € ledig bzw. 2.000 € bei Zusammenveranlagung) sowie die Ehegatten-Erbquote in Tab 11. Eingetragene Lebenspartnerschaften sind steuerlich gleichgestellt."
+                          text="Setzt automatisch den Sparer-Pauschbetrag in Tab 11 (1.000 € ledig bzw. 2.000 € bei Zusammenveranlagung) sowie die Ehegatten-Erbquote in Tab 12. Eingetragene Lebenspartnerschaften sind steuerlich gleichgestellt."
                         />
                       </span>
                       <div className="mt-1.5 grid grid-cols-[0.82fr_1.18fr] gap-1 rounded-xl border border-white/[0.12] bg-[#0b0b0b] p-0.5">
@@ -7438,7 +7714,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                         <span className="truncate">Eigene Kinder</span>
                         <InfoTooltip
                           title="Eigene Kinder"
-                          text="Steuert in Tab 11 (Vermächtnis) die gesetzliche Erbfolge, Pflichtteilsquoten sowie die Schenkungs-Freibeträge (400.000 € je Kind und Elternteil alle 10 Jahre, Stand 2026)."
+                          text="Steuert in Tab 12 (Vermächtnis) die gesetzliche Erbfolge, Pflichtteilsquoten sowie die Schenkungs-Freibeträge (400.000 € je Kind und Elternteil alle 10 Jahre, Stand 2026)."
                         />
                       </span>
                       <div className="mt-1.5 grid grid-cols-5 gap-1 rounded-xl border border-white/[0.12] bg-[#0b0b0b] p-0.5 tabular-nums">
@@ -7499,7 +7775,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                         <span className="truncate">Bundesland</span>
                         <InfoTooltip
                           title="Bundesland (Grunderwerbsteuer)"
-                          text="Bestimmt in Tab 05 (Immobilie) automatisch die Grunderwerbsteuer (3,5 % in Bayern bis 6,5 % z. B. in NRW, Brandenburg oder Schleswig-Holstein; Stand 2026) und die ortsübliche Käufer-Maklercourtage."
+                          text="Bestimmt in Tab 06 (Immobilie) automatisch die Grunderwerbsteuer (3,5 % in Bayern bis 6,5 % z. B. in NRW, Brandenburg oder Schleswig-Holstein; Stand 2026) und die ortsübliche Käufer-Maklercourtage."
                         />
                       </span>
                       <QuietSelect
@@ -7556,11 +7832,11 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                             <span className="truncate">Spar-Dynamik</span>
                             <InfoTooltip
                               title="Jährliche Spar-Dynamik (% p. a.)"
-                              text="Um wie viel Prozent du deine monatliche Sparrate jedes Jahr erhöhst (z. B. 2,0 % mit steigendem Gehalt). Wirkt live in Tab 04 (Lebensplan), Tab 06 (Projektion) und Tab 08 (Stellschrauben)."
+                              text="Um wie viel Prozent du deine monatliche Sparrate jedes Jahr erhöhst (z. B. 2,0 % mit steigendem Gehalt). Wirkt live in Tab 05 (Lebensplan), Tab 07 (Projektion) und Tab 09 (Stellschrauben)."
                             />
                           </span>
                           <span className="wb-no-print hidden sm:inline text-[9.5px] font-semibold text-[#e0937a]/75 whitespace-nowrap">
-                            → Tab 04/06
+                            → Tab 05/07
                           </span>
                         </div>
                         <div className="relative mt-1.5">
@@ -7589,11 +7865,11 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                             <span className="truncate">Inflation</span>
                             <InfoTooltip
                               title="Inflations-Annahme (% p. a.)"
-                              text="Angenommene jährliche Geldentwertung für Kaufkraft-Rechnungen (EZB-Zielwert: 2,0 % p. a.). Synchronisiert direkt mit Tab 06 (Projektion) und Tab 09 (Entnahme & Rente)."
+                              text="Angenommene jährliche Geldentwertung für Kaufkraft-Rechnungen (EZB-Zielwert: 2,0 % p. a.). Synchronisiert direkt mit Tab 07 (Projektion) und Tab 10 (Entnahme & Rente)."
                             />
                           </span>
                           <span className="wb-no-print hidden sm:inline text-[9.5px] font-semibold text-[#e0937a]/75 whitespace-nowrap">
-                            → Tab 06/09
+                            → Tab 07/10
                           </span>
                         </div>
                         <div className="relative mt-1.5">
@@ -7622,11 +7898,11 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                             <span className="truncate">Rentenalter</span>
                             <InfoTooltip
                               title="Gesetzliches Rentenalter (63–69 J.)"
-                              text="Das Alter, ab dem deine gesetzliche Rente einsetzt (Regelaltersgrenze: 67 Jahre, Stand 2026). Synchronisiert direkt mit Tab 09 (Entnahme & Rente) und Tab 12 (Regeln & Audit)."
+                              text="Das Alter, ab dem deine gesetzliche Rente einsetzt (Regelaltersgrenze: 67 Jahre, Stand 2026). Synchronisiert direkt mit Tab 10 (Entnahme & Rente) und Tab 13 (Regeln & Audit)."
                             />
                           </span>
                           <span className="wb-no-print hidden sm:inline text-[9.5px] font-semibold text-[#e0937a]/75 whitespace-nowrap">
-                            → Tab 09/12
+                            → Tab 10/13
                           </span>
                         </div>
                         <div className="relative mt-1.5">
@@ -7655,11 +7931,11 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                             <span className="truncate">Erw. Netto-Rente</span>
                             <InfoTooltip
                               title="Erwartete Netto-Rente (€/Mt. heute)"
-                              text="Deine voraussichtliche monatliche gesetzliche Rente nach Steuern und Krankenkasse in heutiger Kaufkraft (laut Renteninformation, abzgl. ca. 15–20 % Abzügen). Wirkt live in Tab 09 & Tab 12."
+                              text="Deine voraussichtliche monatliche gesetzliche Rente nach Steuern und Krankenkasse in heutiger Kaufkraft (laut Renteninformation, abzgl. ca. 15–20 % Abzügen). Wirkt live in Tab 10 & Tab 13."
                             />
                           </span>
                           <span className="wb-no-print hidden sm:inline text-[9.5px] font-semibold text-[#e0937a]/75 whitespace-nowrap">
-                            → Tab 09/12
+                            → Tab 10/13
                           </span>
                         </div>
                         <div className="relative mt-1.5">
@@ -7682,7 +7958,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                   </div>
 
                   <p className="wb-print-muted text-[11px] text-[#efe7dd]/55 leading-relaxed">
-                    Synchron mit Tab 04 (Lebensplan), Tab 05 (Immobilie), Tab 06 (Projektion), Tab 08 (Stellschrauben), Tab 09 (Entnahme &amp; Rente), Tab 10 (Steuern &amp; FIFO) und Tab 11 (Vermächtnis).
+                    Synchron mit Tab 05 (Lebensplan), Tab 06 (Immobilie), Tab 07 (Projektion), Tab 09 (Stellschrauben), Tab 10 (Entnahme &amp; Rente), Tab 11 (Steuern &amp; FIFO) und Tab 12 (Vermächtnis).
                   </p>
                 </div>
               );
@@ -7987,52 +8263,8 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
           </MobileZonePanel>
 
           <MobileZonePanel zoneId="fundament-zone-2" className="space-y-6">
-          {/* ===== ZONE 02 · INVESTITIONEN & DEPOT-TRACKER (VOLLE BREITE) ===== */}
-          <ZoneHeader id="fundament-zone-2" num="02" title="Investitionen & Depot-Tracker" className="scroll-mt-28 pt-1" />
-
-          <div className="wb-quiet-info">
-          <PortfolioTrackerCard
-            portfolioState={activePortfolioState}
-            snapshots={state.snapshots ?? []}
-            onChangePortfolio={handlePortfolioChange}
-            onToggleSyncGroup={handleTogglePortfolioSyncGroup}
-            onUndoSync={handleUndoPortfolioSync}
-            pauschbetragEuro={
-              state.vpAllowanceTotal ??
-              (state.taxConfig?.pauschbetrag === 2000 ? 2000 : 1000)
-            }
-            estimatedCashInterestEuro={Math.round(fundamentCashInterestEstEuro)}
-            monthlyFixedEuro={state.monthlyFixed}
-            grossWealthEuro={wealthAgg.grossAssets}
-            currentSingleStocksEuro={wealthItemsList
-              .filter((it) => it.group === 'einzelaktien')
-              .reduce((s, it) => s + Math.max(0, it.amount || 0), 0)}
-            currentCryptoEuro={wealthItemsList
-              .filter((it) => it.group === 'krypto')
-              .reduce((s, it) => s + Math.max(0, it.amount || 0), 0)}
-            ipsMaxStockPct={state.ipsMaxStockPct ?? 25}
-            ipsMaxCryptoPct={state.ipsMaxCryptoPct ?? 5}
-            requestedSubTab={requestedTrackerSubTab.tab}
-            requestedSubTabNonce={requestedTrackerSubTab.nonce}
-            onNavigateTab={(tab) => handleSelectTab(tab)}
-            onNavigateToSteuernVorab={() =>
-              handleSelectTab('steuern', { zoneId: 'steuern-zone-02' })
-            }
-          />
-          </div>
-
-          {/* Kompakte, standardmäßig eingeklappte Sync- & Donut-Leiste zwischen Zone 02 und Zone 03 */}
-          <PortfolioSyncAccordion
-            portfolioState={activePortfolioState}
-            onChangePortfolio={handlePortfolioChange}
-            onToggleSyncGroup={handleTogglePortfolioSyncGroup}
-            onUndoSync={handleUndoPortfolioSync}
-          />
-          </MobileZonePanel>
-
-          <MobileZonePanel zoneId="fundament-zone-3" className="space-y-6">
-          {/* ===== ZONE 03 · KAPITALVERTEILUNG (VOLLE BREITE) ===== */}
-          <ZoneHeader id="fundament-zone-3" num="03" title="Kapitalverteilung" className="scroll-mt-28 pt-1" />
+          {/* ===== ZONE 02 · KAPITALVERTEILUNG (VOLLE BREITE) ===== */}
+          <ZoneHeader id="fundament-zone-2" num="02" title="Kapitalverteilung" className="scroll-mt-28 pt-1" />
 
           <div className="min-w-0 space-y-2.5">
             <WealthAllocationCard
@@ -8045,14 +8277,19 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
               containerRef={wealthCardRef}
               isHighlighted={isWealthHighlighted}
               onJumpToTracker={handleScrollToPortfolioTracker}
+              onJumpToImmobilie={() => handleSelectTab('immobilie')}
+              immoSyncConflicts={immoSyncResult.conflicts}
+              immoSyncPausedByConflict={immoSyncResult.pausedByConflict}
+              onResolveImmoReplaceConflicts={handleResolveImmoConflictReplace}
+              onResolveImmoPauseSync={handleResolveImmoConflictPause}
               syncTickerById={syncTickerById}
             />
           </div>
           </MobileZonePanel>
 
-          <MobileZonePanel zoneId="fundament-zone-4" className="space-y-6">
-          {/* ===== ZONE 04 · PRÜFUNG & VERLAUF ===== */}
-          <ZoneHeader id="fundament-zone-4" num="04" title="Prüfung & Verlauf" className="scroll-mt-28 pt-1" />
+          <MobileZonePanel zoneId="fundament-zone-3" className="space-y-6">
+          {/* ===== ZONE 03 · PRÜFUNG & VERLAUF ===== */}
+          <ZoneHeader id="fundament-zone-3" num="03" title="Prüfung & Verlauf" className="scroll-mt-28 pt-1" />
 
           {/* Neuer interaktiver 6-Punkte Fundament-Check */}
           <FundamentCheckCard
@@ -8102,26 +8339,90 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
               onDeleteSnapshot={handleDeleteSnapshot}
               onExportBackup={handleExportBackup}
               onImportBackup={handleImportBackup}
+              onOpenBackupModal={handleOpenBackupModal}
             />
           </div>
           </MobileZonePanel>
           <MobileZoneFooterNav
             tabTitle="Fundament"
             scrollTargetId="fundament-zones-start"
-            desktopNextLabel={nextModule?.desktopLabel}
+            desktopNextLabel={nextModuleLabel}
             onDesktopNext={nextModule ? () => handleSelectTab(nextModule.id) : undefined}
           />
           </MobileZoneProvider>
         </section>
 
-        {/* ======================== TAB 02 · EINSTIEG (bis auf Überschrift gesperrt) ======================== */}
+        {/* ======================== TAB 02 · DEPOT (VOLLE BREITE, OHNE ZONEN-LEISTE) ======================== */}
         <section
-          aria-hidden={!isTabVisible('einstieg')}
-          className={`wb-print-block space-y-6 ${isTabVisible('einstieg') ? 'block' : 'wb-tab-hidden'}`}
+          aria-hidden={!isTabVisible('depot')}
+          className={`wb-print-block space-y-5 !mt-0 ${isTabVisible('depot') ? 'block yc-tab-enter' : 'wb-tab-hidden'}`}
         >
           <div className="hidden wb-print-section-title border-b border-[#d4ccc3] pb-2 mb-4">
             <h2 className="font-serif-elegant text-2xl font-bold text-[#1a1a1a]">
-              02 · Einstieg &amp; Umsetzung
+              02 · Depot – Tracker, X-Ray &amp; Dividenden
+            </h2>
+          </div>
+
+          <div className="wb-quiet-info">
+          <PortfolioTrackerCard
+            containerId="depot-portfolio-tracker"
+            portfolioState={activePortfolioState}
+            snapshots={state.snapshots ?? []}
+            onChangePortfolio={handlePortfolioChange}
+            onToggleSyncGroup={handleTogglePortfolioSyncGroup}
+            onUndoSync={handleUndoPortfolioSync}
+            pauschbetragEuro={
+              state.vpAllowanceTotal ??
+              (state.taxConfig?.pauschbetrag === 2000 ? 2000 : 1000)
+            }
+            estimatedCashInterestEuro={Math.round(fundamentCashInterestEstEuro)}
+            monthlyFixedEuro={state.monthlyFixed}
+            grossWealthEuro={wealthAgg.grossAssets}
+            currentSingleStocksEuro={wealthItemsList
+              .filter((it) => it.group === 'einzelaktien')
+              .reduce((s, it) => s + Math.max(0, it.amount || 0), 0)}
+            currentCryptoEuro={wealthItemsList
+              .filter((it) => it.group === 'krypto')
+              .reduce((s, it) => s + Math.max(0, it.amount || 0), 0)}
+            ipsMaxStockPct={state.ipsMaxStockPct ?? 25}
+            ipsMaxCryptoPct={state.ipsMaxCryptoPct ?? 5}
+            requestedSubTab={requestedTrackerSubTab.tab}
+            requestedSubTabNonce={requestedTrackerSubTab.nonce}
+            onNavigateTab={(tab) => handleSelectTab(tab)}
+            onNavigateToSteuernVorab={() =>
+              handleSelectTab('steuern', { zoneId: 'steuern-zone-02' })
+            }
+            onExportBackup={handleExportBackup}
+            onOpenBackupImport={() => handleOpenBackupModal('import')}
+            externalAddAsset={paletteAddAsset}
+            externalAddNonce={paletteAddNonce}
+            externalRefreshNonce={paletteRefreshNonce}
+            externalOpenPositionId={paletteOpenPosId}
+            externalOpenPositionNonce={paletteOpenPosNonce}
+            externalOpenFxNonce={depotOpenFxNonce}
+            onSyncErrorChange={setDepotSyncError}
+          />
+          </div>
+
+          {/* Kompakte, standardmäßig eingeklappte Sync-Leiste unter dem Depot-Cockpit */}
+          <PortfolioSyncAccordion
+            portfolioState={activePortfolioState}
+            onChangePortfolio={handlePortfolioChange}
+            onToggleSyncGroup={handleTogglePortfolioSyncGroup}
+            onUndoSync={handleUndoPortfolioSync}
+            lastSyncError={depotSyncError}
+            onOpenFxEditor={() => setDepotOpenFxNonce((n) => n + 1)}
+          />
+        </section>
+
+        {/* ======================== TAB 03 · EINSTIEG (bis auf Überschrift gesperrt) ======================== */}
+        <section
+          aria-hidden={!isTabVisible('einstieg')}
+          className={`wb-print-block space-y-6 ${isTabVisible('einstieg') ? 'block yc-tab-enter' : 'wb-tab-hidden'}`}
+        >
+          <div className="hidden wb-print-section-title border-b border-[#d4ccc3] pb-2 mb-4">
+            <h2 className="font-serif-elegant text-2xl font-bold text-[#1a1a1a]">
+              03 · Einstieg &amp; Umsetzung
             </h2>
           </div>
 
@@ -8132,7 +8433,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
           {/* Sichtbarer Kopfbereich (Eyebrow + Haupttitel + Einzeiler) */}
           <div className="space-y-1">
             <p className="wb-print-accent text-[10.5px] font-bold uppercase tracking-[0.22em] text-[#e0937a]">
-              02 · Einstieg &amp; Umsetzung
+              03 · Einstieg &amp; Umsetzung
             </p>
             <h2 className="wb-print-ink font-serif-elegant text-2xl sm:text-3xl font-bold text-[#efe7dd]">
               Dein Einstiegsplan in Tranchen
@@ -8143,9 +8444,9 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
           </div>
 
           <LockedSectionOverlay
-            isUnlocked={isUnlocked}
-            title="Einstiegsplan & Umsetzung freischalten"
-            description="Szenario-Vergleich, Kapital-Überführung, Order-Kompass, Kalender-Export (.ics) und Checkliste sind Teil des 1:1 Mentorings."
+            isUnlocked={isUnlocked || isModuleOpenInPreview('einstieg')}
+            title="Ruhig in Tranchen investieren"
+            description="Einmalanlage oder schrittweiser Einstieg entscheiden oft über deine Nerven in den ersten Monaten. Hier vergleichst du beide Wege, planst deine Order-Regeln und legst deinen Zeitplan ab."
             onOpenAudit={onOpenAudit}
             onOpenCodeModal={handleOpenCodeModal}
             className="space-y-6"
@@ -8241,15 +8542,15 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
         {/* ======================== TAB 03 (MODUL) · KOSTEN-RÖNTGEN (OFFEN IM VORSCHAU-MODUS) ======================== */}
         <section
           aria-hidden={!isTabVisible('kosten')}
-          className={`wb-print-block space-y-6 ${isTabVisible('kosten') ? 'block' : 'wb-tab-hidden'}`}
+          className={`wb-print-block space-y-6 ${isTabVisible('kosten') ? 'block yc-tab-enter' : 'wb-tab-hidden'}`}
         >
           {!isGuideDismissed && (
             <FundamentGuideBanner tabId="kosten" onDismiss={handleDismissGuide} />
           )}
           <KostenRoentgenTab
-            startCapital={state.startCapital}
-            grossAssets={wealthAgg.grossAssets}
-            investedAssets={wealthAgg.investedCapitalEuro}
+            startCapital={financialProjStartEuro}
+            grossAssets={wealthAgg.financialAssetsEuro}
+            investedAssets={wealthAgg.securitiesCapitalEuro}
             wealthItems={wealthItemsList}
             currentAge={state.age}
             monthlyFixed={state.monthlyFixed}
@@ -8346,6 +8647,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
             }}
             onDismissUndoBanner={() => updateState('previousMonthlySavings', null)}
             onNavigateTab={handleSelectTab}
+            onOpenAudit={onOpenAudit}
             trackerEtfBridge={
               portfolioAgg.byGroup.etfs > 0
                 ? {
@@ -8359,14 +8661,14 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
           />
         </section>
 
-        {/* ======================== TAB 07 · STRESSTEST (bis auf Überschrift gesperrt) ======================== */}
+        {/* ======================== TAB 08 · STRESSTEST (bis auf Überschrift gesperrt) ======================== */}
         <section
           aria-hidden={!isTabVisible('stresstest')}
-          className={`wb-print-block space-y-6 ${isTabVisible('stresstest') ? 'block' : 'wb-tab-hidden'}`}
+          className={`wb-print-block space-y-6 ${isTabVisible('stresstest') ? 'block yc-tab-enter' : 'wb-tab-hidden'}`}
         >
           <div className="hidden wb-print-section-title border-b border-[#d4ccc3] pb-2 mb-4">
             <h2 className="font-serif-elegant text-2xl font-bold text-[#1a1a1a]">
-              07 · Stresstest – Crash-Plan &amp; Verhalten
+              08 · Stresstest – Crash-Plan &amp; Verhalten
             </h2>
           </div>
 
@@ -8377,7 +8679,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
           {/* Sichtbarer Kopfbereich (Eyebrow + Haupttitel) */}
           <div className="space-y-1">
             <p className="wb-print-accent text-[10.5px] font-bold uppercase tracking-[0.22em] text-[#e0937a]">
-              07 · STRESSTEST
+              08 · STRESSTEST
             </p>
             <h2 className="wb-print-ink font-serif-elegant text-2xl sm:text-3xl font-bold text-[#efe7dd]">
               Wie hält dein Plan einem Sturm stand?
@@ -8389,8 +8691,8 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
 
           <LockedSectionOverlay
             isUnlocked={isUnlocked}
-            title="Stresstest & Krisenplan freischalten"
-            description="Crash-Szenarien, Verlaufsformen (V/U/L), Erholungszeiten, Schmerz-Skala, historische Krisen und dein Notfallzettel sind im 1:1 Mentoring freigeschaltet."
+            title="Belastungsprobe vor dem nächsten Abschwung"
+            description="Wie gut hältst du −30 % oder eine längere Job-Pause wirklich aus? Hier spielst du echte Börsenkrisen und Erholungszeiten durch und legst deinen ruhigen Notfallzettel vorab fest."
             onOpenAudit={onOpenAudit}
             onOpenCodeModal={handleOpenCodeModal}
             className="space-y-6"
@@ -8482,7 +8784,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
         {/* ======================== TAB 04 (MODUL) · LEBENSPLAN (gesperrt im Vorschau-Modus) ======================== */}
         <section
           aria-hidden={!isTabVisible('lebensplan')}
-          className={`wb-print-block space-y-6 ${isTabVisible('lebensplan') ? 'block' : 'wb-tab-hidden'}`}
+          className={`wb-print-block space-y-6 ${isTabVisible('lebensplan') ? 'block yc-tab-enter' : 'wb-tab-hidden'}`}
         >
           {!isGuideDismissed && (
             <FundamentGuideBanner tabId="lebensplan" onDismiss={handleDismissGuide} />
@@ -8490,7 +8792,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
 
           <div className="space-y-1">
             <p className="wb-print-accent text-[10.5px] font-bold uppercase tracking-[0.22em] text-[#e0937a]">
-              04 · Lebensplan
+              05 · Lebensplan
             </p>
             <h2 className="wb-print-ink font-serif-elegant text-2xl sm:text-3xl font-bold text-[#efe7dd]">
               Dein Leben auf der Zeitachse
@@ -8502,8 +8804,8 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
 
           <LockedSectionOverlay
             isUnlocked={isUnlocked}
-            title="Lebensplan & Ziele freischalten"
-            description="Interaktive Lebensereignisse, Sparziele & Töpfe sowie der Auszeit-Rechner stehen im 1:1 Mentoring offen."
+            title="Große Lebenspläne realistisch durchrechnen"
+            description="Gehaltssprung, Auszeit oder größerer Wunsch verändern deinen Vermögensweg spürbar. Hier trägst du geplante Ereignisse und separate Spartöpfe ein und siehst sofort die Wirkung auf dein Zielalter."
             onOpenAudit={onOpenAudit}
             onOpenCodeModal={handleOpenCodeModal}
             className="space-y-6"
@@ -8588,7 +8890,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
         {/* ======================== TAB 05 · IMMOBILIE (MIETEN VS. KAUFEN) ======================== */}
         <section
           aria-hidden={!isTabVisible('immobilie')}
-          className={`wb-print-block space-y-6 ${isTabVisible('immobilie') ? 'block' : 'wb-tab-hidden'}`}
+          className={`wb-print-block space-y-6 ${isTabVisible('immobilie') ? 'block yc-tab-enter' : 'wb-tab-hidden'}`}
         >
           {!isGuideDismissed && (
             <FundamentGuideBanner tabId="immobilie" onDismiss={handleDismissGuide} />
@@ -8596,7 +8898,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
 
           <div className="space-y-1">
             <p className="wb-print-accent text-[10.5px] font-bold uppercase tracking-[0.22em] text-[#e0937a]">
-              05 · Immobilie
+              06 · Immobilie
             </p>
             <h2 className="wb-print-ink font-serif-elegant text-2xl sm:text-3xl font-bold text-[#efe7dd]">
               {immoMode === 'eigenheim'
@@ -8611,9 +8913,9 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
           </div>
 
           <LockedSectionOverlay
-            isUnlocked={isUnlocked}
-            title="Immobilie & Mieten-vs.-Kaufen freischalten"
-            description="Der vollständige Vergleich inklusive 16 Bundesländern, Depot-Steuermix, Einliegerwohnung und 9-Szenarien-Matrix steht im 1:1 Mentoring offen."
+            isUnlocked={isUnlocked || isModuleOpenInPreview('immobilie')}
+            title="Eigenheim oder Kapitalanlage nüchtern vergleichen"
+            description="Kaufnebenkosten, Zinsbindung und alternative Depot-Rendite verschieben das Ergebnis schnell um zehntausende Euro. Hier prüfst du Mieten gegen Kaufen und Vermietung anhand ehrlicher Annahmen."
             onOpenAudit={onOpenAudit}
             onOpenCodeModal={handleOpenCodeModal}
             className="space-y-6"
@@ -8626,7 +8928,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
               buyToLet={state.buyToLet ?? DEFAULT_BUY_TO_LET}
               onChangeBuyToLet={(next) => updateState('buyToLet', next)}
               grossAssets={wealthAgg.grossAssets}
-              investedAssets={wealthAgg.investedCapitalEuro}
+              investedAssets={wealthAgg.securitiesCapitalEuro}
               emergencyTargetEuro={emergencyTargetEuro}
               currentNotgroschenEuro={wealthAgg.currentNotgroschenEuro}
               monthlyNet={state.monthlyNet}
@@ -8636,7 +8938,17 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
               fundamentTaxMix={fundamentTaxMix}
               onOpenSteuernTab={() => handleSelectTab('steuern')}
               onOpenLebensplanTab={() => handleSelectTab('lebensplan')}
+              onOpenAudit={onOpenAudit}
               ownerName={state.name}
+              ownedProperties={ownedPropertiesList}
+              onChangeOwnedProperties={handleChangeOwnedProperties}
+              immoSyncEnabled={immoSyncEnabled}
+              onToggleImmoSync={handleToggleImmoSync}
+              immoSyncConflicts={immoSyncResult.conflicts}
+              immoSyncPausedByConflict={immoSyncResult.pausedByConflict}
+              onResolveImmoReplaceConflicts={handleResolveImmoConflictReplace}
+              onResolveImmoPauseSync={handleResolveImmoConflictPause}
+              onOpenFundamentTab={() => handleSelectTab('fundament')}
               onAddImmoEvent={(payload) => {
                 const horizon = clamp(Math.max(1, state.targetAge - state.age), 1, 60);
                 const newEvent: LifeEvent = {
@@ -8667,7 +8979,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
         {/* ======================== TAB 06 · PROJEKTION ======================== */}
         <section
           aria-hidden={!isTabVisible('projektion')}
-          className={`wb-print-block space-y-6 ${isTabVisible('projektion') ? 'block' : 'wb-tab-hidden'}`}
+          className={`wb-print-block space-y-6 ${isTabVisible('projektion') ? 'block yc-tab-enter' : 'wb-tab-hidden'}`}
         >
           {!isGuideDismissed && (
             <FundamentGuideBanner tabId="projektion" onDismiss={handleDismissGuide} />
@@ -8681,8 +8993,12 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
             emergencyTargetEuro={emergencyTargetEuro}
             wealthItems={wealthItemsList}
             planAlloc={state.planAlloc}
-            grossAssets={wealthAgg.grossAssets}
+            grossAssets={wealthAgg.financialAssetsEuro}
             exactFundamentReturn={weightedPlanReturn}
+            totalDebtsEuro={wealthAgg.totalDebts}
+            nonMortgageDebtsEuro={nonMortgageDebtsEuro}
+            immobilieEuro={wealthAgg.currentImmobilieEuro}
+            netWorthEuro={wealthAgg.netWorth}
             horizonYears={activeProjYears}
             onChangeHorizonYears={(next) =>
               setState((prev) => ({
@@ -8762,8 +9078,8 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
             renderLockedSection={(children) => (
               <LockedSectionOverlay
                 isUnlocked={isUnlocked}
-                title="Tiefen-Projektion & Wealth Roadmap freischalten"
-                description="Asset-Wertbeiträge, Ziel-Rückwärtsrechner mit 3 Hebeln, Monte-Carlo-Schwankungsbreite, Coast FIRE und Meilenstein-Zeitachse sind im 1:1 Mentoring enthalten."
+                title="Schwankungsbreite & Langfrist-Fahrplan"
+                description="Märkte laufen selten schnurgerade wie in einer einfachen Zinskurve. Hier prüfst du hunderte realistische Verlaufspfade, wann dein Depot auch ohne weitere Sparraten bis zum Ziel reicht, und deine wichtigsten Meilensteine Jahr für Jahr."
                 onOpenAudit={onOpenAudit}
                 onOpenCodeModal={handleOpenCodeModal}
                 className="space-y-5"
@@ -8774,14 +9090,14 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
           />
         </section>
 
-        {/* ======================== TAB 08 · STELLSCHRAUBEN ======================== */}
+        {/* ======================== TAB 09 · STELLSCHRAUBEN ======================== */}
         <section
           aria-hidden={!isTabVisible('stellschrauben')}
-          className={`wb-print-block space-y-6 ${isTabVisible('stellschrauben') ? 'block' : 'wb-tab-hidden'}`}
+          className={`wb-print-block space-y-6 ${isTabVisible('stellschrauben') ? 'block yc-tab-enter' : 'wb-tab-hidden'}`}
         >
           <div className="hidden wb-print-section-title border-b border-[#d4ccc3] pb-2 mb-4">
             <h2 className="font-serif-elegant text-2xl font-bold text-[#1a1a1a]">
-              08 · Stellschrauben – Hebel-Ranking &amp; eigene Aufteilung
+              09 · Stellschrauben – Hebel-Ranking &amp; eigene Aufteilung
             </h2>
           </div>
 
@@ -8792,7 +9108,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
           {/* Sichtbarer Kopfbereich (Eyebrow + Haupttitel) */}
           <div className="space-y-1">
             <p className="wb-print-accent text-[10.5px] font-bold uppercase tracking-[0.22em] text-[#e0937a]">
-              08 · STELLSCHRAUBEN
+              09 · STELLSCHRAUBEN
             </p>
             <h2 className="wb-print-ink font-serif-elegant text-2xl sm:text-3xl font-bold text-[#efe7dd]">
               Wo ein kleiner Dreh am meisten bewegt
@@ -8802,6 +9118,14 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
             </p>
           </div>
 
+          <LockedSectionOverlay
+            isUnlocked={isUnlocked || isModuleOpenInPreview('stellschrauben')}
+            title="Die stärksten Hebel für deinen Plan"
+            description="Nicht jede Änderung bewegt gleich viel — mal zählt die Sparrate, mal die Zeit oder deine Aufteilung. Hier vergleichst du alle Stellschrauben direkt gegeneinander und testest deine eigene Gewichtung."
+            onOpenAudit={onOpenAudit}
+            onOpenCodeModal={handleOpenCodeModal}
+            className="space-y-6"
+          >
           <MobileZoneProvider tabKey="stellschrauben" zones={STELLSCHRAUBEN_MOBILE_ZONES}>
           <MobileZoneJumpBar
             ariaLabel="Abschnitte im Bereich Stellschrauben"
@@ -8819,7 +9143,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
             emergencyTargetEuro={emergencyTargetEuro}
             wealthItems={wealthItemsList}
             planAlloc={state.planAlloc}
-            grossAssets={wealthAgg.grossAssets}
+            grossAssets={financialProjStartEuro}
             exactFundamentReturn={weightedPlanReturn}
             horizonYears={activeProjYears}
             baseReturnOverride={
@@ -8971,7 +9295,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
           <StellschraubenTab
             age={state.age}
             monthlyNet={state.monthlyNet}
-            startCapital={state.startCapital}
+            startCapital={financialProjStartEuro}
             monthlySavings={state.monthlySavings}
             targetCapital={state.targetCapital}
             emergencyTargetEuro={emergencyTargetEuro}
@@ -9188,27 +9512,17 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
               setApplyPlanMessage('Vorherige Aufteilung in Fundament wiederhergestellt.');
             }}
             onNavigateTab={(tab) => handleSelectTab(tab)}
-            renderLockedSection={(children) => (
-              <LockedSectionOverlay
-                isUnlocked={isUnlocked}
-                title="Tiefen-Vergleich & Verlaufskurve"
-                description="Stresstest-Vergleich, Endwert, Zielkapital-Alter, Verdopplungszeit, Dual-Line-Chart und Ampel-Einordnung sind im 1:1 Mentoring freigeschaltet."
-                onOpenAudit={onOpenAudit}
-                onOpenCodeModal={handleOpenCodeModal}
-                className="rounded-t-none border-t border-white/10"
-              >
-                {children}
-              </LockedSectionOverlay>
-            )}
+            renderLockedSection={(children) => <div>{children}</div>}
           />
           <MobileZoneFooterNav tabTitle="Stellschrauben" />
           </MobileZoneProvider>
+          </LockedSectionOverlay>
         </section>
 
         {/* ======================== TAB 09 (MODUL) · ENTNAHME & RENTE (gesperrt im Vorschau-Modus) ======================== */}
         <section
           aria-hidden={!isTabVisible('entnahme')}
-          className={`wb-print-block space-y-6 ${isTabVisible('entnahme') ? 'block' : 'wb-tab-hidden'}`}
+          className={`wb-print-block space-y-6 ${isTabVisible('entnahme') ? 'block yc-tab-enter' : 'wb-tab-hidden'}`}
         >
           {!isGuideDismissed && (
             <FundamentGuideBanner tabId="entnahme" onDismiss={handleDismissGuide} />
@@ -9216,7 +9530,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
 
           <div className="space-y-1">
             <p className="wb-print-accent text-[10.5px] font-bold uppercase tracking-[0.22em] text-[#e0937a]">
-              09 · ENTNAHME &amp; RENTE
+              10 · ENTNAHME &amp; RENTE
             </p>
             <h2 className="wb-print-ink font-serif-elegant text-2xl sm:text-3xl font-bold text-[#efe7dd]">
               Wie dein Kapital dein Leben trägt
@@ -9228,8 +9542,8 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
 
           <LockedSectionOverlay
             isUnlocked={isUnlocked}
-            title="Entnahme & Rente freischalten"
-            description="Entnahme-Check, Coast / Barista / Full FIRE, Zwei-Phasen-Rentenlücken-Rechner, 3-Töpfe-Puffer und Reihenfolge-Risiko-Labor sind im 1:1 Mentoring freigeschaltet."
+            title="Vom aufgebauten Kapital sicher leben"
+            description="Wann reicht dein Vermögen für weniger Arbeitszeit oder den Ruhestand — und wie groß bleibt die Rentenlücke? Hier planst du deinen Sicherheitspuffer in drei Töpfen und prüfst, wie ein früher Rücksetzer auf deine Entnahme wirkt."
             onOpenAudit={onOpenAudit}
             onOpenCodeModal={handleOpenCodeModal}
             className="space-y-6"
@@ -9238,7 +9552,11 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
               age={state.age}
               monthlyNet={state.monthlyNet}
               monthlyFixed={state.monthlyFixed}
-              startCapital={state.startCapital}
+              startCapital={financialProjStartEuro}
+              totalDebtsEuro={wealthAgg.totalDebts}
+              nonMortgageDebtsEuro={nonMortgageDebtsEuro}
+              immobilieEuro={wealthAgg.currentImmobilieEuro}
+              netWorthEuro={wealthAgg.netWorth}
               monthlySavings={state.monthlySavings}
               targetCapital={state.targetCapital}
               weightedPlanReturn={weightedPlanReturn}
@@ -9301,15 +9619,19 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
         {/* ======================== TAB 10 (MODUL) · STEUERN & FIFO (gesperrt im Vorschau-Modus) ======================== */}
         <section
           aria-hidden={!isTabVisible('steuern')}
-          className={`wb-print-block space-y-6 ${isTabVisible('steuern') ? 'block' : 'wb-tab-hidden'}`}
+          className={`wb-print-block space-y-6 ${isTabVisible('steuern') ? 'block yc-tab-enter' : 'wb-tab-hidden'}`}
         >
           {!isGuideDismissed && (
-            <FundamentGuideBanner tabId="steuern" onDismiss={handleDismissGuide} />
+            <FundamentGuideBanner
+              tabId="steuern"
+              defaultCollapsedMobile={!isUnlocked}
+              onDismiss={handleDismissGuide}
+            />
           )}
 
           <div className="space-y-1">
             <p className="wb-print-accent text-[10.5px] font-bold uppercase tracking-[0.22em] text-[#e0937a]">
-              10 · STEUERN &amp; FIFO
+              11 · STEUERN &amp; FIFO
             </p>
             <h2 className="wb-print-ink font-serif-elegant text-2xl sm:text-3xl font-bold text-[#efe7dd]">
               Wie du Steuern legal &amp; ruhig strukturierst
@@ -9319,14 +9641,6 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
             </p>
           </div>
 
-          <LockedSectionOverlay
-            isUnlocked={isUnlocked}
-            title="Steuern & FIFO freischalten"
-            description="Steuer-Check, FIFO-Depot-Splitting & Teildepotübertrag, Vorabpauschale-Planer, Freistellungsauftrag-Verteiler, Verlusttöpfe und Sonderregeln stehen im 1:1 Mentoring offen."
-            onOpenAudit={onOpenAudit}
-            onOpenCodeModal={handleOpenCodeModal}
-            className="space-y-6"
-          >
             {(() => {
               const etfItems = wealthItemsList.filter((it) => it.group === 'etfs');
               const etfStartCap = etfItems.reduce(
@@ -9356,6 +9670,10 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
 
               return (
                 <SteuernFifoTab
+                  isUnlocked={isUnlocked}
+                  LockedOverlay={LockedSectionOverlay}
+                  onOpenAudit={onOpenAudit}
+                  onOpenCodeModal={handleOpenCodeModal}
                   config={state.taxConfig ?? DEFAULT_TAX_CONFIG}
                   onChangeConfig={(next) =>
                     setState((prev) => {
@@ -9470,6 +9788,8 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                       state.vpAllowanceUsed ??
                       state.taxConfig?.usedPauschbetrag ??
                       0,
+                    vpEtfOverrides: state.vpEtfOverrides,
+                    vpAccountFsaByYear: state.vpAccountFsaByYear,
                   }}
                   onPatchVpState={(patch: Partial<VorabpauschaleState>) =>
                     setState((prev) => {
@@ -9511,6 +9831,18 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                       updatedAt: getLocalTodayIso(),
                     }))
                   }
+                  section23InputMode={state.section23InputMode ?? 'manual'}
+                  onChangeSection23InputMode={(next) =>
+                    updateState('section23InputMode', next)
+                  }
+                  section23TaxYear={
+                    state.section23TaxYear ??
+                    (Number(getLocalTodayIso().slice(0, 4)) ||
+                      new Date().getFullYear())
+                  }
+                  onChangeSection23TaxYear={(next) =>
+                    updateState('section23TaxYear', next)
+                  }
                   fundamentMonthlySavings={state.monthlySavings}
                   fundamentEtfAllocPct={clamp(Math.round(state.planAlloc?.etfs ?? 50), 0, 100)}
                   fundamentHorizonYears={fundamentYears}
@@ -9530,22 +9862,69 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                           accEtfValueEuro: portfolioAgg.accEtfValueEuro,
                           distEtfValueEuro: portfolioAgg.distEtfValueEuro,
                           expectedDistAnnualEuro:
-                            portfolioAgg.expectedDistEtfAnnualEuro > 0
-                              ? portfolioAgg.expectedDistEtfAnnualEuro
-                              : portfolioAgg.expectedAnnualDividendEuro,
+                            portfolioAgg.expectedDistEtfAnnualEuro,
                         }
                       : null
                   }
+                  portfolioState={activePortfolioState}
+                  trackerFifoPositions={activePortfolioState.positions
+                    .filter((p) => !p.isClosed && p.inputMode === 'units')
+                    .map((p) => {
+                      const asset = getCatalogAssetById(p.catalogId);
+                      const sum = computePositionLedgerSummary(
+                        p,
+                        activePortfolioState.transactions ?? [],
+                        activePortfolioState.fxUsdToEur,
+                        asset
+                      );
+                      if (
+                        !sum.hasKnownCostBasis ||
+                        sum.openLots.length === 0 ||
+                        sum.openUnits <= 0
+                      ) {
+                        return null;
+                      }
+                      const assetType: FifoLotAssetType =
+                        p.wealthGroup === 'krypto' || asset?.kind === 'crypto'
+                          ? 'crypto'
+                          : p.wealthGroup === 'etfs' ||
+                              asset?.kind === 'etf_ucits' ||
+                              asset?.kind === 'etf_us'
+                            ? 'etf'
+                            : 'stock';
+                      const label =
+                        asset?.ticker ??
+                        p.customTicker ??
+                        asset?.shortName ??
+                        p.customName ??
+                        'Position';
+                      return {
+                        positionId: p.id,
+                        label,
+                        assetType,
+                        currentPriceEur:
+                          sum.openUnits > 0
+                            ? sum.marketValueEur / sum.openUnits
+                            : 0,
+                        lots: sum.openLots.map((l, idx) => ({
+                          id: `dep-${p.id}-${idx}`,
+                          purchaseDate: l.purchaseDate,
+                          label: `Tranche ${idx + 1} (${l.purchaseDate.slice(0, 4)})`,
+                          quantity: Math.round(l.remainingQty * 10000) / 10000,
+                          buyPrice: Math.round(l.unitCostEur * 100) / 100,
+                        })),
+                      };
+                    })
+                    .filter((x): x is NonNullable<typeof x> => x !== null)}
                 />
               );
             })()}
-          </LockedSectionOverlay>
         </section>
 
         {/* ======================== TAB 11 (MODUL) · VERMÄCHTNIS & WERTE (gesperrt im Vorschau-Modus) ======================== */}
         <section
           aria-hidden={!isTabVisible('vermaechtnis')}
-          className={`wb-print-block space-y-6 ${isTabVisible('vermaechtnis') ? 'block' : 'wb-tab-hidden'}`}
+          className={`wb-print-block space-y-6 ${isTabVisible('vermaechtnis') ? 'block yc-tab-enter' : 'wb-tab-hidden'}`}
         >
           {!isGuideDismissed && (
             <FundamentGuideBanner tabId="vermaechtnis" onDismiss={handleDismissGuide} />
@@ -9553,7 +9932,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
 
           <div className="space-y-1">
             <p className="wb-print-accent text-[10.5px] font-bold uppercase tracking-[0.22em] text-[#e0937a]">
-              11 · VERMÄCHTNIS &amp; WERTE
+              12 · VERMÄCHTNIS &amp; WERTE
             </p>
             <h2 className="wb-print-ink font-serif-elegant text-2xl sm:text-3xl font-bold text-[#efe7dd]">
               Werte für Generationen – über dich hinaus
@@ -9565,8 +9944,8 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
 
           <LockedSectionOverlay
             isUnlocked={isUnlocked}
-            title="Vermächtnis & Notfall-Ordner freischalten"
-            description="3-Generationen-Hebel, PDF-fähiger Notfall-Ordner sowie Schenkungs- und Erbschafts-Orientierung sind im 1:1 Mentoring freigeschaltet."
+            title="Vorsorge & Weitergabe über Generationen"
+            description="Im Ernstfall sollen Angehörige nicht erst nach Konten, Zugängen und Verträgen suchen müssen. Hier entstehen dein geordneter Notfall-Ordner, eine klare Orientierung zu Freibeträgen und der langfristige Blick über mehrere Generationen."
             onOpenAudit={onOpenAudit}
             onOpenCodeModal={handleOpenCodeModal}
             className="space-y-6"
@@ -9654,7 +10033,10 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                   fundamentName={state.name}
                   fundamentAge={state.age}
                   fundamentTargetAge={state.targetAge}
-                  fundamentStartCapital={Math.round(wealthAgg.grossAssets)}
+                  fundamentStartCapital={Math.round(financialProjStartEuro)}
+                  fundamentTotalDebtsEuro={Math.round(wealthAgg.totalDebts)}
+                  fundamentNonMortgageDebtsEuro={Math.round(nonMortgageDebtsEuro)}
+                  fundamentImmobilieEuro={Math.round(wealthAgg.currentImmobilieEuro)}
                   fundamentMonthlySavings={state.monthlySavings}
                   fundamentReturnPct={weightedPlanReturn}
                   fundamentLiquidEuro={Math.round(liquidityCapitalEuro)}
@@ -9663,7 +10045,15 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                   fundamentDebtsEuro={Math.round(wealthAgg.totalDebts)}
                   trackerRealGainSharePct={
                     hasTrackerKnownCostBasis
-                      ? Math.round(portfolioAgg.unrealizedGainSharePct)
+                      ? Math.round(
+                          portfolioAgg.latentTaxSummary.etfGainSharePct ??
+                            portfolioAgg.unrealizedGainSharePct
+                        )
+                      : null
+                  }
+                  trackerLatentTaxSummary={
+                    portfolioAgg.latentTaxSummary.buckets.length > 0
+                      ? portfolioAgg.latentTaxSummary
                       : null
                   }
                   onNavigateTab={(tab) => handleSelectTab(tab)}
@@ -9677,15 +10067,15 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
         {/* ======================== TAB 12 · REGELN & AUDIT (komplett gesperrt im Vorschau-Modus) ======================== */}
         <section
           aria-hidden={!isTabVisible('regeln')}
-          className={`wb-print-block space-y-6 ${isTabVisible('regeln') ? 'block' : 'wb-tab-hidden'}`}
+          className={`wb-print-block space-y-6 ${isTabVisible('regeln') ? 'block yc-tab-enter' : 'wb-tab-hidden'}`}
         >
           <div className="hidden wb-print-section-title border-b border-[#d4ccc3] pb-2 mb-4">
             <h2 className="font-serif-elegant text-2xl font-bold text-[#1a1a1a]">
-              12 · Regeln &amp; Audit – Anlagestrategie (IPS), Investment-Manifest &amp; 16-Modul-Checkliste
+              13 · Regeln &amp; Audit – Anlagestrategie (IPS), Investment-Manifest &amp; 16-Modul-Checkliste
             </h2>
           </div>
 
-          {!isGuideDismissed && (
+          {isUnlocked && !isGuideDismissed && (
             <FundamentGuideBanner tabId="regeln" onDismiss={handleDismissGuide} />
           )}
 
@@ -9852,7 +10242,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                 onNavigateTab={(tab) => handleSelectTab(tab)}
                 onNavigateToBackup={() => {
                   setActiveTab('fundament');
-                  activateMobileZone('fundament-zone-4', { tabKey: 'fundament' });
+                  activateMobileZone('fundament-zone-3', { tabKey: 'fundament' });
                   window.setTimeout(() => {
                     const el = document.getElementById('fundament-backup-zone');
                     if (el) {
@@ -9925,7 +10315,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                   <span className="hidden lg:inline">Vorheriger Bereich</span>
                 </span>
                 <span className="block truncate font-semibold text-[#efe7dd]">
-                  {prevModule.desktopLabel}
+                  {prevModuleLabel}
                 </span>
               </span>
             </button>
@@ -9969,7 +10359,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                         : 'font-semibold text-[#efe7dd]'
                     }`}
                   >
-                    {nextModule.desktopLabel}
+                    {nextModuleLabel}
                   </span>
                 </span>
                 <ArrowRight
@@ -10054,7 +10444,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
               Mentoring-Zugang
             </h3>
             <p className="mt-1.5 text-xs sm:text-sm leading-relaxed text-[#efe7dd]/75">
-              Zugangscode aus deinem Mentoring-Willkommens-Brief – damit schaltest du Checklisten, Audit-Protokoll, Notizen und den PDF-Export frei.
+              Gib deinen Zugangscode aus dem Mentoring-Willkommensbrief ein. Damit öffnen sich die vertieften Planungs-, Risiko-, Steuer- und Regelbereiche (05, 07&nbsp;Zone&nbsp;03, 08–10, 11&nbsp;FIFO&nbsp;&amp;&nbsp;§&nbsp;23, 12, 13) inklusive 16-Modul-Checkliste und Notfall-Ordner.
             </p>
 
             <form onSubmit={handleUnlockSubmit} className="mt-5 space-y-3.5">
@@ -10129,7 +10519,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
               PDF-Export im Mentoring
             </h3>
             <p className="mt-2 text-xs sm:text-sm leading-relaxed text-[#efe7dd]/75">
-              Der saubere Handout-Export mit Manifest, Dossier, allen 12 Bereichen, Checklisten und Notizen ist für Teilnehmer des 1:1 Mentorings reserviert.
+              Der vollständige Handout-Export mit Manifest, Dossier, allen 13 Bereichen, Checklisten und Notizen ist für Teilnehmer des Mentorings reserviert.
             </p>
             <div className="mt-5 flex flex-col gap-2.5">
               <button
@@ -10162,15 +10552,16 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
           isMobileNavOpen
             ? 'alle'
             : activeTab === 'fundament'
-              ? activeFundamentZone === 'fundament-zone-2'
+              ? 'fundament'
+              : activeTab === 'depot'
                 ? 'depot'
-                : 'fundament'
-              : activeTab === 'projektion'
-                ? 'projektion'
-                : activeTab === 'stellschrauben'
-                  ? 'stellschrauben'
-                  : 'alle'
+                : activeTab === 'projektion'
+                  ? 'projektion'
+                  : activeTab === 'stellschrauben'
+                    ? 'stellschrauben'
+                    : 'alle'
         }
+        totalCount={ENABLED_MODULES.length}
         onSelectFundament={() => {
           setIsMobileNavOpen(false);
           const alreadyOnFundament = activeTab === 'fundament';
@@ -10187,12 +10578,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
         }}
         onSelectDepot={() => {
           setIsMobileNavOpen(false);
-          handleSelectTab('fundament', { zoneId: 'fundament-zone-2', skipScroll: true });
-          const el = document.getElementById('fundament-zones-start') ?? document.getElementById('fundament-zone-2');
-          if (el) {
-            const y = Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY - 72));
-            window.scrollTo({ top: y, behavior: 'smooth' });
-          }
+          handleSelectTab('depot');
         }}
         onSelectProjektion={() => {
           setIsMobileNavOpen(false);
@@ -10205,8 +10591,63 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
         onToggleDrawer={() => setIsMobileNavOpen((prev) => !prev)}
       />
 
-      {/* Dediziertes Quiet-Luxury Executive-Finanz-Dossier (8–12 A4-Seiten, nur unter @media print aktiv) */}
-      {isUnlocked && <PrintDossierView data={dossierPrintData} />}
+      {/* Vereintes lokales Backup-Modal (.json Export / Vorschau / Undo) */}
+      <DataBackupModal
+        isOpen={isBackupModalOpen}
+        initialMode={backupModalMode}
+        lastBackupDate={state.lastBackupDate ?? null}
+        hasUserData={
+          activePortfolioState.positions.length > 0 ||
+          (state.snapshots?.length ?? 0) > 0 ||
+          state.monthlyNet !== DEFAULT_STATE.monthlyNet
+        }
+        onClose={() => setIsBackupModalOpen(false)}
+        onExportBackup={handleExportBackup}
+        onPreviewImport={handlePreviewBackupImport}
+        onApplyImport={handleApplyBackupImport}
+        onOpenSelectiveReset={() => setIsResetModalOpen(true)}
+      />
+
+      {/* Selektives „Bereiche zurücksetzen“-Sicherheits-Modal (Portal, z-[120] über BackupModal) */}
+      <SelectiveResetModal
+        isOpen={isResetModalOpen}
+        sections={resetSections}
+        onClose={() => setIsResetModalOpen(false)}
+        onConfirmReset={handleConfirmSelectiveReset}
+      />
+
+      {/* Globale Schnellsuche (Strg+K / Cmd+K) */}
+      <CommandPalette
+        isOpen={isCommandPaletteOpen}
+        onClose={() => setIsCommandPaletteOpen(false)}
+        isPrivate={isPrivate}
+        positions={activePortfolioState.positions}
+        accounts={activePortfolioState.accounts}
+        onSelectTab={(tabId) => handleSelectTab(tabId)}
+        onAddPosition={(catalogAsset) => {
+          handleSelectTab('depot');
+          setPaletteAddAsset(catalogAsset ?? null);
+          setPaletteAddNonce((n) => n + 1);
+        }}
+        onRefreshQuotes={() => {
+          handleSelectTab('depot');
+          setPaletteRefreshNonce((n) => n + 1);
+        }}
+        onTogglePrivacy={togglePrivacy}
+        onExportBackup={handleExportBackup}
+        onOpenBackupImport={() => handleOpenBackupModal('import')}
+        onOpenInstallApp={() => openInstallAppGuide()}
+        onOpenPosition={(positionId) => {
+          handleSelectTab('depot');
+          setPaletteOpenPosId(positionId);
+          setPaletteOpenPosNonce((n) => n + 1);
+        }}
+      />
+
+      {/* Dediziertes Quiet-Luxury Executive-Finanz-Dossier (8–12 A4-Seiten freigeschaltet / Vorschau-Ausgabe nur offene Bereiche) */}
+      {(isUnlocked || PREVIEW_FEATURES.pdfExportOpen) && (
+        <PrintDossierView data={dossierPrintData} />
+      )}
     </div>
   );
 };

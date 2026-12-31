@@ -12,6 +12,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import type { DashboardTabId } from './dashboardConfig';
+import type { PortfolioState } from './portfolio/types';
 import { InfoTooltip } from './InfoTooltip';
 import { ZoneHeader } from './ZoneHeading';
 import { SyncBadge } from './SyncBadge';
@@ -70,6 +71,7 @@ import type {
   FifoViewMode,
   FifoLotAssetType,
   FifoLotItem,
+  TrackerFifoPositionBridge,
 } from './LotFifoCalculator';
 import { PortfolioMixFifoPanel } from './PortfolioMixFifoPanel';
 import type { FifoMixMode, FifoMixOrder } from './PortfolioMixFifoPanel';
@@ -150,11 +152,29 @@ export interface SteuernFifoTabProps {
   fundamentFreeTaxChecked?: boolean;
   onNavigateTab?: (tab: DashboardTabId) => void;
   onJumpToRegeln?: () => void;
+  isUnlocked?: boolean;
+  LockedOverlay?: React.ComponentType<{
+    isUnlocked: boolean;
+    title: string;
+    description: string;
+    onOpenAudit: () => void;
+    onOpenCodeModal: () => void;
+    children: React.ReactNode;
+    className?: string;
+  }>;
+  onOpenAudit?: () => void;
+  onOpenCodeModal?: () => void;
   trackerTaxBridge?: {
     accEtfValueEuro: number;
     distEtfValueEuro: number;
     expectedDistAnnualEuro: number;
   } | null;
+  trackerFifoPositions?: readonly TrackerFifoPositionBridge[];
+  portfolioState?: PortfolioState;
+  section23InputMode?: 'manual' | 'depot';
+  onChangeSection23InputMode?: (next: 'manual' | 'depot') => void;
+  section23TaxYear?: number;
+  onChangeSection23TaxYear?: (next: number) => void;
 }
 
 const clamp = (v: number, min: number, max: number): number =>
@@ -462,7 +482,17 @@ export const SteuernFifoTab: React.FC<SteuernFifoTabProps> = ({
   fundamentCryptoEuro = 3_000,
   fundamentFreeTaxChecked = false,
   onNavigateTab,
+  isUnlocked = true,
+  LockedOverlay,
+  onOpenAudit,
+  onOpenCodeModal,
   trackerTaxBridge = null,
+  trackerFifoPositions = [],
+  portfolioState,
+  section23InputMode = 'manual',
+  onChangeSection23InputMode,
+  section23TaxYear,
+  onChangeSection23TaxYear,
 }) => {
   const [openCheckId, setOpenCheckId] = useState<string | null>(null);
   const [hoveredYearNum, setHoveredYearNum] = useState<number | null>(null);
@@ -952,7 +982,8 @@ export const SteuernFifoTab: React.FC<SteuernFifoTabProps> = ({
         fundamentEtfStartCapital,
         activeKiStPct,
         fundamentEtfMonthlySavings,
-        fundamentEtfReturnPct
+        fundamentEtfReturnPct,
+        portfolioState
       ),
     [
       effectiveVpState,
@@ -960,6 +991,7 @@ export const SteuernFifoTab: React.FC<SteuernFifoTabProps> = ({
       activeKiStPct,
       fundamentEtfMonthlySavings,
       fundamentEtfReturnPct,
+      portfolioState,
     ]
   );
 
@@ -970,7 +1002,8 @@ export const SteuernFifoTab: React.FC<SteuernFifoTabProps> = ({
         fundamentEtfStartCapital,
         activeKiStPct,
         fundamentEtfMonthlySavings,
-        fundamentEtfReturnPct
+        fundamentEtfReturnPct,
+        portfolioState
       ),
     [
       effectiveVpState,
@@ -978,6 +1011,7 @@ export const SteuernFifoTab: React.FC<SteuernFifoTabProps> = ({
       activeKiStPct,
       fundamentEtfMonthlySavings,
       fundamentEtfReturnPct,
+      portfolioState,
     ]
   );
 
@@ -1036,14 +1070,20 @@ export const SteuernFifoTab: React.FC<SteuernFifoTabProps> = ({
             title: 'Vorabpauschale (2026)',
             valueText: 'Gedeckt ✓',
             status: 'positive',
-            detail: `Mit dem BMF-Basiszins 2026 (3,20\u00a0%) beträgt die steuerpflichtige Vorabpauschale für ${formatEuro(vorabSim2026.effectiveBasisCapitalEuro)} ETF-Basis nach ${vorabSim2026.tfsPct}\u00a0% Teilfreistellung ca. ${formatEuro(vorabSim2026.afterTfsEuro)}. Dein freier Sparer-Pauschbetrag (${formatEuro(vorabSim2026.freeAllowanceEuro)}) deckt dies komplett ab – kein Cash-Einzug nötig.`,
+            detail:
+              effectiveVpState.vpInputMode === 'depot'
+                ? `Einzelberechnung aus 02 Depot (BMF-Basiszins 2026: 3,20\u00a0%): nach Teilfreistellung insgesamt ca. ${formatEuro(vorabSim2026.afterTfsEuro)} — durch deinen freien Sparer-Pauschbetrag (${formatEuro(vorabSim2026.freeAllowanceEuro)}) vollständig gedeckt.`
+                : `Mit dem BMF-Basiszins 2026 (3,20\u00a0%) beträgt die steuerpflichtige Vorabpauschale für ${formatEuro(vorabSim2026.effectiveBasisCapitalEuro)} ETF-Basis nach ${vorabSim2026.tfsPct}\u00a0% Teilfreistellung ca. ${formatEuro(vorabSim2026.afterTfsEuro)}. Dein freier Sparer-Pauschbetrag (${formatEuro(vorabSim2026.freeAllowanceEuro)}) deckt dies komplett ab – kein Cash-Einzug nötig.`,
           }
         : {
             id: 'vorab2026',
             title: 'Vorabpauschale (2026)',
             valueText: `Cash-Bedarf: ca. ${formatEuro(vorabCash2026)}`,
             status: 'hint',
-            detail: `Bei ${formatEuro(vorabSim2026.effectiveBasisCapitalEuro)} ETF-Basis und 3,20\u00a0% BMF-Basiszins (2026) übersteigt die Vorabpauschale deinen freien Pauschbetrag. Halte Anfang Januar ca. ${formatEuro(vorabCash2026)} auf dem Verrechnungskonto bereit.`,
+            detail:
+              effectiveVpState.vpInputMode === 'depot'
+                ? `Einzelberechnung aus 02 Depot (BMF-Basiszins 2026: 3,20\u00a0%): die steuerpflichtigen Vorabpauschalen übersteigen den angerechneten Pauschbetrag. Halte Anfang Januar ca. ${formatEuro(vorabCash2026)} auf den Verrechnungskonten bereit.`
+                : `Bei ${formatEuro(vorabSim2026.effectiveBasisCapitalEuro)} ETF-Basis und 3,20\u00a0% BMF-Basiszins (2026) übersteigt die Vorabpauschale deinen freien Pauschbetrag. Halte Anfang Januar ca. ${formatEuro(vorabCash2026)} auf dem Verrechnungskonto bereit.`,
           };
 
     // Ampel 3: Pauschbetrag (verteilt / frei vs. Über-/Unterverteilung aus Zone 02 & 03)
@@ -1242,7 +1282,7 @@ export const SteuernFifoTab: React.FC<SteuernFifoTabProps> = ({
     <div className="space-y-7">
       <div className="hidden wb-print-section-title border-b border-[#d4ccc3] pb-2 mb-4">
         <h2 className="font-serif-elegant text-2xl font-bold text-[#1a1a1a]">
-          10 · Steuern &amp; FIFO – Verkaufs-Reihenfolge &amp; Vorabpauschale
+          11 · Steuern &amp; FIFO – Verkaufs-Reihenfolge &amp; Vorabpauschale
         </h2>
       </div>
 
@@ -1252,7 +1292,7 @@ export const SteuernFifoTab: React.FC<SteuernFifoTabProps> = ({
       />
 
       {/* ======================== STEUER-CHECK (5 LIVE-AMPELN) ======================== */}
-      {(() => {
+      {isUnlocked && (() => {
         const steuerCheckStatus = getCheckStatusMeta(okCount, checkItems.length);
         return (
       <MobileCollapsibleCheckCard
@@ -1318,12 +1358,12 @@ export const SteuernFifoTab: React.FC<SteuernFifoTabProps> = ({
                   }
                   className="flex min-h-[54px] w-full items-start justify-between gap-2 p-3 text-left cursor-pointer"
                 >
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex items-center gap-1.5">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-start gap-1.5">
                       <span
-                        className={`h-2 w-2 shrink-0 rounded-full ${tokens.dot}`}
+                        className={`mt-1 h-2 w-2 shrink-0 rounded-full ${tokens.dot}`}
                       />
-                      <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[#efe7dd]/70 break-words">
+                      <span className="min-w-0 flex-1 text-[10px] xl:text-[10.5px] font-semibold uppercase tracking-[0.04em] xl:tracking-wider text-[#efe7dd]/70 break-words leading-tight">
                         {item.title}
                       </span>
                     </div>
@@ -1334,7 +1374,7 @@ export const SteuernFifoTab: React.FC<SteuernFifoTabProps> = ({
                     </p>
                   </div>
                   <ChevronDown
-                    className={`mt-0.5 h-4 w-4 shrink-0 text-[#efe7dd]/50 transition-transform ${
+                    className={`mt-0.5 ml-1 h-4 w-4 shrink-0 text-[#efe7dd]/50 transition-transform ${
                       isOpen ? 'rotate-180 text-[#e0937a]' : ''
                     }`}
                   />
@@ -1358,6 +1398,9 @@ export const SteuernFifoTab: React.FC<SteuernFifoTabProps> = ({
       <MobileZonePanel zoneId="steuern-zone-01" className="space-y-7 pb-6 lg:pb-0 print:pb-0">
       <ZoneHeader id="steuern-zone-01" num="01" title="FIFO-Depot-Splitting & Teildepotübertrag" className="scroll-mt-24 pt-1" />
 
+      {(() => {
+        const zone01Content = (
+          <div className="space-y-7">
       {/* ======================== ZONE 01 · MODUS-UMSCHALTER ======================== */}
       <div className={`wb-no-print ${SURFACE_CONTROL} p-1.5 lg:p-2`}>
         <div
@@ -1405,6 +1448,7 @@ export const SteuernFifoTab: React.FC<SteuernFifoTabProps> = ({
           transferOldestQty={activeLotTransferQty}
           kistPct={activeKiStPct}
           cryptoTaxRatePct={activeCryptoTaxRatePct}
+          trackerFifoPositions={trackerFifoPositions}
           onPatchState={(patch) => patchFifo(patch)}
           onChangeKiSt={handleSetKiSt}
           onSummaryChange={handleLotSummaryChange}
@@ -1879,7 +1923,7 @@ export const SteuernFifoTab: React.FC<SteuernFifoTabProps> = ({
                           mode="sync"
                           sourceLabel="01 Fundament → Basisdaten"
                           valuePreview={`${activeKiStPct}\u00a0%`}
-                          detail="Steuert zentral Abgeltungsteuer inkl. Soli & KiSt für alle Rechner in Tab 10."
+                          detail="Steuert zentral Abgeltungsteuer inkl. Soli & KiSt für alle Rechner in Tab 11."
                         />
                       </span>
                       <InfoTooltip
@@ -3446,7 +3490,7 @@ export const SteuernFifoTab: React.FC<SteuernFifoTabProps> = ({
       )}
 
       {/* ======================== ZONE 02 · VORABPAUSCHALE & CASH-BEDARF ======================== */}
-      {activeViewMode === 'lots' ? (
+      {isUnlocked && (activeViewMode === 'lots' ? (
         <MobileStickyResultBar
           key="sticky-zone-01-lots"
           visibleInZoneId="steuern-zone-01"
@@ -3473,7 +3517,25 @@ export const SteuernFifoTab: React.FC<SteuernFifoTabProps> = ({
           actionLabel="Balken ↓"
           onAction={() => scrollToZoneWithOffset('fifo-tranche-chart')}
         />
-      )}
+      ))}
+          </div>
+        );
+        if (!isUnlocked && LockedOverlay && onOpenAudit && onOpenCodeModal) {
+          return (
+            <LockedOverlay
+              isUnlocked={false}
+              title="Verkaufs-Reihenfolge klug steuern"
+              description="Beim Verkaufen werden sonst zuerst deine ältesten Anteile mit dem größten Gewinn verkauft. Hier vergleichst du mehrere Töpfe und Teilüberträge, um unnötige frühe Steuerabzüge nach hinten zu verschieben."
+              onOpenAudit={onOpenAudit}
+              onOpenCodeModal={onOpenCodeModal}
+              className="space-y-6"
+            >
+              {zone01Content}
+            </LockedOverlay>
+          );
+        }
+        return zone01Content;
+      })()}
       </MobileZonePanel>
 
       <MobileZonePanel zoneId="steuern-zone-02" className="space-y-7 pb-6 lg:pb-0 print:pb-0">
@@ -3496,22 +3558,20 @@ export const SteuernFifoTab: React.FC<SteuernFifoTabProps> = ({
             </strong>
             ).
           </span>
-          {trackerTaxBridge.accEtfValueEuro > 0 && (
-            <button
-              type="button"
-              onClick={() =>
-                handlePatchVp({
-                  vpInputMode: 'manual',
-                  vpUseFundamentEtf: false,
-                  vpEtfValue: Math.round(trackerTaxBridge.accEtfValueEuro),
-                  vpDistributionsEuro: 0,
-                })
-              }
-              className="inline-flex min-h-[44px] sm:min-h-[36px] shrink-0 self-start sm:self-auto items-center gap-1.5 rounded-xl border border-[#e0937a]/45 bg-[#e0937a]/[0.14] px-3.5 text-xs font-semibold text-[#efe7dd] hover:bg-[#e0937a] hover:text-[#141414] transition cursor-pointer whitespace-nowrap"
-            >
-              <span>Acc-Wert in Vorabpauschale testen</span>
-            </button>
-          )}
+          {trackerTaxBridge.accEtfValueEuro > 0 &&
+            effectiveVpState.vpInputMode !== 'depot' && (
+              <button
+                type="button"
+                onClick={() =>
+                  handlePatchVp({
+                    vpInputMode: 'depot',
+                  })
+                }
+                className="inline-flex min-h-[44px] sm:min-h-[36px] shrink-0 self-start sm:self-auto items-center gap-1.5 rounded-xl border border-[#e0937a]/45 bg-[#e0937a]/[0.14] px-3.5 text-xs font-semibold text-[#efe7dd] hover:bg-[#e0937a] hover:text-[#141414] transition cursor-pointer whitespace-nowrap"
+              >
+                <span>Je ETF in Vorabpauschale öffnen</span>
+              </button>
+            )}
         </div>
       )}
 
@@ -3532,6 +3592,10 @@ export const SteuernFifoTab: React.FC<SteuernFifoTabProps> = ({
         fundamentEtfAllocPct={fundamentEtfAllocPct}
         fundamentEtfReturnPct={fundamentEtfReturnPct}
         onJumpToZone03={() => scrollToZoneWithOffset('steuern-zone-03')}
+        portfolioState={portfolioState}
+        onNavigateToDepot={
+          onNavigateTab ? () => onNavigateTab('depot') : undefined
+        }
       />
       </MobileCollapsibleSection>
       <MobileStickyResultBar
@@ -3560,6 +3624,8 @@ export const SteuernFifoTab: React.FC<SteuernFifoTabProps> = ({
       {/* ======================== ZONE 03 · FREISTELLUNGSAUFTRAG, VERLUSTTÖPFE & SONDERREGELN ======================== */}
       <ZoneHeader id="steuern-zone-03" num="03" title="Freistellungsauftrag, Verlusttöpfe & Sonderregeln" className="scroll-mt-24 pt-2" />
 
+      {(() => {
+        const zone03Content = (
       <MobileCollapsibleSection
         id="steuern-pots-mobile"
         eyebrow="03 · FREIBETRAG & TÖPFE"
@@ -3578,8 +3644,30 @@ export const SteuernFifoTab: React.FC<SteuernFifoTabProps> = ({
         rulesState={effectiveRulesState}
         onPatchRulesState={(patch) => onPatchRulesState?.(patch)}
         onNavigateTab={onNavigateTab}
+        portfolioState={portfolioState}
+        section23InputMode={section23InputMode}
+        onChangeSection23InputMode={onChangeSection23InputMode}
+        section23TaxYear={section23TaxYear}
+        onChangeSection23TaxYear={onChangeSection23TaxYear}
       />
       </MobileCollapsibleSection>
+        );
+        if (!isUnlocked && LockedOverlay && onOpenAudit && onOpenCodeModal) {
+          return (
+            <LockedOverlay
+              isUnlocked={false}
+              title="Freibeträge, Verluste & Jahresfrist im Griff"
+              description="Verschenkter Freibetrag oder falsche Zuordnung kosten jedes Jahr bares Geld. Hier verteilst du deinen Pauschbetrag auf alle Banken, trennst Verlusttöpfe sauber und prüfst die 1-Jahres-Frist bei Krypto und Gold."
+              onOpenAudit={onOpenAudit}
+              onOpenCodeModal={onOpenCodeModal}
+              className="space-y-6"
+            >
+              {zone03Content}
+            </LockedOverlay>
+          );
+        }
+        return zone03Content;
+      })()}
       </MobileZonePanel>
       <MobileZoneFooterNav tabTitle="Steuern & FIFO" />
     </div>

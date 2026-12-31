@@ -694,7 +694,7 @@ const EU_STOCK_SEEDS: EuStockSeed[] = [
     sectorKey: 'healthcare',
     distPolicy: 'dist',
     dividendMonths: [3],
-    typicalEarningsMonths: [1, 4, 7, 10],
+    typicalEarningsMonths: [2, 4, 7, 10],
     aliases: ['novartis'],
   },
   {

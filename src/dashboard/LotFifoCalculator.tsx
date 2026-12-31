@@ -722,6 +722,14 @@ const runLotScenario = (
   };
 };
 
+export interface TrackerFifoPositionBridge {
+  positionId: string;
+  label: string;
+  assetType: FifoLotAssetType;
+  currentPriceEur: number;
+  lots: FifoLotItem[];
+}
+
 export interface LotFifoCalculatorProps {
   assetType: FifoLotAssetType;
   lots: FifoLotItem[];
@@ -730,6 +738,7 @@ export interface LotFifoCalculatorProps {
   transferOldestQty: number;
   kistPct: LotKiStPct;
   cryptoTaxRatePct: number;
+  trackerFifoPositions?: readonly TrackerFifoPositionBridge[];
   onPatchState: (patch: {
     fifoLotAssetType?: FifoLotAssetType;
     fifoLots?: FifoLotItem[];
@@ -750,6 +759,7 @@ export const LotFifoCalculator: React.FC<LotFifoCalculatorProps> = ({
   transferOldestQty,
   kistPct,
   cryptoTaxRatePct,
+  trackerFifoPositions = [],
   onPatchState,
   onChangeKiSt,
   onSummaryChange,
@@ -975,6 +985,36 @@ export const LotFifoCalculator: React.FC<LotFifoCalculatorProps> = ({
           </div>
 
           <div className="wb-no-print flex flex-wrap items-center gap-2 shrink-0">
+            {trackerFifoPositions.length > 0 && (
+              <select
+                aria-label="Echte FIFO-Tranchen aus 02 Depot laden"
+                defaultValue=""
+                onChange={(e) => {
+                  const chosen = trackerFifoPositions.find(
+                    (p) => p.positionId === e.target.value
+                  );
+                  if (!chosen || chosen.lots.length === 0) return;
+                  const totalQty = chosen.lots.reduce((s, l) => s + l.quantity, 0);
+                  onPatchState({
+                    fifoLotAssetType: chosen.assetType,
+                    fifoLots: chosen.lots.slice(0, MAX_FIFO_LOTS).map((l) => ({ ...l })),
+                    fifoCurrentPrice: Math.max(0.01, Math.round(chosen.currentPriceEur * 100) / 100),
+                    fifoSellQty: Math.round(totalQty * 50) / 100,
+                    fifoTransferOldestQty: 0,
+                  });
+                  setPinnedLotId(null);
+                  e.target.value = '';
+                }}
+                className="min-h-[44px] max-w-[230px] rounded-xl border border-[#e0937a]/40 bg-[#141211] px-3 text-xs font-semibold text-[#efe7dd] outline-none focus:border-[#e0937a] cursor-pointer"
+              >
+                <option value="">Aus 02 Depot laden…</option>
+                {trackerFifoPositions.map((p) => (
+                  <option key={p.positionId} value={p.positionId}>
+                    {p.label} ({p.lots.length})
+                  </option>
+                ))}
+              </select>
+            )}
             <button
               type="button"
               onClick={() => handleLoadPreset(assetType)}
@@ -1298,9 +1338,9 @@ export const LotFifoCalculator: React.FC<LotFifoCalculatorProps> = ({
                       <span>Kirchensteuer</span>
                       <SyncBadge
                         mode="sync"
-                        sourceLabel="10 Steuern & FIFO → Zone 01"
+                        sourceLabel="11 Steuern & FIFO → Zone 01"
                         valuePreview={`${kistPct}\u00a0%`}
-                        detail="Synchron für alle Steuer-Rechner in Tab 10."
+                        detail="Synchron für alle Steuer-Rechner in Tab 11."
                       />
                     </span>
                     <InfoTooltip

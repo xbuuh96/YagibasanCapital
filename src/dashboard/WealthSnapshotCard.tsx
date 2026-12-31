@@ -21,6 +21,7 @@ export interface WealthSnapshotCardProps {
   onDeleteSnapshot: (date: string) => void;
   onExportBackup: () => void;
   onImportBackup: (rawJson: string) => { ok: boolean; message: string };
+  onOpenBackupModal?: (mode?: 'overview' | 'import') => void;
 }
 
 const formatEuro = (value: number): string =>
@@ -50,6 +51,7 @@ export const WealthSnapshotCard: React.FC<WealthSnapshotCardProps> = ({
   onDeleteSnapshot,
   onExportBackup,
   onImportBackup,
+  onOpenBackupModal,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [feedback, setFeedback] = useState<{ tone: 'ok' | 'warn'; text: string } | null>(null);
@@ -363,7 +365,13 @@ export const WealthSnapshotCard: React.FC<WealthSnapshotCardProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => fileInputRef.current?.click()}
+            onClick={() => {
+              if (onOpenBackupModal) {
+                onOpenBackupModal('import');
+              } else {
+                fileInputRef.current?.click();
+              }
+            }}
             className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-[#101010] px-3 text-xs font-medium text-[#efe7dd] hover:border-[#e0937a]/50 hover:text-[#e0937a] transition cursor-pointer whitespace-nowrap"
           >
             <Upload className="h-3.5 w-3.5 shrink-0 text-[#e0937a]" />

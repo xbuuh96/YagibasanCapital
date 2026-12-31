@@ -1,15 +1,17 @@
 import React from "react";
-import { MapPin, Mail, Phone } from "lucide-react";
+import { MapPin, Mail, Phone, Smartphone } from "lucide-react";
 
 export interface SiteFooterProps {
   onBeforeLegalNavigate?: () => void;
   onOpenCookieSettings: (e: React.MouseEvent<HTMLButtonElement>) => void;
+  onOpenInstallApp?: () => void;
   className?: string;
 }
 
 export const SiteFooter: React.FC<SiteFooterProps> = ({
   onBeforeLegalNavigate,
   onOpenCookieSettings,
+  onOpenInstallApp,
   className = "",
 }) => {
   return (
@@ -99,6 +101,16 @@ export const SiteFooter: React.FC<SiteFooterProps> = ({
             >
               Cookie-Einstellungen
             </button>
+            {onOpenInstallApp && (
+              <button
+                type="button"
+                onClick={onOpenInstallApp}
+                className="inline-flex items-center gap-1.5 text-gray-400 text-sm sm:text-base font-light hover:text-[#e0937a] md:hover:translate-x-1 transition-all cursor-pointer bg-transparent border-0 p-0 text-center md:text-left"
+              >
+                <Smartphone className="w-3.5 h-3.5 shrink-0 text-[#e0937a]/85" />
+                <span>Als App nutzen</span>
+              </button>
+            )}
           </div>
           <div className="flex flex-col gap-3 sm:gap-4 text-center md:text-left items-center md:items-start">
             <h4 className="text-[#efe7dd] font-semibold text-base sm:text-lg mb-1 sm:mb-2 border-b border-[#e0937a]/30 pb-2 inline-block w-fit">

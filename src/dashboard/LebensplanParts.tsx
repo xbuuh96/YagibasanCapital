@@ -119,7 +119,6 @@ export const eventStartMonthOffset = (ev: LifeEvent, currentAge: number): number
 };
 
 export const eventCalendarLabel = (ev: LifeEvent, currentAge: number): string => {
-  const [openMobile, setOpenMobile] = useState<boolean>(false);
   const baseYear = new Date().getFullYear();
   const sm = clamp(typeof ev.startMonth === 'number' ? ev.startMonth : 0, 0, 11);
   const calYear = baseYear + Math.round(ev.startAge - currentAge);

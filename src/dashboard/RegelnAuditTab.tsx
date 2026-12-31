@@ -866,7 +866,7 @@ export const RegelnAuditTab: React.FC<RegelnAuditTabProps> = ({
           : signals.retirePensionNetToday > 0
             ? `Rente ca. ${fmtEuro(signals.retirePensionNetToday)}/Mt.`
             : 'Noch offen',
-        missingText: 'Gesetzliche Rente oder GKV im Frühruhestand in Tab 09 ergänzen.',
+        missingText: 'Gesetzliche Rente oder GKV im Frühruhestand in Tab 10 ergänzen.',
         earned: pensionOrGkvScore,
         max: 20,
         status: pensionOrGkvScore === 20 ? 'ok' : 'open',
@@ -1221,7 +1221,7 @@ export const RegelnAuditTab: React.FC<RegelnAuditTabProps> = ({
         title: 'Yagibasan-Score',
         value: overallLabel,
         tone: overallTone,
-        detail: `Durchschnitt über alle 6 Säulen aus Tabs 01–11. Größtes Potenzial aktuell in „${weakestPillar.title}“ (${fmtPct(weakestPillar.score, 0)}).`,
+        detail: `Durchschnitt über alle 6 Säulen aus Tabs 01–12. Größtes Potenzial aktuell in „${weakestPillar.title}“ (${fmtPct(weakestPillar.score, 0)}).`,
         actionLabel: 'Zum 6-Säulen-Hexagon ↓',
         onAction: () => scrollToIdWithOffset('ips-hexagon-zone'),
       },
@@ -1336,7 +1336,7 @@ export const RegelnAuditTab: React.FC<RegelnAuditTabProps> = ({
       {/* Quiet-Luxury-Seitenkopf */}
       <div className="space-y-1">
         <p className="wb-print-accent text-[10.5px] font-bold uppercase tracking-[0.22em] text-[#e0937a]">
-          12 · REGELN &amp; AUDIT
+          13 · REGELN &amp; AUDIT
         </p>
         <h2 className="wb-print-ink font-serif-elegant text-2xl sm:text-3xl font-bold text-[#efe7dd]">
           Dein System im Überblick
@@ -1347,16 +1347,18 @@ export const RegelnAuditTab: React.FC<RegelnAuditTabProps> = ({
         </p>
       </div>
 
-      <MobileZoneJumpBar
-        ariaLabel="Abschnitte im Bereich Regeln & Audit"
-        zones={REGELN_MOBILE_ZONES}
-      />
+      {isUnlocked && (
+        <MobileZoneJumpBar
+          ariaLabel="Abschnitte im Bereich Regeln & Audit"
+          zones={REGELN_MOBILE_ZONES}
+        />
+      )}
 
-      {/* Audit-Check + Zone 01 (im Vorschau-Modus sauber gesperrt) */}
+      {/* Audit-Check + Zone 01 (im Vorschau-Modus sauber gesperrt wie 08 Stresstest — ohne Unter-Tabs/Footer-Nav) */}
       <LockedOverlay
         isUnlocked={isUnlocked}
-        title="Yagibasan-Score & Anlagestrategie (IPS) freischalten"
-        description="Yagibasan-Score über 6 Säulen, automatisches IPS-Regelblatt aus allen 12 Bereichen und deine druckbare A4-Urkunde sind im 1:1 Mentoring freigeschaltet."
+        title="Dein festes Regelwerk & Quartals-Check"
+        description="Gute Entscheidungen entstehen, bevor Hektik an der Börse ausbricht. Hier bündelst du deine persönlichen Leitplanken, deine 16-Modul-Checkliste, die ruhige Sparraten-Verteilung und dein 10-Minuten-Protokoll für jedes Quartal."
         onOpenAudit={onOpenAudit}
         onOpenCodeModal={onOpenCodeModal}
         className="space-y-6"
@@ -1377,7 +1379,7 @@ export const RegelnAuditTab: React.FC<RegelnAuditTabProps> = ({
               </h3>
               <InfoTooltip
                 title="Audit-Check (5 Live-Ampeln)"
-                text="Zeigt auf einen Blick den Yagibasan-Score über alle 12 Bereiche, dein Investment-Manifest, den Fortschritt der 16 Module, deine Quartals-Routine inkl. letztem Check-in und den Stand deiner lokalen Datensicherung."
+                text="Zeigt auf einen Blick den Yagibasan-Score über alle 13 Bereiche, dein Investment-Manifest, den Fortschritt der 16 Module, deine Quartals-Routine inkl. letztem Check-in und den Stand deiner lokalen Datensicherung."
               />
             </div>
 
@@ -1520,7 +1522,7 @@ export const RegelnAuditTab: React.FC<RegelnAuditTabProps> = ({
                     onClick={trackerXRayBridge.onJumpToXRay}
                     className="inline-flex min-h-[44px] sm:min-h-[36px] shrink-0 self-start sm:self-auto items-center gap-1.5 rounded-xl border border-[#e0937a]/45 bg-[#161312] px-3.5 text-xs font-semibold text-[#e0937a] hover:bg-[#e0937a] hover:text-[#141414] transition cursor-pointer whitespace-nowrap"
                   >
-                    <span>Zum Depot-X-Ray (Tab 01) →</span>
+                    <span>Zum Depot-X-Ray (Tab 02) →</span>
                   </button>
                 )}
               </div>
@@ -1548,6 +1550,8 @@ export const RegelnAuditTab: React.FC<RegelnAuditTabProps> = ({
         </MobileZonePanel>
       </LockedOverlay>
 
+      {isUnlocked && (
+      <>
       <MobileZonePanel zoneId="regeln-manifest-card" className="space-y-4">
       <ZoneHeader num="02" title="Investment-Manifest" className="pt-1" />
       {/* Das Investment-Manifest (Teaser-Kopf bleibt sichtbar im Vorschau-Modus!) */}
@@ -1558,7 +1562,7 @@ export const RegelnAuditTab: React.FC<RegelnAuditTabProps> = ({
         <div className="flex flex-wrap items-end justify-between gap-2.5 border-b border-[#e0937a]/20 pb-4">
           <div>
             <p className="wb-print-accent text-[10.5px] font-bold uppercase tracking-[0.22em] text-[#e0937a]">
-              Leitgedanken · Im Mentoring freigeschaltet
+              Leitgedanken · Im Mentoring enthalten
             </p>
             <h3 className="wb-print-ink mt-1 font-serif-elegant text-2xl sm:text-3xl font-bold text-[#efe7dd]">
               Das Investment-Manifest
@@ -1586,8 +1590,8 @@ export const RegelnAuditTab: React.FC<RegelnAuditTabProps> = ({
 
         <LockedOverlay
           isUnlocked={isUnlocked}
-          title="Das Investment-Manifest freischalten"
-          description="Die 6 Grundsätze für ruhige Entscheidungen sind Teil des 1:1 Mentorings – schalte sie mit deinem Zugangscode frei."
+          title="Sechs feste Grundsätze für ruhige Phasen"
+          description="Dein persönlicher Kompass, wenn Schlagzeilen laut werden. Im Mentoring enthalten — inklusive digitaler Bestätigung und druckbarer Seite."
           onOpenAudit={onOpenAudit}
           onOpenCodeModal={onOpenCodeModal}
           className="space-y-4"
@@ -1768,6 +1772,8 @@ export const RegelnAuditTab: React.FC<RegelnAuditTabProps> = ({
         focusModuleChapterRequest={focusModuleChapterRequest}
       />
       <MobileZoneFooterNav tabTitle="Regeln & Audit" />
+      </>
+      )}
     </div>
     </MobileZoneProvider>
   );

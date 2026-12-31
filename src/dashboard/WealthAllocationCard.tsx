@@ -13,6 +13,11 @@ import {
 import { SURFACE_CONTROL, STATUS_CAUTION } from './dashboardTheme';
 import { OptimisticReturnHint } from './MobileTabHelpers';
 import { QuietSelect } from './QuietSelect';
+import {
+  isAnySyncedWealthItem,
+  isImmoSyncedWealthItem,
+} from './realEstateSync';
+import type { ImmoSyncConflictItem } from './realEstateSync';
 
 export type WealthGroup =
   | 'notgroschen'
@@ -21,6 +26,7 @@ export type WealthGroup =
   | 'einzelaktien'
   | 'krypto'
   | 'edelmetalle'
+  | 'immobilie'
   | 'schuld';
 
 export type PositiveWealthGroup =
@@ -41,6 +47,8 @@ export interface WealthItem {
   syncDistPolicy?: 'acc' | 'dist' | 'none';
   syncDividendYieldPct?: number;
   syncAnnualDividendEuro?: number;
+  /** true, wenn der Nutzer die Modell-Rendite dieser Sync-Zeile manuell in Tab 01 angepasst hat. */
+  userExpectedReturnOverride?: boolean;
 }
 
 export const WEALTH_COLORS: readonly string[] = [
@@ -77,7 +85,11 @@ export function migrateLegacyWealthGroup(
 export function migrateWealthItem(item: WealthItem): WealthItem {
   const rawGrp = String(item.group);
   const nextGroup: WealthGroup =
-    rawGrp === 'edelmetalle' ? 'edelmetalle' : migrateLegacyWealthGroup(rawGrp);
+    rawGrp === 'edelmetalle'
+      ? 'edelmetalle'
+      : rawGrp === 'immobilie'
+        ? 'immobilie'
+        : migrateLegacyWealthGroup(rawGrp);
   const rawName = typeof item.name === 'string' ? item.name : '';
   const nextName =
     rawName.trim() === 'Kurzfrist-Reserve' ? 'Investitions-Reserve' : rawName;
@@ -137,6 +149,14 @@ export const WEALTH_GROUP_META: Record<
     shortLabel: 'Edelmetalle',
     explanation:
       'Physisches Gold, Silber oder besicherte Edelmetall-Bestände als ruhiger Sachwert-Baustein (strikt getrennt von Krypto). Konservative Modellannahme ohne laufende Zinsen oder Dividenden.',
+    isLiquid: false,
+    isGrowth: true,
+  },
+  immobilie: {
+    label: 'Immobilie / Sachwert',
+    shortLabel: 'Immobilie',
+    explanation:
+      'Verkehrswert oder Eigenkapitalanteil einer Immobilie als eigener Sachwert-Baustein — getrennt von Einzelaktien und Börsen-Crash-Faktoren.',
     isLiquid: false,
     isGrowth: true,
   },
@@ -213,7 +233,7 @@ const TEMPLATES: readonly {
   { id: 'aktien', label: 'Einzelaktien', name: 'Einzelaktien', group: 'einzelaktien', defaultReturn: 7.5, defaultAmount: 2500, color: '#c47a63' },
   { id: 'krypto', label: 'Krypto (z. B. Bitcoin)', name: 'Krypto (z. B. Bitcoin)', group: 'krypto', defaultReturn: 8.0, defaultAmount: 2000, color: '#d4b37e' },
   { id: 'gold', label: 'Gold / Edelmetalle', name: 'Gold & Edelmetalle', group: 'edelmetalle', defaultReturn: 2.0, defaultAmount: 3000, color: '#c9b27e' },
-  { id: 'immo', label: 'Immobilie', name: 'Immobilie (Wertanteil)', group: 'einzelaktien', defaultReturn: 3.5, defaultAmount: 50000, color: '#8c6d53' },
+  { id: 'immo', label: 'Immobilie', name: 'Immobilie (Wertanteil)', group: 'immobilie', defaultReturn: 3.5, defaultAmount: 50000, color: '#8c6d53' },
   { id: 'altersvorsorge', label: 'Altersvorsorge', name: 'Altersvorsorge', group: 'etfs', defaultReturn: 5.5, defaultAmount: 10000, color: '#e0937a' },
   { id: 'kredit', label: 'Kredit / Schulden', name: 'Autokredit', group: 'schuld', defaultReturn: 4.9, defaultAmount: 8000, color: '#8c6d53' },
 ];
@@ -225,6 +245,7 @@ const CRASH_FACTORS: Record<WealthGroup, number> = {
   einzelaktien: 1.15,
   krypto: 1.6,
   edelmetalle: 0.25,
+  immobilie: 0.25,
   schuld: 0.0,
 };
 
@@ -262,13 +283,19 @@ export interface AggregatedWealth {
   currentNotgroschenEuro: number;
   currentReserveEuro: number;
   currentEdelmetalleEuro: number;
+  currentImmobilieEuro: number;
   liquidityCapitalEuro: number;
   investedCapitalEuro: number;
+  /** Summe der 5 Finanz-Plangruppen (Brutto ohne synchronisierte Immobilien). */
+  financialAssetsEuro: number;
+  /** Investiertes Wertpapier-/Sachwert-Kapital ohne Immobilien (für Kosten-Röntgen TER-Rechnung). */
+  securitiesCapitalEuro: number;
   crashFactor: number;
   etfsPct: number;
   einzelaktienPct: number;
   kryptoPct: number;
   edelmetallePct: number;
+  immobiliePct: number;
   reservePct: number;
 }
 
@@ -299,6 +326,7 @@ export function aggregateWealth(items: WealthItem[]): AggregatedWealth {
     krypto: 0,
   };
   let edelmetalleSum = 0;
+  let immobilieSum = 0;
   let weightedReturnSum = 0;
   let investedReturnSum = 0;
   let weightedCrashSum = 0;
@@ -311,6 +339,13 @@ export function aggregateWealth(items: WealthItem[]): AggregatedWealth {
       weightedReturnSum += amt * itemRet;
       investedReturnSum += amt * itemRet;
       weightedCrashSum += amt * CRASH_FACTORS.edelmetalle;
+      continue;
+    }
+    if (item.group === 'immobilie') {
+      immobilieSum += amt;
+      weightedReturnSum += amt * itemRet;
+      investedReturnSum += amt * itemRet;
+      weightedCrashSum += amt * CRASH_FACTORS.immobilie;
       continue;
     }
     const grp = migrateLegacyWealthGroup(item.group) as PositiveWealthGroup;
@@ -333,6 +368,7 @@ export function aggregateWealth(items: WealthItem[]): AggregatedWealth {
     'einzelaktien',
     'krypto',
   ];
+  const financialAssetsEuro = Math.max(0, grossAssets - immobilieSum);
   const planAlloc: Record<PositiveWealthGroup, number> = {
     notgroschen: 0,
     reserve: 0,
@@ -340,16 +376,28 @@ export function aggregateWealth(items: WealthItem[]): AggregatedWealth {
     einzelaktien: 0,
     krypto: 0,
   };
-  if (grossAssets > 0) {
-    const raw = keys.map((k) => {
-      const exact = (planBucketSums[k] / grossAssets) * 100;
-      return { k, floor: Math.floor(exact), frac: exact - Math.floor(exact) };
-    });
+  if (financialAssetsEuro > 0) {
+    const raw = keys
+      .map((k) => {
+        const amt = Math.max(0, planBucketSums[k]);
+        const exact = (amt / financialAssetsEuro) * 100;
+        const floor = Math.floor(exact);
+        return { k, amt, floor, frac: exact - floor };
+      });
     let remainder = 100 - raw.reduce((s, r) => s + r.floor, 0);
-    raw.sort((a, b) => b.frac - a.frac);
+    // Nur echte Positionen (> 0 €) dürfen Rundungs-Restprozente erhalten — niemals 0-€-Töpfe!
+    const nonZero = raw.filter((r) => r.amt > 0).sort((a, b) => b.frac - a.frac);
+    let guard = 0;
+    while (remainder > 0 && nonZero.length > 0 && guard < 100) {
+      for (const r of nonZero) {
+        if (remainder <= 0) break;
+        r.floor += 1;
+        remainder -= 1;
+      }
+      guard += 1;
+    }
     for (const r of raw) {
-      planAlloc[r.k] = r.floor + (remainder > 0 ? 1 : 0);
-      if (remainder > 0) remainder -= 1;
+      planAlloc[r.k] = r.floor;
     }
   } else {
     planAlloc.notgroschen = 15;
@@ -365,9 +413,11 @@ export function aggregateWealth(items: WealthItem[]): AggregatedWealth {
   const currentNotgroschenEuro = sums.notgroschen;
   const currentReserveEuro = sums.reserve;
   const currentEdelmetalleEuro = edelmetalleSum;
+  const currentImmobilieEuro = immobilieSum;
   const liquidityCapitalEuro = sums.notgroschen + sums.reserve;
-  const investedCapitalEuro =
+  const securitiesCapitalEuro =
     sums.etfs + sums.einzelaktien + sums.krypto + edelmetalleSum;
+  const investedCapitalEuro = securitiesCapitalEuro + immobilieSum;
   const investedReturn = investedCapitalEuro > 0 ? investedReturnSum / investedCapitalEuro : 0.0;
 
   return {
@@ -383,13 +433,17 @@ export function aggregateWealth(items: WealthItem[]): AggregatedWealth {
     currentNotgroschenEuro,
     currentReserveEuro,
     currentEdelmetalleEuro,
+    currentImmobilieEuro,
     liquidityCapitalEuro,
     investedCapitalEuro,
+    financialAssetsEuro,
+    securitiesCapitalEuro,
     crashFactor,
     etfsPct: grossAssets > 0 ? (sums.etfs / grossAssets) * 100 : 0,
     einzelaktienPct: grossAssets > 0 ? (sums.einzelaktien / grossAssets) * 100 : 0,
     kryptoPct: grossAssets > 0 ? (sums.krypto / grossAssets) * 100 : 0,
     edelmetallePct: grossAssets > 0 ? (edelmetalleSum / grossAssets) * 100 : 0,
+    immobiliePct: grossAssets > 0 ? (immobilieSum / grossAssets) * 100 : 0,
     reservePct: grossAssets > 0 ? (sums.reserve / grossAssets) * 100 : 0,
   };
 }
@@ -425,12 +479,17 @@ export interface WealthAllocationCardProps {
   containerRef?: React.RefObject<HTMLDivElement>;
   isHighlighted?: boolean;
   onJumpToTracker?: () => void;
+  onJumpToImmobilie?: () => void;
+  immoSyncConflicts?: readonly ImmoSyncConflictItem[];
+  immoSyncPausedByConflict?: boolean;
+  onResolveImmoReplaceConflicts?: () => void;
+  onResolveImmoPauseSync?: () => void;
   /** Optionales Mapping von synchronisierten WealthItem-IDs auf ihren Ticker (z. B. VGWL, VWCE, GOOGL) */
   syncTickerById?: Record<string, string>;
 }
 
 const isTrackerSyncedItem = (item?: WealthItem | null): boolean =>
-  Boolean(item && item.id.startsWith('wi-sync-'));
+  isAnySyncedWealthItem(item);
 
 export const WealthAllocationCard: React.FC<WealthAllocationCardProps> = ({
   items,
@@ -442,6 +501,11 @@ export const WealthAllocationCard: React.FC<WealthAllocationCardProps> = ({
   containerRef,
   isHighlighted = false,
   onJumpToTracker,
+  onJumpToImmobilie,
+  immoSyncConflicts = [],
+  immoSyncPausedByConflict = false,
+  onResolveImmoReplaceConflicts,
+  onResolveImmoPauseSync,
   syncTickerById,
 }) => {
   const [hoveredId, setHoveredId] = useState<string | null>(null);
@@ -501,7 +565,7 @@ export const WealthAllocationCard: React.FC<WealthAllocationCardProps> = ({
     : null;
 
   const updateItem = (id: string, patch: Partial<WealthItem>) => {
-    if (id.startsWith('wi-sync-')) return;
+    if (isAnySyncedWealthItem({ id })) return;
     onChangeItems(items.map((it) => (it.id === id ? { ...it, ...patch } : it)));
   };
 
@@ -510,7 +574,9 @@ export const WealthAllocationCard: React.FC<WealthAllocationCardProps> = ({
       onJumpToTracker();
       return;
     }
-    const el = document.getElementById('fundament-portfolio-tracker');
+    const el =
+      document.getElementById('depot-portfolio-tracker') ??
+      document.getElementById('fundament-portfolio-tracker');
     if (el) {
       const top = el.getBoundingClientRect().top + window.scrollY - 96;
       window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
@@ -518,7 +584,7 @@ export const WealthAllocationCard: React.FC<WealthAllocationCardProps> = ({
   };
 
   const handlePercentChange = (targetId: string, nextPctRaw: number) => {
-    if (agg.grossAssets <= 0 || targetId.startsWith('wi-sync-')) return;
+    if (agg.grossAssets <= 0 || isAnySyncedWealthItem({ id: targetId })) return;
     const syncedSum = positiveItems
       .filter((i) => isTrackerSyncedItem(i))
       .reduce((s, i) => s + Math.max(0, i.amount || 0), 0);
@@ -646,6 +712,52 @@ export const WealthAllocationCard: React.FC<WealthAllocationCardProps> = ({
         </div>
       </div>
 
+      {/* Konflikt-Hinweis falls 06 Immobilie -> 01 Fundament Sync pausiert ist */}
+      {immoSyncPausedByConflict && immoSyncConflicts.length > 0 && (
+        <div
+          role="alert"
+          className={`wb-no-print rounded-xl border p-3.5 text-xs space-y-2 ${STATUS_CAUTION.box}`}
+        >
+          <p className="leading-relaxed text-[#efe7dd]/85">
+            <strong className="text-[#efe7dd]">Immobilien-Sync pausiert (Doppelzählung verhindert):</strong>{' '}
+            Gefunden:{' '}
+            {immoSyncConflicts.map((c, idx) => (
+              <React.Fragment key={c.id}>
+                {idx > 0 ? ', ' : ''}
+                <strong className="text-[#efe7dd]">
+                  {c.name}{' '}
+                  <span className="yc-privacy-masked tabular-nums">
+                    ({c.kind === 'debt' ? '−' : ''}
+                    {formatEuro(c.amount)})
+                  </span>
+                </strong>
+              </React.Fragment>
+            ))}
+            .
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {onResolveImmoReplaceConflicts && (
+              <button
+                type="button"
+                onClick={onResolveImmoReplaceConflicts}
+                className="min-h-[36px] rounded-lg border border-[#e0937a]/55 bg-[#e0937a]/20 px-3 text-[11.5px] font-semibold text-[#efe7dd] hover:bg-[#e0937a] hover:text-[#141414] transition cursor-pointer"
+              >
+                Manuelle Zeile{immoSyncConflicts.length === 1 ? '' : 'n'} ersetzen
+              </button>
+            )}
+            {onResolveImmoPauseSync && (
+              <button
+                type="button"
+                onClick={onResolveImmoPauseSync}
+                className="min-h-[36px] rounded-lg border border-white/15 bg-[#121010] px-3 text-[11.5px] font-medium text-[#efe7dd]/80 hover:border-white/30 transition cursor-pointer"
+              >
+                Sync pausiert lassen
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Inline-Drawer: + Position hinzufügen */}
       {isAddOpen && (
         <form
@@ -716,6 +828,7 @@ export const WealthAllocationCard: React.FC<WealthAllocationCardProps> = ({
                   { value: 'einzelaktien', label: 'Einzelaktien' },
                   { value: 'krypto', label: 'Krypto (sehr volatil)' },
                   { value: 'edelmetalle', label: 'Edelmetalle (Gold & Silber)' },
+                  { value: 'immobilie', label: 'Immobilie / Sachwert' },
                   { value: 'schuld', label: 'Kredit / Schulden (−)' },
                 ]}
                 triggerClassName="bg-[#0b0b0b] text-xs"
@@ -1023,11 +1136,19 @@ export const WealthAllocationCard: React.FC<WealthAllocationCardProps> = ({
                       )}
                       {isSynced && (
                         <span
-                          title="Live aus Zone 02 (Depot-Tracker) übernommen – oben im Tracker bearbeiten"
+                          title={
+                            isImmoSyncedWealthItem(item)
+                              ? 'Live aus 06 Immobilie übernommen – Betrag in Bereich 06 bearbeiten'
+                              : 'Live aus 02 Depot übernommen – Betrag oben im Depot bearbeiten'
+                          }
                           className="inline-flex items-center gap-1 rounded-full border border-[#e0937a]/35 bg-[#e0937a]/10 px-2 py-0.5 text-[9.5px] font-semibold uppercase tracking-wider text-[#e0937a] whitespace-nowrap"
                         >
                           <Lock className="h-2.5 w-2.5 shrink-0" />
-                          <span>Aus Depot-Tracker</span>
+                          <span>
+                            {isImmoSyncedWealthItem(item)
+                              ? 'Aus 06 Immobilie'
+                              : 'Aus 02 Depot'}
+                          </span>
                         </span>
                       )}
                     </div>
@@ -1124,7 +1245,9 @@ export const WealthAllocationCard: React.FC<WealthAllocationCardProps> = ({
                     style={{ backgroundColor: selectedItem.color }}
                   />
                   <span className="text-xs font-bold uppercase tracking-[0.16em] text-[#e0937a]">
-                    Synchronisierte Depot-Position
+                    {isImmoSyncedWealthItem(selectedItem)
+                      ? 'Synchronisierte Immobilien-Position'
+                      : 'Synchronisierte Depot-Position'}
                   </span>
                   <span className="inline-flex items-center gap-1 rounded-full border border-[#e0937a]/35 bg-[#e0937a]/10 px-2 py-0.5 text-[10px] font-semibold text-[#e0937a]">
                     <Lock className="h-2.5 w-2.5 shrink-0" />
@@ -1134,12 +1257,24 @@ export const WealthAllocationCard: React.FC<WealthAllocationCardProps> = ({
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    title="Springt direkt nach oben zu Zone 02 (Investitionen & Depot-Tracker), wo diese Position bearbeitet werden kann"
-                    onClick={handleJumpToTrackerClick}
+                    title={
+                      isImmoSyncedWealthItem(selectedItem)
+                        ? 'Wechselt direkt zu Bereich 06 (Immobilie), wo diese Position bearbeitet werden kann'
+                        : 'Wechselt direkt zu Bereich 02 (Depot), wo diese Position bearbeitet werden kann'
+                    }
+                    onClick={
+                      isImmoSyncedWealthItem(selectedItem)
+                        ? onJumpToImmobilie ?? handleJumpToTrackerClick
+                        : handleJumpToTrackerClick
+                    }
                     className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-xl border border-[#e0937a]/45 bg-[#e0937a]/[0.14] px-3.5 text-xs font-semibold text-[#e0937a] hover:bg-[#e0937a] hover:text-[#141414] transition cursor-pointer whitespace-nowrap"
                   >
                     <ArrowUp className="h-3.5 w-3.5 shrink-0" />
-                    <span>Im Tracker ändern ↑</span>
+                    <span>
+                      {isImmoSyncedWealthItem(selectedItem)
+                        ? 'In 06 Immobilie ändern'
+                        : 'Im Tracker ändern ↑'}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -1177,14 +1312,59 @@ export const WealthAllocationCard: React.FC<WealthAllocationCardProps> = ({
                       : '0 %'}
                   </span>
                 </div>
-                <div className="rounded-xl border border-white/10 bg-[#0b0b0b] px-3.5 py-2.5">
-                  <span className="block text-[10px] uppercase tracking-wider text-[#efe7dd]/55">
-                    Rendite &amp; Ertrag
-                  </span>
-                  <strong className="mt-0.5 block text-sm text-[#efe7dd] font-semibold">
-                    ca. {formatPercent(selectedItem.expectedReturn, 1, 1)} p. a.
-                  </strong>
-                  <span className="text-[11px] text-[#efe7dd]/60">
+                <div className="rounded-xl border border-white/10 bg-[#0b0b0b] px-3.5 py-2.5 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="block text-[10px] uppercase tracking-wider text-[#efe7dd]/55">
+                      Rendite &amp; Ertrag
+                    </span>
+                    {selectedItem.userExpectedReturnOverride && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onChangeItems(
+                            items.map((it) =>
+                              it.id === selectedItem.id
+                                ? { ...it, userExpectedReturnOverride: false }
+                                : it
+                            )
+                          )
+                        }
+                        className="text-[10px] font-medium text-[#e0937a] hover:text-[#efe7dd] underline underline-offset-2 bg-transparent border-0 cursor-pointer p-0"
+                      >
+                        Manuell (Reset)
+                      </button>
+                    )}
+                  </div>
+                  <label className="flex items-center gap-1.5 text-sm text-[#efe7dd] font-semibold tabular-nums">
+                    <span>ca.</span>
+                    <input
+                      type="number"
+                      step={0.1}
+                      min={-5}
+                      max={25}
+                      aria-label={`Erwartete Rendite p. a. für ${selectedItem.name}`}
+                      value={selectedItem.expectedReturn}
+                      onChange={(e) => {
+                        const raw = Number(e.target.value);
+                        if (!Number.isFinite(raw)) return;
+                        const clamped = Math.round(clamp(raw, -5, 25) * 100) / 100;
+                        onChangeItems(
+                          items.map((it) =>
+                            it.id === selectedItem.id
+                              ? {
+                                  ...it,
+                                  expectedReturn: clamped,
+                                  userExpectedReturnOverride: true,
+                                }
+                              : it
+                          )
+                        );
+                      }}
+                      className="min-h-[30px] w-16 rounded-lg border border-white/15 bg-[#151515] px-2 text-right text-xs font-semibold text-[#efe7dd] outline-none focus:border-[#e0937a]"
+                    />
+                    <span className="text-xs text-[#efe7dd]/75">% p. a.</span>
+                  </label>
+                  <span className="block text-[11px] text-[#efe7dd]/60">
                     {selectedItem.syncDistPolicy === 'dist' &&
                     typeof selectedItem.syncDividendYieldPct === 'number' &&
                     selectedItem.syncDividendYieldPct > 0
@@ -1197,14 +1377,35 @@ export const WealthAllocationCard: React.FC<WealthAllocationCardProps> = ({
                         )}/J.)`
                       : selectedItem.syncDistPolicy === 'acc'
                         ? 'Acc · thesaurierend'
-                        : 'konservativ aus Depot-Tracker'}
+                        : 'Modell-Rendite (hier anpassbar)'}
                   </span>
                 </div>
               </div>
 
+              {selectedItem.group === 'reserve' &&
+                items.some(
+                  (it) =>
+                    it.group === 'reserve' &&
+                    !it.id.startsWith('wi-sync-') &&
+                    (it.amount || 0) > 0
+                ) && (
+                  <p className="rounded-xl border border-[#d8a47f]/30 bg-[#d8a47f]/[0.06] px-3.5 py-2.5 text-xs leading-relaxed text-[#efe7dd]/80">
+                    <strong className="text-[#e0937a]">Hinweis zur Reserve:</strong>{' '}
+                    Diese Position wird additiv zum manuellen Tagesgeld geführt. Falls derselbe Geldmarkt-ETF hier bereits manuell eingetragen ist, passe bitte die manuelle Zeile an, um Doppelzählungen zu vermeiden.
+                  </p>
+                )}
+
               <p className="rounded-xl border border-white/5 bg-[#0b0b0b] px-3.5 py-2.5 text-xs leading-relaxed text-[#efe7dd]/80">
                 <strong className="text-[#e0937a]">Kein Datenkonflikt:</strong>{' '}
-                Diese Position wird live aus Zone 02 (Investitionen &amp; Depot-Tracker) übernommen und kann hier nicht versehentlich überschrieben oder gelöscht werden. Passe Stückzahl, Kurs oder Modell-Rendite direkt oben im Tracker an.
+                Der Betrag wird live aus{' '}
+                <strong>
+                  {isImmoSyncedWealthItem(selectedItem)
+                    ? '06 Immobilie'
+                    : '02 Depot'}
+                </strong>{' '}
+                übernommen und kann hier nicht versehentlich überschrieben
+                werden. Deine manuelle Rendite-/Zins-Annahme (%) oben bleibt bei
+                künftigen Syncs erhalten.
               </p>
             </>
           ) : (
@@ -1275,6 +1476,7 @@ export const WealthAllocationCard: React.FC<WealthAllocationCardProps> = ({
                   { value: 'einzelaktien', label: 'Einzelaktien' },
                   { value: 'krypto', label: 'Krypto (sehr volatil)' },
                   { value: 'edelmetalle', label: 'Edelmetalle (Gold & Silber)' },
+                  { value: 'immobilie', label: 'Immobilie / Sachwert' },
                   { value: 'schuld', label: 'Kredit / Schulden (−)' },
                 ]}
                 triggerClassName="bg-[#0b0b0b] text-xs"

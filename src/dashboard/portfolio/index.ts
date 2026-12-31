@@ -4,6 +4,7 @@ export * from './providers/logoProvider';
 export * from './providers/quoteProvider';
 export * from './providers/newsProvider';
 export * from './portfolioMath';
+export * from './portfolioLedger';
 export * from './portfolioStorage';
 export * from './xrayEngine';
 export * from './components';

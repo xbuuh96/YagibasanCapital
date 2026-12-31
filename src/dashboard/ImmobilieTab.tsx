@@ -4,6 +4,11 @@ import { RentVsBuyCard } from './RentVsBuyCard';
 import { BuyToLetCard, DEFAULT_BUY_TO_LET } from './BuyToLetCard';
 import type { BuyToLetConfig } from './BuyToLetCard';
 import type { RentVsBuyConfig, RvbTaxMix } from './LebensplanTab';
+import { RealEstateOwnedSyncCard } from './RealEstateOwnedSyncCard';
+import type {
+  ImmoSyncConflictItem,
+  OwnedRealEstateProperty,
+} from './realEstateSync';
 import {
   MobileZoneFooterNav,
   MobileZoneJumpBar,
@@ -40,12 +45,22 @@ export interface ImmobilieTabProps {
   fundamentTaxMix?: RvbTaxMix;
   onOpenSteuernTab?: () => void;
   onOpenLebensplanTab?: () => void;
+  onOpenAudit?: () => void;
   ownerName?: string;
   onAddImmoEvent: (payload: {
     title: string;
     equityEuro: number;
     monthlyDiffEuro: number;
   }) => void;
+  ownedProperties?: readonly OwnedRealEstateProperty[];
+  onChangeOwnedProperties?: (next: OwnedRealEstateProperty[]) => void;
+  immoSyncEnabled?: boolean;
+  onToggleImmoSync?: () => void;
+  immoSyncConflicts?: readonly ImmoSyncConflictItem[];
+  immoSyncPausedByConflict?: boolean;
+  onResolveImmoReplaceConflicts?: () => void;
+  onResolveImmoPauseSync?: () => void;
+  onOpenFundamentTab?: () => void;
 }
 
 export const ImmobilieTab: React.FC<ImmobilieTabProps> = ({
@@ -66,8 +81,18 @@ export const ImmobilieTab: React.FC<ImmobilieTabProps> = ({
   fundamentTaxMix,
   onOpenSteuernTab,
   onOpenLebensplanTab,
+  onOpenAudit,
   ownerName,
   onAddImmoEvent,
+  ownedProperties = [],
+  onChangeOwnedProperties,
+  immoSyncEnabled = false,
+  onToggleImmoSync,
+  immoSyncConflicts = [],
+  immoSyncPausedByConflict = false,
+  onResolveImmoReplaceConflicts,
+  onResolveImmoPauseSync,
+  onOpenFundamentTab,
 }) => {
   const [localMode, setLocalMode] = useState<'eigenheim' | 'kapitalanlage'>('eigenheim');
   const mode = controlledMode ?? localMode;
@@ -76,11 +101,38 @@ export const ImmobilieTab: React.FC<ImmobilieTabProps> = ({
   const effBtl = buyToLet ?? localBtl;
   const setEffBtl = onChangeBuyToLet ?? setLocalBtl;
 
+  const eigenheimDraft = {
+    marketValueEuro: Math.max(0, Math.round(rentVsBuy.purchasePrice || 0)),
+    remainingDebtEuro: Math.max(
+      0,
+      Math.round(
+        rentVsBuy.purchasePrice * (1 + (rentVsBuy.closingCostsPct || 0) / 100) +
+          (rentVsBuy.rvbRenovationBudget || 0) -
+          (rentVsBuy.equity || 0)
+      )
+    ),
+    appreciationPct: rentVsBuy.appreciationPct ?? 1.5,
+    debtInterestPct: rentVsBuy.interestRatePct ?? 3.5,
+  };
+  const btlDraft = {
+    marketValueEuro: Math.max(0, Math.round(effBtl.btlPurchasePrice || 0)),
+    remainingDebtEuro: Math.max(
+      0,
+      Math.round(
+        effBtl.btlPurchasePrice +
+          effBtl.btlRenovationEuro -
+          (effBtl.btlEquity || 0)
+      )
+    ),
+    appreciationPct: effBtl.btlAppreciationPct ?? 1,
+    debtInterestPct: effBtl.btlInterestRatePct ?? 4.0,
+  };
+
   return (
     <div className="space-y-5">
       <div className="hidden wb-print-section-title border-b border-[#d4ccc3] pb-2 mb-4">
         <h2 className="font-serif-elegant text-2xl font-bold text-[#1a1a1a]">
-          05 · Immobilie – Mieten vs. Kaufen &amp; Kapitalanlage
+          06 · Immobilie – Mieten vs. Kaufen &amp; Kapitalanlage
         </h2>
       </div>
 
@@ -122,6 +174,22 @@ export const ImmobilieTab: React.FC<ImmobilieTabProps> = ({
         </button>
       </div>
 
+      {onChangeOwnedProperties && onToggleImmoSync && (
+        <RealEstateOwnedSyncCard
+          properties={ownedProperties}
+          onChangeProperties={onChangeOwnedProperties}
+          syncEnabled={immoSyncEnabled}
+          onToggleSync={onToggleImmoSync}
+          conflicts={immoSyncConflicts}
+          pausedByConflict={immoSyncPausedByConflict}
+          onResolveReplaceConflicts={onResolveImmoReplaceConflicts ?? (() => {})}
+          onResolvePauseSync={onResolveImmoPauseSync ?? (() => {})}
+          onNavigateToFundament={onOpenFundamentTab}
+          eigenheimDraft={eigenheimDraft}
+          btlDraft={btlDraft}
+        />
+      )}
+
       {mode === 'eigenheim' ? (
         <MobileZoneProvider key="immo-rvb" tabKey="immobilie" zones={IMMO_RVB_ZONES}>
           <MobileZoneJumpBar
@@ -143,6 +211,7 @@ export const ImmobilieTab: React.FC<ImmobilieTabProps> = ({
             fundamentTaxMix={fundamentTaxMix}
             onOpenSteuernTab={onOpenSteuernTab}
             onOpenLebensplanTab={onOpenLebensplanTab}
+            onOpenAudit={onOpenAudit}
             ownerName={ownerName}
             onAddImmoEvent={onAddImmoEvent}
           />

@@ -41,7 +41,7 @@ export interface AllocBlockSpec {
 }
 
 /**
- * Exakt synchron zu Tab 07 (StresstestTab.tsx DEFAULT_STRESS_ASSET_BETAS & BUCKET_SPECS):
+ * Exakt synchron zu Tab 08 (StresstestTab.tsx DEFAULT_STRESS_ASSET_BETAS & BUCKET_SPECS):
  * Notgroschen 0,00x · Reserve 0,00x · Welt-ETF 1,00x · Einzelaktien 1,15x · Krypto 1,60x
  */
 export const ALLOC_BLOCK_ORDER: readonly PositiveWealthGroup[] = [
@@ -133,7 +133,7 @@ export interface CrashBreakdownResult {
 }
 
 /**
- * Gemeinsame Stresstest-Logik (-30 % Aktienmarkt) identisch zu Tab 07 (StresstestTab.tsx).
+ * Gemeinsame Stresstest-Logik (-30 % Aktienmarkt) identisch zu Tab 08 (StresstestTab.tsx).
  * Jeder Asset-Verlust wird zuerst auf ganze Euro gerundet; der Gesamtverlust ist die exakte Summe.
  */
 export const calcCrashBreakdown30 = (

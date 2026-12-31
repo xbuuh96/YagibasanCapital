@@ -188,8 +188,9 @@ export function classifySectorString(
 ): keyof SectorExposure | null {
   if (!rawSector) return null;
   const s = rawSector.toLowerCase();
+  // Wortgrenze um "ki", damit "Banking", "Klinik" oder "Skincare" NICHT als Tech landen!
   if (
-    /halbleiter|tech|software|cloud|ki|it-|cyber|elektronik|netzwerk|datenplattform/.test(
+    /halbleiter|tech|software|cloud|(?:^|[^a-z0-9äöüß])ki(?:$|[^a-z0-9äöüß])|it-|cyber|elektronik|netzwerk|datenplattform/.test(
       s
     )
   ) {
@@ -334,8 +335,9 @@ export function computePortfolioXRay(
   };
 
   for (const pos of activePositions) {
+    if (pos.isClosed) continue;
     const asset = getCatalogAssetById(pos.catalogId);
-    const m = calcPositionMetrics(pos, asset, portfolioState.fxUsdToEur);
+    const m = calcPositionMetrics(pos, asset, portfolioState.fxUsdToEur, portfolioState.transactions);
     const val = m.marketValueEuro;
     if (val <= 0) continue;
 
@@ -361,7 +363,16 @@ export function computePortfolioXRay(
     } else if (isEtf) {
       totalEtfEuro += val;
       if (asset?.topHoldings && asset.topHoldings.length > 0) {
-        coveredEtfHoldingsEuro += val;
+        // Echte Gewichtssumme der hinterlegten Top-Holdings (nicht pauschal 100 %!)
+        const holdingsWeightSumPct = Math.min(
+          100,
+          asset.topHoldings.reduce(
+            (sum, h) =>
+              sum + (Number.isFinite(h.weightPct) && h.weightPct > 0 ? h.weightPct : 0),
+            0
+          )
+        );
+        coveredEtfHoldingsEuro += val * (holdingsWeightSumPct / 100);
         for (const h of asset.topHoldings) {
           if (!Number.isFinite(h.weightPct) || h.weightPct <= 0) continue;
           const partEuro = val * (h.weightPct / 100);
@@ -588,6 +599,8 @@ export interface PreBuySimulationResult {
   titleEuroAfter: number;
   isLookThroughStock: boolean;
   exceedsSingleStockLimitAfter: boolean;
+  /** true, wenn bereits vor dem Kauf ein Einzeltitel über dem Limit lag (und der Kauf ihn nicht verschärft hat). */
+  hasPreExistingSingleStockBreach: boolean;
   topHoldingAfter: LookThroughHolding | null;
   usPctBefore: number;
   usPctAfter: number;
@@ -691,29 +704,61 @@ export function simulatePreBuy(
       ? (titleEuroAfter / aggAfter.totalValueEuro) * 100
       : 0;
 
-  const exceedsSingleStockLimitAfter = isStock
-    ? titleShareAfterPct > (portfolioState.ipsMaxSingleStockPct || 10) + 0.01
-    : Boolean(xrayAfter.top10Holdings[0]?.exceedsSingleStockLimit);
+  const maxSingleLimit = portfolioState.ipsMaxSingleStockPct || 10;
+  let exceedsSingleStockLimitAfter = false;
+  let hasPreExistingSingleStockBreach = false;
 
-  // Anlageklassen-Gewicht (auf Gesamtvermögens-Basis falls synchronisiert/bekannt, sonst Depot-Basis)
+  if (isStock) {
+    exceedsSingleStockLimitAfter = titleShareAfterPct > maxSingleLimit + 0.01;
+    hasPreExistingSingleStockBreach = titleShareBeforePct > maxSingleLimit + 0.01;
+  } else {
+    // Bei ETF-Zukäufen unterscheiden: nur warnen, wenn der Kauf eine Limit-Überschreitung NEU erzeugt
+    // oder verschärft — nicht, wenn ein bereits zu hoher Einzelbestand sogar verwässert wird!
+    const beforeMap = new Map(
+      xrayBefore.allHoldings.map((h) => [h.key, h.totalPct])
+    );
+    hasPreExistingSingleStockBreach = xrayBefore.breachedSingleStocks.length > 0;
+    exceedsSingleStockLimitAfter = xrayAfter.breachedSingleStocks.some((hAfter) => {
+      const prevPct = beforeMap.get(hAfter.key) ?? 0;
+      const wasBreached = prevPct > maxSingleLimit + 0.01;
+      return !wasBreached || hAfter.totalPct > prevPct + 0.01;
+    });
+  }
+
+  // Anlageklassen-Gewicht (ohne Doppelzählung bei pausiertem Sync!)
   const targetGroup = candidateAsset.wealthGroup;
-  const baseWealthBefore = Math.max(
-    aggBefore.totalValueEuro,
-    extraGuardrails?.grossWealthEuro ?? 0
-  );
-  const baseWealthAfter = baseWealthBefore + safeBuy;
+  const rawGrossWealth = extraGuardrails?.grossWealthEuro ?? 0;
+  let baseWealthBefore = Math.max(aggBefore.totalValueEuro, rawGrossWealth);
+  let groupEuroBefore = aggBefore.byGroup[targetGroup];
 
-  const groupEuroBefore =
+  if (
     targetGroup === 'einzelaktien' &&
     extraGuardrails?.currentSingleStocksEuro !== undefined &&
     !portfolioState.syncGroups.einzelaktien
-      ? extraGuardrails.currentSingleStocksEuro + aggBefore.byGroup.einzelaktien
-      : targetGroup === 'krypto' &&
-          extraGuardrails?.currentCryptoEuro !== undefined &&
-          !portfolioState.syncGroups.krypto
-        ? extraGuardrails.currentCryptoEuro + aggBefore.byGroup.krypto
-        : aggBefore.byGroup[targetGroup];
+  ) {
+    // Tab-01-Vermögen enthält `currentSingleStocksEuro` bereits -> nicht doppelt addieren!
+    const tab01Manual = Math.max(0, extraGuardrails.currentSingleStocksEuro);
+    baseWealthBefore = Math.max(
+      aggBefore.totalValueEuro,
+      Math.max(0, rawGrossWealth - tab01Manual) +
+        Math.max(tab01Manual, aggBefore.byGroup.einzelaktien)
+    );
+    groupEuroBefore = Math.max(tab01Manual, aggBefore.byGroup.einzelaktien);
+  } else if (
+    targetGroup === 'krypto' &&
+    extraGuardrails?.currentCryptoEuro !== undefined &&
+    !portfolioState.syncGroups.krypto
+  ) {
+    const tab01Manual = Math.max(0, extraGuardrails.currentCryptoEuro);
+    baseWealthBefore = Math.max(
+      aggBefore.totalValueEuro,
+      Math.max(0, rawGrossWealth - tab01Manual) +
+        Math.max(tab01Manual, aggBefore.byGroup.krypto)
+    );
+    groupEuroBefore = Math.max(tab01Manual, aggBefore.byGroup.krypto);
+  }
 
+  const baseWealthAfter = baseWealthBefore + safeBuy;
   const groupEuroAfter = groupEuroBefore + safeBuy;
   const groupShareBeforePct =
     baseWealthBefore > 0 ? (groupEuroBefore / baseWealthBefore) * 100 : 0;
@@ -746,6 +791,7 @@ export function simulatePreBuy(
     titleEuroAfter,
     isLookThroughStock: isStock,
     exceedsSingleStockLimitAfter,
+    hasPreExistingSingleStockBreach,
     topHoldingAfter: xrayAfter.maxSingleStockHolding,
     usPctBefore: xrayBefore.usPct,
     usPctAfter: xrayAfter.usPct,

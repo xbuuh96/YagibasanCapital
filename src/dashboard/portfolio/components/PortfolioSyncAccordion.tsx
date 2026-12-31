@@ -6,6 +6,9 @@ import {
   STATUS_POSITIVE,
   SURFACE_DATA,
 } from '../../dashboardTheme';
+import { getCatalogAssetById } from '../catalog';
+import { isAutoQuoteEligible, isAutoSpotEligible } from '../isinUtils';
+import { formatBerlinTimeLabel } from '../providers/quoteProvider';
 import {
   DONUT_SINGLE_ITEMS_LIMIT,
   aggregatePortfolio,
@@ -33,6 +36,8 @@ export interface PortfolioSyncAccordionProps {
   onChangePortfolio: (nextPortfolio: PortfolioState) => void;
   onToggleSyncGroup: (group: PortfolioSyncGroup) => void;
   onUndoSync: () => void;
+  lastSyncError?: string | null;
+  onOpenFxEditor?: () => void;
 }
 
 export const PortfolioSyncAccordion: React.FC<PortfolioSyncAccordionProps> = ({
@@ -40,6 +45,8 @@ export const PortfolioSyncAccordion: React.FC<PortfolioSyncAccordionProps> = ({
   onChangePortfolio,
   onToggleSyncGroup,
   onUndoSync,
+  lastSyncError,
+  onOpenFxEditor,
 }) => {
   const [isOpen, setIsOpen] = useState<boolean>(false);
 
@@ -70,22 +77,93 @@ export const PortfolioSyncAccordion: React.FC<PortfolioSyncAccordionProps> = ({
     });
   };
 
-  const statusBadge = anySyncActive
-    ? {
-        label: `Auto-Sync: ${activeSyncedLabels.length} aktiv (${activeSyncedLabels.join(
-          ', '
-        )})`,
-        cls: STATUS_POSITIVE.pill,
+  const fxRateCompact = new Intl.NumberFormat('de-DE', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(portfolioState.fxUsdToEur);
+
+  const fxModeText =
+    portfolioState.fxSource === 'fx'
+      ? 'Auto'
+      : portfolioState.fxSource === 'manual'
+        ? 'Manuell'
+        : 'Cache';
+
+  const sourceStatusText = useMemo(() => {
+    let usesSparcero = false;
+    let usesSpot = false;
+    let latestIso: string | undefined;
+    let latestSparceroTradeSec: number | undefined;
+    let latestSpotTradeSec: number | undefined;
+    for (const pos of portfolioState.positions) {
+      const asset = getCatalogAssetById(pos.catalogId);
+      const isSpot = isAutoSpotEligible(pos, asset);
+      const isQuote = isAutoQuoteEligible(pos, asset);
+      if (!isSpot && !isQuote) continue;
+      if (isSpot) usesSpot = true;
+      else usesSparcero = true;
+      if (pos.lastQuoteAt && (!latestIso || pos.lastQuoteAt > latestIso)) {
+        latestIso = pos.lastQuoteAt;
       }
-    : portfolioState.positions.length > 0
-      ? {
-          label: `Pausiert (${portfolioState.positions.length} Pos.)`,
-          cls: STATUS_HINT.pill,
+      if (
+        typeof pos.lastQuoteTradeAt === 'number' &&
+        Number.isFinite(pos.lastQuoteTradeAt)
+      ) {
+        if (isSpot) {
+          if (!latestSpotTradeSec || pos.lastQuoteTradeAt > latestSpotTradeSec) {
+            latestSpotTradeSec = pos.lastQuoteTradeAt;
+          }
+        } else if (
+          !latestSparceroTradeSec ||
+          pos.lastQuoteTradeAt > latestSparceroTradeSec
+        ) {
+          latestSparceroTradeSec = pos.lastQuoteTradeAt;
         }
-      : {
-          label: 'Inaktiv (0 Positionen)',
-          cls: 'border-white/[0.12] bg-white/[0.04] text-[#efe7dd]/65',
-        };
+      }
+    }
+    if (!usesSparcero && !usesSpot) return null;
+    const fetchedLabel = latestIso ? formatBerlinTimeLabel(latestIso) : null;
+    const parts: string[] = [];
+    if (fetchedLabel) parts.push(`Abgerufen: ${fetchedLabel}`);
+    if (usesSparcero && latestSparceroTradeSec) {
+      parts.push(`Börse: ${formatBerlinTimeLabel(latestSparceroTradeSec)}`);
+    } else if (usesSparcero) {
+      parts.push('Börse: –');
+    }
+    if (usesSpot && latestSpotTradeSec) {
+      parts.push(`Krypto/Gold: ${formatBerlinTimeLabel(latestSpotTradeSec)}`);
+    } else if (usesSpot) {
+      parts.push('Krypto/Gold: –');
+    }
+    if (usesSparcero) {
+      parts.push('ca. 15 Min. verzögert');
+      parts.push('Data by Sparcero');
+    }
+    if (usesSpot) parts.push('Spot: gold-api.com');
+    return parts.join(' · ');
+  }, [portfolioState.positions]);
+
+  const statusBadge = lastSyncError
+    ? {
+        label: 'Abruf-Hinweis',
+        cls: 'border-[#d97777]/45 bg-[#d97777]/[0.12] text-[#f0b7b7]',
+      }
+    : anySyncActive
+      ? {
+          label: `Auto-Sync: ${activeSyncedLabels.length} aktiv (${activeSyncedLabels.join(
+            ', '
+          )})`,
+          cls: STATUS_POSITIVE.pill,
+        }
+      : portfolioState.positions.length > 0
+        ? {
+            label: `Pausiert (${portfolioState.positions.length} Pos.)`,
+            cls: STATUS_HINT.pill,
+          }
+        : {
+            label: 'Inaktiv (0 Positionen)',
+            cls: 'border-white/[0.12] bg-white/[0.04] text-[#efe7dd]/65',
+          };
 
   return (
     <div className={`wb-no-print ${SURFACE_DATA} overflow-hidden`}>
@@ -109,8 +187,8 @@ export const PortfolioSyncAccordion: React.FC<PortfolioSyncAccordionProps> = ({
           />
           <RefreshCw className="hidden sm:block h-3.5 w-3.5 shrink-0 text-[#e0937a]" />
           <span className="truncate text-xs font-semibold text-[#f4ede3] hover:text-[#e0937a] transition">
-            <span className="sm:hidden">Sync &amp; Donut · {anySyncActive ? `${activeSyncedLabels.length} aktiv` : 'pausiert'}</span>
-            <span className="hidden sm:inline">Synchronisation &amp; Donut-Ansicht</span>
+            <span className="sm:hidden">Sync &amp; Abruf · {anySyncActive ? `${activeSyncedLabels.length} aktiv` : 'pausiert'}</span>
+            <span className="hidden sm:inline">Synchronisation &amp; Kursabruf</span>
           </span>
           <span
             className={`hidden sm:inline-flex shrink-0 rounded-full border px-2.5 py-0.5 text-[10.5px] font-semibold tabular-nums ${statusBadge.cls}`}
@@ -259,6 +337,51 @@ export const PortfolioSyncAccordion: React.FC<PortfolioSyncAccordionProps> = ({
             })}
           </div>
 
+          {fullAgg.byGroup.reserve > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.10] bg-[#161413] px-3.5 py-2.5 text-xs tabular-nums">
+              <div className="min-w-0">
+                <span className="font-semibold text-[#efe7dd]">
+                  Geldmarkt / Reserve
+                </span>{' '}
+                <span className="text-[11px] text-[#efe7dd]/65">
+                  · Additiv aus Depot: {formatEuroDe(fullAgg.byGroup.reserve)}
+                </span>
+              </div>
+              <span
+                className={`shrink-0 rounded-full border px-2 py-0.5 text-[10.5px] font-bold whitespace-nowrap ${
+                  portfolioState.syncPausedGroups?.reserve
+                    ? STATUS_HINT.pill
+                    : STATUS_POSITIVE.pill
+                }`}
+              >
+                {portfolioState.syncPausedGroups?.reserve
+                  ? 'Pausiert'
+                  : 'Additiv ✓'}
+              </span>
+            </div>
+          )}
+
+          {lastSyncError && (
+            <div className="rounded-xl border border-[#d97777]/35 bg-[#d97777]/[0.08] px-3.5 py-2.5 text-xs text-[#f0b7b7]">
+              <strong>Kursabruf-Hinweis:</strong> {lastSyncError}
+            </div>
+          )}
+
+          {onOpenFxEditor && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-[#161413] px-3.5 py-2.5 text-xs">
+              <span className="text-[#efe7dd]/75 tabular-nums">
+                Wechselkurs: <strong className="text-[#f4ede3]">USD/EUR {fxRateCompact}&nbsp;€</strong> ({fxModeText})
+              </span>
+              <button
+                type="button"
+                onClick={onOpenFxEditor}
+                className="inline-flex min-h-[36px] items-center rounded-lg border border-white/[0.10] bg-[#110f0e] px-3 text-xs font-medium text-[#e0937a] hover:border-[#e0937a]/45 hover:text-[#f4ede3] transition cursor-pointer whitespace-nowrap"
+              >
+                USD/EUR anpassen
+              </button>
+            </div>
+          )}
+
           {anySyncActive && (
             <div
               className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs ${STATUS_POSITIVE.box}`}
@@ -266,7 +389,7 @@ export const PortfolioSyncAccordion: React.FC<PortfolioSyncAccordionProps> = ({
               <span className="min-w-0 leading-relaxed">
                 <strong>Live-Synchronisation aktiv:</strong> Synchronisierte
                 Depot-Gruppen ersetzen ihre bisherigen Pauschalwerte in
-                „Kapitalverteilung“ und Tab 01–12 doppelzählungsfrei.
+                „Kapitalverteilung“ und Tab 01–13 doppelzählungsfrei.
               </span>
               <button
                 type="button"
@@ -278,6 +401,15 @@ export const PortfolioSyncAccordion: React.FC<PortfolioSyncAccordionProps> = ({
               </button>
             </div>
           )}
+        </div>
+      )}
+
+      {sourceStatusText && (
+        <div
+          data-sync-source-status="true"
+          className="border-t border-white/[0.06] px-3.5 py-2 sm:px-5 text-[11px] leading-snug text-[#8a817c] tabular-nums"
+        >
+          {sourceStatusText}
         </div>
       )}
     </div>

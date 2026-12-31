@@ -940,6 +940,7 @@ export type MobileBottomNavActiveId = 'fundament' | 'depot' | 'projektion' | 'st
  */
 export const MobileBottomNav: React.FC<{
   activeId: MobileBottomNavActiveId;
+  totalCount?: number;
   onSelectFundament: () => void;
   onSelectDepot: () => void;
   onSelectProjektion: () => void;
@@ -947,6 +948,7 @@ export const MobileBottomNav: React.FC<{
   onToggleDrawer: () => void;
 }> = ({
   activeId,
+  totalCount = 13,
   onSelectFundament,
   onSelectDepot,
   onSelectProjektion,
@@ -963,7 +965,7 @@ export const MobileBottomNav: React.FC<{
     { id: 'depot', label: 'Depot', icon: Briefcase, onClick: onSelectDepot },
     { id: 'projektion', label: 'Projektion', icon: TrendingUp, onClick: onSelectProjektion },
     { id: 'stellschrauben', label: 'Stellschrauben', icon: SlidersHorizontal, onClick: onSelectStellschrauben },
-    { id: 'alle', label: 'Alle 12', icon: LayoutGrid, onClick: onToggleDrawer },
+    { id: 'alle', label: `Alle ${totalCount}`, icon: LayoutGrid, onClick: onToggleDrawer },
   ];
 
   return (
@@ -975,7 +977,7 @@ export const MobileBottomNav: React.FC<{
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#e0937a]/45 to-transparent"
       />
-      <div className="grid grid-cols-5 h-[var(--yc-mobile-nav-h)] px-0.5">
+      <div className="flex items-stretch justify-between h-[var(--yc-mobile-nav-h)] px-2.5 sm:px-4 gap-1">
         {items.map((item) => {
           const Icon = item.icon;
           const isActive = activeId === item.id;
@@ -985,7 +987,7 @@ export const MobileBottomNav: React.FC<{
               type="button"
               onClick={item.onClick}
               aria-current={isActive ? 'page' : undefined}
-              className={`relative flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 pt-1.5 pb-1 text-[10px] font-medium whitespace-nowrap tracking-[0.01em] transition cursor-pointer border-0 bg-transparent ${
+              className={`relative flex min-h-[48px] min-w-[44px] shrink-0 flex-col items-center justify-center gap-0.5 px-1 pt-1.5 pb-1 font-medium transition cursor-pointer border-0 bg-transparent ${
                 isActive
                   ? 'text-[#e0937a]'
                   : 'text-[#efe7dd]/55 hover:text-[#efe7dd]/85'
@@ -994,17 +996,19 @@ export const MobileBottomNav: React.FC<{
               {isActive && (
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute top-[3px] left-1/2 -translate-x-1/2 h-[2px] w-5 rounded-full bg-[#e0937a]"
+                  className="pointer-events-none absolute top-[3px] left-1/2 -translate-x-1/2 h-[2px] w-7 rounded-full bg-[#e0937a]"
                 />
               )}
               <span
-                className={`inline-flex h-7 w-11 items-center justify-center rounded-full transition-colors ${
+                className={`inline-flex h-7 w-10 items-center justify-center rounded-full transition-colors ${
                   isActive ? 'bg-[#e0937a]/[0.12]' : 'bg-transparent'
                 }`}
               >
                 <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.6} />
               </span>
-              <span className="leading-none whitespace-nowrap">{item.label}</span>
+              <span className="whitespace-nowrap text-[10px] max-[374px]:text-[9.5px] leading-tight tracking-[-0.02em]">
+                {item.label}
+              </span>
             </button>
           );
         })}

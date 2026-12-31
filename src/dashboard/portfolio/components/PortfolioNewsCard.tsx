@@ -498,6 +498,10 @@ export const PortfolioNewsCard: React.FC<PortfolioNewsCardProps> = ({
             <h3 className="font-serif-elegant text-lg font-semibold text-[#efe7dd]">
               News &amp; Termine{accountLabel ? ` · ${accountLabel}` : ''}
             </h3>
+            <InfoTooltip
+              title="News & Termine"
+              text="Bündelt typische Berichts- und Dividendenmonate sowie direkte Recherche-Quellen, die sich erst beim Klick öffnen – ohne Hintergrundabfragen."
+            />
             <span
               className={`rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${
                 proxyUrl
@@ -511,9 +515,8 @@ export const PortfolioNewsCard: React.FC<PortfolioNewsCardProps> = ({
             </span>
           </div>
           <p className="text-xs text-[#efe7dd]/65">
-            Kühler Kopf statt Schlagzeilen: Anstehende Ausschüttungs- und
-            Berichtsfenster, kuratierte Primärquellen und deine eigenen
-            Investment-Vermerke.
+            Typische Terminfenster, offizielle Quellen und deine eigenen Notizen
+            – ohne Schlagzeilen-Lärm.
           </p>
         </div>
       </div>
@@ -650,8 +653,8 @@ export const PortfolioNewsCard: React.FC<PortfolioNewsCardProps> = ({
             <h4 className="flex min-w-0 items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-[#e0937a]">
               <Calendar className="h-4 w-4 shrink-0" />
               <span className="truncate lg:whitespace-normal">
-                Anstehende Termine
-                <span className="hidden lg:inline"> (nächste typische Fenster)</span>
+                Typische Terminfenster
+                <span className="hidden lg:inline"> (aktuell &amp; kommend)</span>
               </span>
             </h4>
             <InfoTooltip

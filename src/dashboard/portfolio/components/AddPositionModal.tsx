@@ -48,9 +48,11 @@ import type {
   CatalogAsset,
   DistPolicy,
   PortfolioAccount,
+  PortfolioCurrency,
   PortfolioPosition,
   PortfolioSyncGroup,
   PortfolioSyncGroups,
+  PortfolioTransaction,
   SpotSymbol,
   SpotUnit,
   WealthGroupTarget,
@@ -156,6 +158,18 @@ const CatalogBadge: React.FC<{ label?: string }> = ({
   </span>
 );
 
+export interface InitialLedgerMeta {
+  feeEur?: number;
+  fxRateToEur?: number;
+  grossAmountEur?: number;
+  savingsPlan?: {
+    amountEur: number;
+    feeEur: number;
+    cadence: 'monthly' | 'biweekly' | 'quarterly';
+    executionDay: number;
+  };
+}
+
 export interface AddPositionModalProps {
   isOpen: boolean;
   accounts: PortfolioAccount[];
@@ -163,6 +177,7 @@ export interface AddPositionModalProps {
   fxUsdToEur: number;
   syncGroups: PortfolioSyncGroups;
   editingPosition?: PortfolioPosition | null;
+  existingTransactions?: readonly PortfolioTransaction[];
   initialAsset?: CatalogAsset | null;
   initialQuery?: string;
   initialManualMode?: boolean;
@@ -170,7 +185,8 @@ export interface AddPositionModalProps {
   onClose: () => void;
   onSavePosition: (
     position: PortfolioPosition,
-    keepOpen: boolean
+    keepOpen: boolean,
+    initialLedgerMeta?: InitialLedgerMeta
   ) => void;
 }
 
@@ -181,6 +197,7 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
   fxUsdToEur,
   syncGroups,
   editingPosition = null,
+  existingTransactions = [],
   initialAsset = null,
   initialQuery = '',
   initialManualMode = false,
@@ -210,14 +227,22 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
   const [inputMode, setInputMode] = useState<'units' | 'lumpSum'>('units');
   const [unitsStr, setUnitsStr] = useState<string>('');
   const [currentPriceStr, setCurrentPriceStr] = useState<string>('');
-  const [priceCurrency, setPriceCurrency] = useState<'EUR' | 'USD'>('EUR');
+  const [priceCurrency, setPriceCurrency] = useState<PortfolioCurrency>('EUR');
   const [avgBuyPriceStr, setAvgBuyPriceStr] = useState<string>('');
-  const [buyCurrency, setBuyCurrency] = useState<'EUR' | 'USD'>('EUR');
+  const [buyCurrency, setBuyCurrency] = useState<PortfolioCurrency>('EUR');
   const [lumpSumValueStr, setLumpSumValueStr] = useState<string>('');
   const [lumpSumCostStr, setLumpSumCostStr] = useState<string>('');
   const [autoUseCurrentAsBuyIn, setAutoUseCurrentAsBuyIn] =
     useState<boolean>(true);
   const [firstBuyDateStr, setFirstBuyDateStr] = useState<string>('');
+  const [isSettlementOpen, setIsSettlementOpen] = useState<boolean>(false);
+  const [feeEurStr, setFeeEurStr] = useState<string>('');
+  const [histFxStr, setHistFxStr] = useState<string>('');
+  const [grossEurOverrideStr, setGrossEurOverrideStr] = useState<string>('');
+  const [enableSavingsPlan, setEnableSavingsPlan] = useState<boolean>(false);
+  const [spAmountStr, setSpAmountStr] = useState<string>('');
+  const [spCadence, setSpCadence] = useState<'monthly' | 'biweekly' | 'quarterly'>('monthly');
+  const [spDayStr, setSpDayStr] = useState<string>('1');
 
   const [isAdvancedOpen, setIsAdvancedOpen] = useState<boolean>(true);
   const [overrideTerStr, setOverrideTerStr] = useState<string>('');
@@ -232,6 +257,19 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
   const [savedNotice, setSavedNotice] = useState<string>('');
   const [mobileStep, setMobileStep] = useState<1 | 2>(1);
   const [mobileExtraOpen, setMobileExtraOpen] = useState<boolean>(false);
+
+  const isLockedByMultipleBookings = useMemo(() => {
+    if (!editingPosition) return false;
+    const editTxs = existingTransactions.filter(
+      (t) => t.positionId === editingPosition.id
+    );
+    return (
+      editTxs.length > 1 ||
+      (editTxs.length === 1 &&
+        editTxs[0].type !== 'buy' &&
+        editTxs[0].type !== 'savings_plan')
+    );
+  }, [editingPosition, existingTransactions]);
 
   const [quotePreview, setQuotePreview] = useState<ModalQuotePreviewState>({
     status: 'idle',
@@ -327,6 +365,14 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
       );
       setAutoUseCurrentAsBuyIn(false);
       setFirstBuyDateStr(editingPosition.firstBuyDate ?? '');
+      setIsSettlementOpen(false);
+      setFeeEurStr('');
+      setHistFxStr('');
+      setGrossEurOverrideStr('');
+      setEnableSavingsPlan(false);
+      setSpAmountStr('');
+      setSpCadence('monthly');
+      setSpDayStr('1');
       setOverrideTerStr(
         formatPrefillDe(editingPosition.overrideTerPct ?? cat?.terPct, 2, 3)
       );
@@ -386,6 +432,14 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
       setLumpSumCostStr('');
       setAutoUseCurrentAsBuyIn(true);
       setFirstBuyDateStr('');
+      setIsSettlementOpen(false);
+      setFeeEurStr('');
+      setHistFxStr('');
+      setGrossEurOverrideStr('');
+      setEnableSavingsPlan(false);
+      setSpAmountStr('');
+      setSpCadence('monthly');
+      setSpDayStr('1');
       setNote('');
       applyCatalogPrefill(initialAsset);
       setMobileStep(2);
@@ -412,6 +466,14 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
       setLumpSumCostStr('');
       setAutoUseCurrentAsBuyIn(true);
       setFirstBuyDateStr('');
+      setIsSettlementOpen(false);
+      setFeeEurStr('');
+      setHistFxStr('');
+      setGrossEurOverrideStr('');
+      setEnableSavingsPlan(false);
+      setSpAmountStr('');
+      setSpCadence('monthly');
+      setSpDayStr('1');
       setIsAdvancedOpen(true);
       setOverrideTerStr('');
       setOverrideTdStr('');
@@ -867,9 +929,24 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
         effectiveLumpCost !== undefined && effectiveLumpCost > 0
           ? effectiveLumpCost
           : undefined,
-      previousPrice: changedUnitsPrice
-        ? editingPosition?.currentPrice
-        : editingPosition?.previousPrice,
+      previousPrice:
+        editingPosition && priceCurrency !== editingPosition.priceCurrency
+          ? undefined
+          : changedUnitsPrice
+            ? editingPosition?.currentPrice
+            : editingPosition?.previousPrice,
+      previousPriceCurrency:
+        editingPosition && priceCurrency !== editingPosition.priceCurrency
+          ? priceCurrency
+          : changedUnitsPrice
+            ? editingPosition?.priceCurrency
+            : editingPosition?.previousPriceCurrency,
+      previousUnits:
+        editingPosition && priceCurrency !== editingPosition.priceCurrency
+          ? undefined
+          : changedUnitsPrice
+            ? editingPosition?.units
+            : editingPosition?.previousUnits,
       previousLumpSumValueEuro: changedLumpVal
         ? editingPosition?.lumpSumValueEuro
         : editingPosition?.previousLumpSumValueEuro,
@@ -1131,7 +1208,43 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
       wealthGroup: resolvedWealthGroup,
     };
 
-    onSavePosition(finalPosition, keepOpen);
+    const parsedFeeMeta = parseFlexibleDecimal(feeEurStr);
+    const parsedHistFxMeta = parseFlexibleDecimal(histFxStr);
+    const parsedGrossMeta = parseFlexibleDecimal(grossEurOverrideStr);
+    const parsedSpAmt = parseFlexibleDecimal(spAmountStr);
+    const parsedSpDay = Math.min(28, Math.max(1, Math.round(parseFlexibleDecimal(spDayStr) ?? 1)));
+    const initialLedgerMeta: InitialLedgerMeta | undefined =
+      (parsedFeeMeta !== undefined && parsedFeeMeta > 0) ||
+      (parsedHistFxMeta !== undefined && parsedHistFxMeta > 0) ||
+      (parsedGrossMeta !== undefined && parsedGrossMeta > 0) ||
+      (enableSavingsPlan && parsedSpAmt !== undefined && parsedSpAmt > 0)
+        ? {
+            ...(parsedFeeMeta !== undefined && parsedFeeMeta >= 0
+              ? { feeEur: Math.round(parsedFeeMeta * 100) / 100 }
+              : {}),
+            ...(parsedHistFxMeta !== undefined && parsedHistFxMeta > 0
+              ? { fxRateToEur: Math.round(parsedHistFxMeta * 1_000_000) / 1_000_000 }
+              : {}),
+            ...(parsedGrossMeta !== undefined && parsedGrossMeta > 0
+              ? { grossAmountEur: Math.round(parsedGrossMeta * 100) / 100 }
+              : {}),
+            ...(enableSavingsPlan && parsedSpAmt !== undefined && parsedSpAmt > 0
+              ? {
+                  savingsPlan: {
+                    amountEur: Math.round(parsedSpAmt * 100) / 100,
+                    feeEur:
+                      parsedFeeMeta !== undefined && parsedFeeMeta >= 0
+                        ? Math.round(parsedFeeMeta * 100) / 100
+                        : 0,
+                    cadence: spCadence,
+                    executionDay: parsedSpDay,
+                  },
+                }
+              : {}),
+          }
+        : undefined;
+
+    onSavePosition(finalPosition, keepOpen, initialLedgerMeta);
 
     if (keepOpen) {
       setSavedNotice(
@@ -1150,11 +1263,21 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
       previewReqSeqRef.current += 1;
       setUnitsStr('');
       setCurrentPriceStr('');
+      setPriceCurrency('EUR');
       setAvgBuyPriceStr('');
+      setBuyCurrency('EUR');
       setLumpSumValueStr('');
       setLumpSumCostStr('');
       setAutoUseCurrentAsBuyIn(true);
       setFirstBuyDateStr('');
+      setIsSettlementOpen(false);
+      setFeeEurStr('');
+      setHistFxStr('');
+      setGrossEurOverrideStr('');
+      setEnableSavingsPlan(false);
+      setSpAmountStr('');
+      setSpCadence('monthly');
+      setSpDayStr('1');
       setOverrideTerStr('');
       setOverrideTdStr('');
       setDistPolicyVal('acc');
@@ -1720,12 +1843,13 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
                     inputMode="decimal"
                     aria-label="Stück / Anteile"
                     value={unitsStr}
+                    disabled={isLockedByMultipleBookings}
                     onChange={(e) => {
                       setUnitsStr(e.target.value);
                       setValidationError('');
                     }}
                     placeholder="z. B. 10"
-                    className="mt-1 min-h-[44px] w-full rounded-xl border border-white/15 bg-[#0b0b0b] px-3 text-sm tabular-nums text-[#efe7dd] outline-none focus:border-[#e0937a]"
+                    className="mt-1 min-h-[44px] w-full rounded-xl border border-white/15 bg-[#0b0b0b] px-3 text-sm tabular-nums text-[#efe7dd] outline-none focus:border-[#e0937a] disabled:opacity-60 disabled:cursor-not-allowed"
                   />
                 </div>
 
@@ -1840,6 +1964,7 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
                     inputMode="decimal"
                     aria-label="Ø-Kaufkurs (Buy-in)"
                     value={autoUseCurrentAsBuyIn ? currentPriceStr : avgBuyPriceStr}
+                    disabled={isLockedByMultipleBookings}
                     onChange={(e) => {
                       setAutoUseCurrentAsBuyIn(false);
                       setAvgBuyPriceStr(e.target.value);
@@ -1847,7 +1972,7 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
                     placeholder={
                       autoUseCurrentAsBuyIn ? 'Wird aus Kurs übernommen' : 'z. B. 55,00'
                     }
-                    className="mt-1 min-h-[44px] w-full rounded-xl border border-white/15 bg-[#0b0b0b] px-3 text-sm tabular-nums text-[#efe7dd] outline-none focus:border-[#e0937a]"
+                    className="mt-1 min-h-[44px] w-full rounded-xl border border-white/15 bg-[#0b0b0b] px-3 text-sm tabular-nums text-[#efe7dd] outline-none focus:border-[#e0937a] disabled:opacity-60 disabled:cursor-not-allowed"
                   />
                 </div>
               </div>
@@ -2055,9 +2180,15 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
                           Manueller Kurs aktiv — automatische Aktualisierung ist für diese Position pausiert.
                         </p>
                       ) : quotePreview.status === 'loading' ? (
-                        <p className="text-[11px] text-[#efe7dd]/65 leading-snug">
-                          Lade letzten verfügbaren Kurs von Sparcero …
-                        </p>
+                        <div className="space-y-1.5">
+                          <div
+                            aria-hidden="true"
+                            className="yc-skeleton h-2.5 w-44 rounded-full"
+                          />
+                          <p className="text-[11px] text-[#efe7dd]/65 leading-snug">
+                            Lade letzten verfügbaren Kurs von Sparcero …
+                          </p>
+                        </div>
                       ) : quotePreview.status === 'ok' &&
                         typeof quotePreview.price === 'number' ? (
                         <p className="text-[11px] text-[#7ab093]/90 leading-relaxed tabular-nums">
@@ -2076,9 +2207,15 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
                           Kein aktueller EUR-Kurs bei Sparcero gefunden (z. B. kein Handel in den letzten 4 Tagen) — du kannst bei Bedarf auf „Manuell“ wechseln.
                         </p>
                       ) : (
-                        <p className="text-[11px] text-[#efe7dd]/65 leading-snug">
-                          Lade letzten verfügbaren Kurs von Sparcero …
-                        </p>
+                        <div className="space-y-1.5">
+                          <div
+                            aria-hidden="true"
+                            className="yc-skeleton h-2.5 w-44 rounded-full"
+                          />
+                          <p className="text-[11px] text-[#efe7dd]/65 leading-snug">
+                            Lade letzten verfügbaren Kurs von Sparcero …
+                          </p>
+                        </div>
                       )}
                     </div>
                   )}
@@ -2339,6 +2476,168 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
                   </p>
                 </div>
               </div>
+
+              {/* Optional aufklappbare Abrechnungsdetails & Sparplan (Standard eingeklappt!) */}
+              {(() => {
+                const editTxs = editingPosition
+                  ? existingTransactions.filter(
+                      (t) => t.positionId === editingPosition.id
+                    )
+                  : [];
+                const isMultiLocked =
+                  editTxs.length > 1 ||
+                  (editTxs.length === 1 &&
+                    editTxs[0].type !== 'buy' &&
+                    editTxs[0].type !== 'savings_plan');
+                if (isMultiLocked) {
+                  return (
+                    <div className="border-t border-white/[0.07] pt-2.5 text-[11px] text-[#d8a47f] leading-relaxed">
+                      Bestand &amp; Ø-Einstand ergeben sich aus deinen{' '}
+                      <strong>{editTxs.length} Buchungen</strong> — Einzelbuchungen
+                      pflegst du im Detail-Fenster unter „Buchungen &amp; Tranchen“.
+                    </div>
+                  );
+                }
+                const effBuyCur = autoUseCurrentAsBuyIn
+                  ? priceCurrency
+                  : buyCurrency;
+                return (
+                  <div className="border-t border-white/[0.07] pt-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setIsSettlementOpen((prev) => !prev)}
+                      className="inline-flex min-h-[32px] items-center gap-1.5 bg-transparent border-0 p-0 text-[11.5px] font-medium text-[#e0937a]/90 hover:text-[#efe7dd] transition cursor-pointer"
+                    >
+                      <ChevronDown
+                        className={`h-3.5 w-3.5 transition-transform ${
+                          isSettlementOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                      <span>Abrechnungsdetails &amp; Sparplan (optional)</span>
+                    </button>
+                    {isSettlementOpen && (
+                      <div className="mt-2.5 space-y-2.5 rounded-xl border border-white/[0.08] bg-[#0e0c0b]/70 p-3 text-xs">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                          <label className="block space-y-1">
+                            <span className="text-[10.5px] text-[#efe7dd]/65">
+                              Ordergebühr (€)
+                            </span>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              placeholder="0,00"
+                              value={feeEurStr}
+                              onChange={(e) => setFeeEurStr(e.target.value)}
+                              className="min-h-[38px] w-full rounded-lg border border-white/15 bg-[#0b0b0b] px-2.5 text-xs tabular-nums text-[#efe7dd] outline-none focus:border-[#e0937a]"
+                            />
+                          </label>
+                          {effBuyCur !== 'EUR' && (
+                            <label className="block space-y-1">
+                              <span className="text-[10.5px] text-[#efe7dd]/65">
+                                Hist. FX (1 {effBuyCur} = €)
+                              </span>
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                placeholder={formatDecimalForInput(
+                                  effBuyCur === 'USD' ? fxUsdToEur : 1,
+                                  4
+                                )}
+                                value={histFxStr}
+                                onChange={(e) => setHistFxStr(e.target.value)}
+                                className="min-h-[38px] w-full rounded-lg border border-white/15 bg-[#0b0b0b] px-2.5 text-xs tabular-nums text-[#efe7dd] outline-none focus:border-[#e0937a]"
+                              />
+                            </label>
+                          )}
+                          <label className="block space-y-1">
+                            <span className="text-[10.5px] text-[#efe7dd]/65">
+                              EUR-Abrechnung (opt.)
+                            </span>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              placeholder="automatisch"
+                              value={grossEurOverrideStr}
+                              onChange={(e) =>
+                                setGrossEurOverrideStr(e.target.value)
+                              }
+                              className="min-h-[38px] w-full rounded-lg border border-white/15 bg-[#0b0b0b] px-2.5 text-xs tabular-nums text-[#efe7dd] outline-none focus:border-[#e0937a]"
+                            />
+                          </label>
+                        </div>
+
+                        {!editingPosition && (
+                          <div className="border-t border-white/[0.06] pt-2.5 space-y-2">
+                            <label className="inline-flex items-center gap-2 text-[11.5px] text-[#efe7dd]/80 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={enableSavingsPlan}
+                                onChange={(e) =>
+                                  setEnableSavingsPlan(e.target.checked)
+                                }
+                                className="h-4 w-4 accent-[#e0937a]"
+                              />
+                              <span>Sparplan-Vorlage für Nachkäufe anlegen</span>
+                            </label>
+                            {enableSavingsPlan && (
+                              <div className="grid grid-cols-3 gap-2">
+                                <label className="block space-y-1">
+                                  <span className="text-[10px] text-[#efe7dd]/60">
+                                    Rate (€)
+                                  </span>
+                                  <input
+                                    type="text"
+                                    inputMode="decimal"
+                                    placeholder="z. B. 100"
+                                    value={spAmountStr}
+                                    onChange={(e) =>
+                                      setSpAmountStr(e.target.value)
+                                    }
+                                    className="min-h-[36px] w-full rounded-lg border border-white/15 bg-[#0b0b0b] px-2 text-xs tabular-nums text-[#efe7dd] outline-none focus:border-[#e0937a]"
+                                  />
+                                </label>
+                                <label className="block space-y-1">
+                                  <span className="text-[10px] text-[#efe7dd]/60">
+                                    Rhythmus
+                                  </span>
+                                  <select
+                                    value={spCadence}
+                                    onChange={(e) =>
+                                      setSpCadence(
+                                        e.target.value as
+                                          | 'monthly'
+                                          | 'biweekly'
+                                          | 'quarterly'
+                                      )
+                                    }
+                                    className="min-h-[36px] w-full rounded-lg border border-white/15 bg-[#0b0b0b] px-2 text-xs text-[#efe7dd] outline-none focus:border-[#e0937a]"
+                                  >
+                                    <option value="monthly">Monatlich</option>
+                                    <option value="biweekly">14-tägig</option>
+                                    <option value="quarterly">Quartal</option>
+                                  </select>
+                                </label>
+                                <label className="block space-y-1">
+                                  <span className="text-[10px] text-[#efe7dd]/60">
+                                    Tag (1–28)
+                                  </span>
+                                  <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    value={spDayStr}
+                                    onChange={(e) => setSpDayStr(e.target.value)}
+                                    className="min-h-[36px] w-full rounded-lg border border-white/15 bg-[#0b0b0b] px-2 text-xs tabular-nums text-[#efe7dd] outline-none focus:border-[#e0937a]"
+                                  />
+                                </label>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           </div>
 
@@ -2649,7 +2948,7 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
                   </div>
                   {isAccPolicyActive && (
                     <p className="mt-1.5 text-[10.5px] text-[#efe7dd]/55">
-                      Thesaurierende ETFs schütten nicht bar aus (Vorabpauschale siehe Tab 10).
+                      Thesaurierende ETFs schütten nicht bar aus (Vorabpauschale siehe Tab 11).
                     </p>
                   )}
                 </div>
@@ -2686,7 +2985,13 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
         </div>
 
         {/* Fußzeile (auf Mobil < md: in Schritt 1 ruhig Abbrechen/Manuell, in Schritt 2 angepinnt Speichern!) */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-white/10 bg-[#151312] px-5 py-3.5 sm:px-6 pb-[calc(0.875rem+env(safe-area-inset-bottom))] md:pb-3.5">
+        <div className="space-y-1.5 border-t border-white/10 bg-[#151312] px-5 py-3 sm:px-6 pb-[calc(0.875rem+env(safe-area-inset-bottom))] md:pb-3">
+          {!editingPosition && (
+            <p className="text-[10.5px] text-[#efe7dd]/48 leading-snug">
+              Kein automatisches Kassenbuch: Ein Kauf zieht kein Tagesgeld in 01&nbsp;Fundament ab.
+            </p>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
           <button
             type="button"
             onClick={() => {
@@ -2731,6 +3036,7 @@ export const AddPositionModal: React.FC<AddPositionModalProps> = ({
               <Check className="h-4 w-4" />
               <span>Speichern</span>
             </button>
+          </div>
           </div>
         </div>
       </div>

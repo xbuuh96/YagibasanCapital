@@ -1,6 +1,7 @@
 import type React from 'react';
 import {
   Layers,
+  Briefcase,
   BookOpen,
   ScanLine,
   Compass,
@@ -18,6 +19,7 @@ export type DashboardGroupId = 'status' | 'planung' | 'freiheit';
 
 export type AllPlannedTabId =
   | 'fundament'
+  | 'depot'
   | 'einstieg'
   | 'kosten'
   | 'lebensplan'
@@ -32,6 +34,7 @@ export type AllPlannedTabId =
 
 export type DashboardTabId =
   | 'fundament'
+  | 'depot'
   | 'einstieg'
   | 'kosten'
   | 'lebensplan'
@@ -59,7 +62,16 @@ export interface DashboardModuleConfig {
   icon: React.ComponentType<{ className?: string }>;
   enabled: boolean;
   previewAccess: PreviewAccess;
+  /** Optionaler kurzer Hinweis (Tooltip) für teilweise offene Bereiche im Vorschau-Modus. */
+  previewHint?: string;
 }
+
+/** Zentrale Feature-Freigaben für den Vorschau-Modus (1 Quelle der Wahrheit). */
+export const PREVIEW_FEATURES = {
+  pdfExportOpen: true,
+  projektionOpenZones: ['projektion-zone-1', 'projektion-zone-2'] as const,
+  steuernOpenZones: ['steuern-zone-02'] as const,
+} as const;
 
 export const DASHBOARD_GROUPS: readonly DashboardGroupConfig[] = [
   { id: 'status', label: 'I · STATUS & AUFBAU' },
@@ -79,13 +91,22 @@ export const DASHBOARD_MODULES: readonly DashboardModuleConfig[] = [
     previewAccess: 'open',
   },
   {
+    id: 'depot',
+    groupId: 'status',
+    desktopLabel: 'Depot',
+    mobileLabel: 'Depot',
+    icon: Briefcase,
+    enabled: true,
+    previewAccess: 'open',
+  },
+  {
     id: 'einstieg',
     groupId: 'status',
     desktopLabel: 'Einstieg',
     mobileLabel: 'Einstieg',
     icon: BookOpen,
     enabled: true,
-    previewAccess: 'locked',
+    previewAccess: 'open',
   },
   {
     id: 'kosten',
@@ -114,7 +135,7 @@ export const DASHBOARD_MODULES: readonly DashboardModuleConfig[] = [
     mobileLabel: 'Immobilie',
     icon: Home,
     enabled: true,
-    previewAccess: 'locked',
+    previewAccess: 'open',
   },
   {
     id: 'projektion',
@@ -124,6 +145,7 @@ export const DASHBOARD_MODULES: readonly DashboardModuleConfig[] = [
     icon: TrendingUp,
     enabled: true,
     previewAccess: 'partial',
+    previewHint: 'Szenarien & Ziel-Rechner offen',
   },
   {
     id: 'stresstest',
@@ -161,7 +183,8 @@ export const DASHBOARD_MODULES: readonly DashboardModuleConfig[] = [
     mobileLabel: 'Steuern',
     icon: Receipt,
     enabled: true,
-    previewAccess: 'locked',
+    previewAccess: 'partial',
+    previewHint: 'Vorabpauschale offen',
   },
   {
     id: 'vermaechtnis',
@@ -191,3 +214,19 @@ export const ENABLED_GROUPS = DASHBOARD_GROUPS.map((group) => ({
   ...group,
   modules: ENABLED_MODULES.filter((m) => m.groupId === group.id),
 })).filter((g) => g.modules.length > 0);
+
+export const getDashboardModule = (
+  tabId: DashboardTabId
+): DashboardModuleConfig | undefined =>
+  DASHBOARD_MODULES.find((m) => m.id === tabId);
+
+export const isModuleOpenInPreview = (tabId: DashboardTabId): boolean =>
+  getDashboardModule(tabId)?.previewAccess === 'open';
+
+export const isModuleLockedInPreview = (tabId: DashboardTabId): boolean =>
+  getDashboardModule(tabId)?.previewAccess === 'locked';
+
+export const getDefaultPreviewZoneForTab = (
+  tabId: DashboardTabId
+): string | undefined =>
+  tabId === 'steuern' ? PREVIEW_FEATURES.steuernOpenZones[0] : undefined;

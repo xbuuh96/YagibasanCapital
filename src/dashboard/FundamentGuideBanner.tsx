@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   X,
   Compass,
@@ -42,7 +42,7 @@ export const TAB_GUIDES: Partial<Record<DashboardTabId, TabGuideConfig>> = {
       },
       {
         label: '2. Assets & Schulden pflegen',
-        text: 'Konten, Investitions-Reserve, ETFs, Einzelwerte und ggf. Kredite eintragen.',
+        text: 'Konten, Investitions-Reserve und ggf. Kredite eintragen — Wertpapiere pflegst du im Bereich 02 · Depot.',
         icon: Layers,
       },
       {
@@ -268,7 +268,7 @@ export const TAB_GUIDES: Partial<Record<DashboardTabId, TabGuideConfig>> = {
     steps: [
       {
         label: '1. Yagibasan-Score & IPS prüfen',
-        text: 'Prüfe im 6-Säulen-Überblick, wo dein Plan bereits steht, und fasse alle Regeln aus Tabs 01–11 auf einer druckbaren A4-Seite zusammen.',
+        text: 'Prüfe im 6-Säulen-Überblick, wo dein Plan bereits steht, und fasse alle Regeln aus Tabs 01–12 auf einer druckbaren A4-Seite zusammen.',
         icon: ShieldCheck,
       },
       {
@@ -288,12 +288,16 @@ export const TAB_GUIDES: Partial<Record<DashboardTabId, TabGuideConfig>> = {
 export interface FundamentGuideBannerProps {
   tabId?: DashboardTabId;
   onDismiss: () => void;
+  /** Klappt die 3-Schritte-Anleitung auf schmalen Bildschirmen (< md) initial ein (z. B. freier Einstieg in Tab 11). */
+  defaultCollapsedMobile?: boolean;
 }
 
 export const FundamentGuideBanner: React.FC<FundamentGuideBannerProps> = ({
   tabId = 'fundament',
   onDismiss,
+  defaultCollapsedMobile = false,
 }) => {
+  const [isMobileOpen, setIsMobileOpen] = useState<boolean>(!defaultCollapsedMobile);
   const guide = TAB_GUIDES[tabId];
   if (!guide) return null;
 
@@ -309,9 +313,29 @@ export const FundamentGuideBanner: React.FC<FundamentGuideBannerProps> = ({
             <span className="rounded-full border border-[#e0937a]/35 bg-[#e0937a]/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.16em] text-[#e0937a] whitespace-nowrap">
               {guide.title}
             </span>
-            <p className="text-xs text-[#efe7dd]/75">{guide.subtitle}</p>
+            {defaultCollapsedMobile && (
+              <button
+                type="button"
+                aria-expanded={isMobileOpen}
+                onClick={() => setIsMobileOpen((v) => !v)}
+                className="md:hidden text-[11px] font-medium text-[#e0937a] underline underline-offset-4 bg-transparent border-0 p-0 cursor-pointer"
+              >
+                {isMobileOpen ? 'Weniger anzeigen' : 'Anleitung öffnen'}
+              </button>
+            )}
+            <p
+              className={`${
+                isMobileOpen ? 'block' : 'hidden md:block'
+              } text-xs text-[#efe7dd]/75`}
+            >
+              {guide.subtitle}
+            </p>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 sm:gap-3">
+          <div
+            className={`${
+              isMobileOpen ? 'grid' : 'hidden md:grid'
+            } grid-cols-1 md:grid-cols-3 gap-2.5 sm:gap-3`}
+          >
             {guide.steps.map((step) => {
               const Icon = step.icon;
               return (

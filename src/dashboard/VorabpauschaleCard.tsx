@@ -10,6 +10,9 @@ import {
   Info,
   ChevronDown,
   ArrowRight,
+  RotateCcw,
+  AlertTriangle,
+  Building2,
 } from 'lucide-react';
 import { InfoTooltip } from './InfoTooltip';
 import { SyncBadge } from './SyncBadge';
@@ -25,11 +28,37 @@ import {
 } from './dashboardTheme';
 import type { TaxKiStPct } from './SteuernFifoTab';
 import { OptimisticReturnHint, scrollToZoneWithOffset } from './MobileTabHelpers';
+import type { PortfolioState } from './portfolio/types';
+import {
+  computeDepotVorabpauschale,
+  makeVpAccountFsaKey,
+  makeVpEtfOverrideKey,
+  VP_TFS_OPTIONS,
+} from './vorabpauschaleDepotEngine';
+import type {
+  VpAccountFsaMap,
+  VpDepotEtfRowResult,
+  VpDepotPortfolioResult,
+  VpDistSourceKind,
+  VpEtfOverridesMap,
+  VpEtfTaxOverride,
+  VpPriceSourceKind,
+  VpTfsPct,
+} from './vorabpauschaleDepotEngine';
+
+export type {
+  VpAccountFsaMap,
+  VpDepotEtfRowResult,
+  VpDepotPortfolioResult,
+  VpEtfOverridesMap,
+  VpEtfTaxOverride,
+  VpTfsPct,
+};
 
 export type VpTaxYearPreset = '2026' | '2027custom';
 export type VpFundType = 'equity' | 'mixed' | 'bond';
 export type VpAllowanceTotal = 1000 | 2000;
-export type VpInputMode = 'fundament' | 'manual';
+export type VpInputMode = 'fundament' | 'manual' | 'depot';
 
 export const BMF_BASISZINS_2026 = 3.2;
 
@@ -45,10 +74,15 @@ export interface VorabpauschaleState {
   vpMonthlySavings: number;
   vpAllowanceTotal: VpAllowanceTotal;
   vpAllowanceUsed: number;
+  /** Optionale manuelle ETF-Steuerwerte je `${taxYear}:${positionId}` (rückwärtskompatibel). */
+  vpEtfOverrides?: VpEtfOverridesMap;
+  /** Optionale FSA-Verteilung je Bank/Depot `${taxYear}:${accountId}` (rückwärtskompatibel). */
+  vpAccountFsaByYear?: VpAccountFsaMap;
 }
 
 export interface VorabpauschaleSimOutput {
   isFundamentLive: boolean;
+  isDepotMode: boolean;
   effectiveStartEtfEuro: number;
   effectiveMonthlySavingsEuro: number;
   effectiveAnnualGainPct: number;
@@ -56,7 +90,7 @@ export interface VorabpauschaleSimOutput {
   effectiveBasisCapitalEuro: number;
   activeBasiszinsPct: number;
   basisertragFactorPct: number;
-  tfsPct: 0 | 15 | 30;
+  tfsPct: number;
   rawBasisertragEuro: number;
   distributionsEuro: number;
   distAfterTfsEuro: number;
@@ -157,9 +191,93 @@ export const computeVorabpauschale = (
   fundamentEtfStartCapital: number,
   kistPct: TaxKiStPct,
   fundamentEtfMonthlySavings = 0,
-  fundamentEtfReturnPct = 7.0
+  fundamentEtfReturnPct = 7.0,
+  portfolioState?: PortfolioState
 ): VorabpauschaleSimOutput => {
-  const isFundamentLive = (vpState.vpInputMode ?? 'fundament') === 'fundament';
+  const mode: VpInputMode = vpState.vpInputMode ?? 'fundament';
+  const isFundamentLive = mode === 'fundament';
+  const isDepotMode = mode === 'depot';
+
+  const activeBasiszinsPct =
+    vpState.vpTaxYearPreset === '2026'
+      ? BMF_BASISZINS_2026
+      : clamp(vpState.vpBasiszinsPct, 0, 6);
+
+  const basisertragFactor = (activeBasiszinsPct / 100) * 0.7;
+  const basisertragFactorPct = basisertragFactor * 100;
+  const combinedRate = calcCombinedTaxRateFromKiSt(kistPct);
+
+  if (isDepotMode) {
+    const taxYear = vpState.vpTaxYearPreset === '2027custom' ? 2027 : 2026;
+    const fallbackGainPct = clamp(vpState.vpAnnualGainPct, -99, 999);
+    const depot = computeDepotVorabpauschale({
+      portfolioState: portfolioState ?? {
+        accounts: [],
+        positions: [],
+        syncGroups: {
+          etfs: false,
+          einzelaktien: false,
+          krypto: false,
+          edelmetalle: false,
+        },
+        fxUsdToEur: 0.92,
+        fxLastUpdatedAt: null,
+        fxSource: 'default',
+        preSyncBackupWealthItems: null,
+        ipsMaxSingleStockPct: 10,
+        ipsMaxUsPct: 75,
+      },
+      taxYear,
+      activeBasiszinsPct,
+      combinedTaxRate: combinedRate,
+      fallbackAnnualGainPct: fallbackGainPct,
+      allowanceTotal: vpState.vpAllowanceTotal,
+      allowanceUsed: vpState.vpAllowanceUsed,
+      etfOverrides: vpState.vpEtfOverrides,
+      accountFsaMap: vpState.vpAccountFsaByYear,
+    });
+    const avgTfsFactor = Math.max(0, Math.min(1, 1 - depot.weightedAvgTfsPct / 100));
+    const taxablePerEuro = basisertragFactor * avgTfsFactor;
+    const saturation1000Euro =
+      taxablePerEuro > 1e-7 ? Math.round(1000 / taxablePerEuro) : null;
+    const saturation2000Euro =
+      taxablePerEuro > 1e-7 ? Math.round(2000 / taxablePerEuro) : null;
+    const activeSaturationEuro =
+      vpState.vpAllowanceTotal === 2000 ? saturation2000Euro : saturation1000Euro;
+
+    return {
+      isFundamentLive: false,
+      isDepotMode: true,
+      effectiveStartEtfEuro: depot.effectiveStartEtfEuro,
+      effectiveMonthlySavingsEuro: 0,
+      effectiveAnnualGainPct: fallbackGainPct,
+      savingsWeightedBasisEuro: 0,
+      effectiveBasisCapitalEuro: depot.effectiveBasisCapitalEuro,
+      activeBasiszinsPct,
+      basisertragFactorPct,
+      tfsPct: Math.round(depot.weightedAvgTfsPct * 10) / 10,
+      rawBasisertragEuro: depot.rawBasisertragEuro,
+      distributionsEuro: depot.distributionsEuro,
+      distAfterTfsEuro: depot.distAfterTfsEuro,
+      afterDistributionsEuro: depot.afterDistributionsEuro,
+      actualGainCapEuro: depot.cappedBasisertragEuro,
+      isLossYear: depot.hasEtfs && depot.isLossYear,
+      isGainCapped: depot.isGainCapped,
+      cappedBasisertragEuro: depot.cappedBasisertragEuro,
+      afterTfsEuro: depot.afterTfsEuro,
+      totalFsaNeededRawEuro: depot.totalFsaNeededRawEuro,
+      totalFsaNeededRoundedEuro: depot.totalFsaNeededRoundedEuro,
+      freeAllowanceEuro: depot.freeAllowanceEuro,
+      taxableVorabEuro: depot.taxableVorabEuro,
+      combinedTaxRatePct: combinedRate * 100,
+      estimatedCashTaxEuro: depot.estimatedCashTaxEuro,
+      monthlyReserveEuro: depot.monthlyReserveEuro,
+      saturation1000Euro,
+      saturation2000Euro,
+      activeSaturationEuro,
+      ref100kTaxEuro: depot.ref100kTaxEuro,
+    };
+  }
 
   const effectiveStartEtfEuro = isFundamentLive
     ? Math.max(0, Math.round(fundamentEtfStartCapital))
@@ -173,14 +291,6 @@ export const computeVorabpauschale = (
     : Math.max(0, Math.round(vpState.vpMonthlySavings));
   const savingsWeightedBasisEuro = effectiveMonthlySavingsEuro * 6.5;
   const effectiveBasisCapitalEuro = effectiveStartEtfEuro + savingsWeightedBasisEuro;
-
-  const activeBasiszinsPct =
-    vpState.vpTaxYearPreset === '2026'
-      ? BMF_BASISZINS_2026
-      : clamp(vpState.vpBasiszinsPct, 0, 6);
-
-  const basisertragFactor = (activeBasiszinsPct / 100) * 0.7;
-  const basisertragFactorPct = basisertragFactor * 100;
 
   const tfsPct = getFundTypeTfsPct(vpState.vpFundType);
   const tfsFactor = 1 - tfsPct / 100;
@@ -217,7 +327,6 @@ export const computeVorabpauschale = (
   );
   const taxableVorabEuro = Math.max(0, afterTfsEuro - freeAllowanceEuro);
 
-  const combinedRate = calcCombinedTaxRateFromKiSt(kistPct);
   const estimatedCashTaxEuro = taxableVorabEuro * combinedRate;
   const monthlyReserveEuro =
     estimatedCashTaxEuro > 0 ? Math.ceil(estimatedCashTaxEuro / 12) : 0;
@@ -236,6 +345,7 @@ export const computeVorabpauschale = (
 
   return {
     isFundamentLive,
+    isDepotMode: false,
     effectiveStartEtfEuro,
     effectiveMonthlySavingsEuro,
     effectiveAnnualGainPct,
@@ -364,6 +474,186 @@ const KIST_PILLS: readonly { val: TaxKiStPct; label: string; shortTop: string; s
   { val: 9, label: '9 %', shortTop: '9\u00a0%' },
 ];
 
+const formatUnitsShortDE = (value: number): string =>
+  new Intl.NumberFormat('de-DE', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: Math.abs(value) < 10 ? 4 : 2,
+  }).format(Number.isFinite(value) ? value : 0);
+
+const formatPricePlainDE = (value: number): string =>
+  new Intl.NumberFormat('de-DE', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Number.isFinite(value) ? value : 0);
+
+const parseFlexiblePositiveNumber = (raw: string): number | null => {
+  const cleaned = raw.trim().replace(/[^\d.,-]/g, '');
+  if (!cleaned) return null;
+  let normalized = cleaned;
+  const lastComma = cleaned.lastIndexOf(',');
+  const lastDot = cleaned.lastIndexOf('.');
+  if (lastComma > -1 && lastDot > -1) {
+    if (lastComma > lastDot) {
+      normalized = cleaned.replace(/\./g, '').replace(',', '.');
+    } else {
+      normalized = cleaned.replace(/,/g, '');
+    }
+  } else if (lastComma > -1) {
+    normalized = cleaned.replace(',', '.');
+  }
+  const num = Number(normalized);
+  if (!Number.isFinite(num) || num < 0) return null;
+  return num;
+};
+
+interface OptionalDecimalEuroInputProps {
+  id: string;
+  ariaLabel: string;
+  value: number | undefined;
+  computedFallback: number;
+  allowZero?: boolean;
+  compact?: boolean;
+  onCommit: (next: number | undefined) => void;
+}
+
+const OptionalDecimalEuroInput: React.FC<OptionalDecimalEuroInputProps> = ({
+  id,
+  ariaLabel,
+  value,
+  computedFallback,
+  allowZero = false,
+  compact = false,
+  onCommit,
+}) => {
+  const [focused, setFocused] = useState(false);
+  const [draft, setDraft] = useState('');
+
+  const display = focused
+    ? draft
+    : value !== undefined
+      ? formatPricePlainDE(value)
+      : computedFallback > 0 || allowZero
+        ? formatPricePlainDE(computedFallback)
+        : '';
+
+  const commit = () => {
+    setFocused(false);
+    if (!draft.trim()) {
+      if (value !== undefined) onCommit(undefined);
+      return;
+    }
+    const parsed = parseFlexiblePositiveNumber(draft);
+    if (parsed === null || (!allowZero && parsed <= 0)) {
+      return;
+    }
+    onCommit(Math.round(parsed * 10000) / 10000);
+  };
+
+  return (
+    <input
+      id={id}
+      type="text"
+      inputMode="decimal"
+      aria-label={ariaLabel}
+      value={display}
+      onFocus={() => {
+        setFocused(true);
+        setDraft(
+          value !== undefined
+            ? formatPricePlainDE(value)
+            : computedFallback > 0 || allowZero
+              ? formatPricePlainDE(computedFallback)
+              : ''
+        );
+      }}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.currentTarget.blur();
+        } else if (e.key === 'Escape') {
+          setFocused(false);
+          setDraft('');
+        }
+      }}
+      placeholder="0,00"
+      className={`wb-unit-input w-full rounded-lg border bg-[#0b0b0b] px-2 text-right tabular-nums outline-none transition focus:border-[#e0937a] ${
+        compact ? 'h-8 text-[11px]' : 'min-h-[44px] text-xs'
+      } ${
+        value !== undefined
+          ? 'border-[#e0937a]/55 font-semibold text-[#efe7dd]'
+          : 'border-white/12 text-[#efe7dd]/80'
+      }`}
+    />
+  );
+};
+
+const getPriceSourceBadge = (
+  source: VpPriceSourceKind,
+  snapDate: string | null
+): { label: string; shortLabel: string; className: string; title: string } => {
+  if (source === 'manual') {
+    return {
+      label: 'Exakt',
+      shortLabel: 'Exakt',
+      className: 'border-[#7ab093]/40 bg-[#7ab093]/12 text-[#7ab093]',
+      title: 'Manuell von dir in Tab 11 eingetragen.',
+    };
+  }
+  if (source === 'snapshot') {
+    return {
+      label: 'Snapshot',
+      shortLabel: 'Snap',
+      className: 'border-white/20 bg-white/[0.06] text-[#efe7dd]/80',
+      title: snapDate
+        ? `Aus gespeichertem Depot-Snapshot (${snapDate}).`
+        : 'Aus gespeichertem Depot-Snapshot.',
+    };
+  }
+  return {
+    label: 'Geschätzt',
+    shortLabel: 'Gesch.',
+    className: 'border-[#d8a47f]/40 bg-[#d8a47f]/12 text-[#d8a47f]',
+    title:
+      'Kein manueller Kurs oder Jahresanfangs-/End-Snapshot vorhanden — transparent geschätzt.',
+  };
+};
+
+const getDistSourceBadge = (
+  source: VpDistSourceKind
+): { label: string; shortLabel: string; className: string; title: string } => {
+  if (source === 'manual') {
+    return {
+      label: 'Exakt',
+      shortLabel: 'Exakt',
+      className: 'border-[#7ab093]/40 bg-[#7ab093]/12 text-[#7ab093]',
+      title: 'Manuell von dir in Tab 11 eingetragen (brutto).',
+    };
+  }
+  if (source === 'ledger_actual') {
+    return {
+      label: 'Ist',
+      shortLabel: 'Ist',
+      className: 'border-[#7ab093]/40 bg-[#7ab093]/12 text-[#7ab093]',
+      title: 'Aus echten gebuchten Dividenden im 02 Depot-Ledger (brutto).',
+    };
+  }
+  if (source === 'catalog_estimated') {
+    return {
+      label: 'Geschätzt',
+      shortLabel: 'Gesch.',
+      className: 'border-[#d8a47f]/40 bg-[#d8a47f]/12 text-[#d8a47f]',
+      title: 'Aus Katalog-Ausschüttungsquote geschätzt — keine Ist-Buchung für dieses Jahr.',
+    };
+  }
+  return {
+    label: 'Keine',
+    shortLabel: '—',
+    className: 'border-white/10 bg-white/[0.03] text-[#efe7dd]/45',
+    title: 'Thesaurierer ohne gebuchte Ausschüttung in diesem Jahr.',
+  };
+};
+
 export interface VorabpauschaleCardProps {
   vpState: VorabpauschaleState;
   onPatchVpState: (patch: Partial<VorabpauschaleState>) => void;
@@ -374,6 +664,9 @@ export interface VorabpauschaleCardProps {
   fundamentEtfAllocPct?: number;
   fundamentEtfReturnPct?: number;
   onJumpToZone03?: () => void;
+  /** Rein lesende Anbindung an 02 Depot für den Modus „Aus Depot (je ETF)“. */
+  portfolioState?: PortfolioState;
+  onNavigateToDepot?: () => void;
 }
 
 export const VorabpauschaleCard: React.FC<VorabpauschaleCardProps> = ({
@@ -386,16 +679,73 @@ export const VorabpauschaleCard: React.FC<VorabpauschaleCardProps> = ({
   fundamentEtfAllocPct = 50,
   fundamentEtfReturnPct = 7.0,
   onJumpToZone03,
+  portfolioState,
+  onNavigateToDepot,
 }) => {
   const [countdownOpenMobile, setCountdownOpenMobile] = useState(false);
   const [taxDetailsOpenMobile, setTaxDetailsOpenMobile] = useState(false);
   const [ruleOfThumbOpenMobile, setRuleOfThumbOpenMobile] = useState(false);
+  const [expandedTrancheIds, setExpandedTrancheIds] = useState<Record<string, boolean>>({});
   const safeEtfAllocPct = clamp(Math.round(fundamentEtfAllocPct), 0, 100);
   const fundamentEtfMonthlySavings = Math.round(
     Math.max(0, fundamentMonthlySavings) * (safeEtfAllocPct / 100)
   );
   const activeInputMode: VpInputMode = vpState.vpInputMode ?? 'fundament';
   const isFundamentLive = activeInputMode === 'fundament';
+  const isDepotMode = activeInputMode === 'depot';
+  const activeTaxYear = vpState.vpTaxYearPreset === '2027custom' ? 2027 : 2026;
+  const activeDebitYear = activeTaxYear + 1;
+
+  const combinedTaxRate = useMemo(
+    () => calcCombinedTaxRateFromKiSt(kistPct),
+    [kistPct]
+  );
+
+  const activeBasiszinsPct =
+    vpState.vpTaxYearPreset === '2026'
+      ? BMF_BASISZINS_2026
+      : clamp(vpState.vpBasiszinsPct, 0, 6);
+
+  const depotResult = useMemo<VpDepotPortfolioResult | null>(() => {
+    if (!isDepotMode) return null;
+    return computeDepotVorabpauschale({
+      portfolioState: portfolioState ?? {
+        accounts: [],
+        positions: [],
+        syncGroups: {
+          etfs: false,
+          einzelaktien: false,
+          krypto: false,
+          edelmetalle: false,
+        },
+        fxUsdToEur: 0.92,
+        fxLastUpdatedAt: null,
+        fxSource: 'default',
+        preSyncBackupWealthItems: null,
+        ipsMaxSingleStockPct: 10,
+        ipsMaxUsPct: 75,
+      },
+      taxYear: activeTaxYear,
+      activeBasiszinsPct,
+      combinedTaxRate,
+      fallbackAnnualGainPct: clamp(vpState.vpAnnualGainPct, -99, 999),
+      allowanceTotal: vpState.vpAllowanceTotal,
+      allowanceUsed: vpState.vpAllowanceUsed,
+      etfOverrides: vpState.vpEtfOverrides,
+      accountFsaMap: vpState.vpAccountFsaByYear,
+    });
+  }, [
+    isDepotMode,
+    portfolioState,
+    activeTaxYear,
+    activeBasiszinsPct,
+    combinedTaxRate,
+    vpState.vpAnnualGainPct,
+    vpState.vpAllowanceTotal,
+    vpState.vpAllowanceUsed,
+    vpState.vpEtfOverrides,
+    vpState.vpAccountFsaByYear,
+  ]);
 
   const sim = useMemo(
     () =>
@@ -404,7 +754,8 @@ export const VorabpauschaleCard: React.FC<VorabpauschaleCardProps> = ({
         fundamentEtfStartCapital,
         kistPct,
         fundamentEtfMonthlySavings,
-        fundamentEtfReturnPct
+        fundamentEtfReturnPct,
+        portfolioState
       ),
     [
       vpState,
@@ -412,6 +763,7 @@ export const VorabpauschaleCard: React.FC<VorabpauschaleCardProps> = ({
       kistPct,
       fundamentEtfMonthlySavings,
       fundamentEtfReturnPct,
+      portfolioState,
     ]
   );
 
@@ -433,6 +785,86 @@ export const VorabpauschaleCard: React.FC<VorabpauschaleCardProps> = ({
       vpMonthlySavings: fundamentEtfMonthlySavings,
       vpAnnualGainPct: clamp(Math.round(fundamentEtfReturnPct * 10) / 10, -10, 20),
     });
+  };
+
+  const handleSwitchToDepot = () => {
+    onPatchVpState({
+      vpInputMode: 'depot',
+    });
+  };
+
+  const handlePatchEtfOverride = (
+    positionId: string,
+    patch: Partial<VpEtfTaxOverride>
+  ) => {
+    const key = makeVpEtfOverrideKey(activeTaxYear, positionId);
+    const currentMap: VpEtfOverridesMap = { ...(vpState.vpEtfOverrides ?? {}) };
+    const nextEntry: VpEtfTaxOverride = { ...(currentMap[key] ?? {}) };
+    if ('startPriceEur' in patch) {
+      if (patch.startPriceEur === undefined) delete nextEntry.startPriceEur;
+      else nextEntry.startPriceEur = patch.startPriceEur;
+    }
+    if ('endPriceEur' in patch) {
+      if (patch.endPriceEur === undefined) delete nextEntry.endPriceEur;
+      else nextEntry.endPriceEur = patch.endPriceEur;
+    }
+    if ('distributionsGrossEur' in patch) {
+      if (patch.distributionsGrossEur === undefined)
+        delete nextEntry.distributionsGrossEur;
+      else nextEntry.distributionsGrossEur = patch.distributionsGrossEur;
+    }
+    if ('tfsPct' in patch) {
+      if (patch.tfsPct === undefined) delete nextEntry.tfsPct;
+      else nextEntry.tfsPct = patch.tfsPct;
+    }
+    if (Object.keys(nextEntry).length === 0) {
+      delete currentMap[key];
+    } else {
+      currentMap[key] = nextEntry;
+    }
+    onPatchVpState({
+      vpEtfOverrides: Object.keys(currentMap).length > 0 ? currentMap : undefined,
+    });
+  };
+
+  const handleResetEtfOverride = (positionId: string) => {
+    const key = makeVpEtfOverrideKey(activeTaxYear, positionId);
+    if (!vpState.vpEtfOverrides || !(key in vpState.vpEtfOverrides)) return;
+    const currentMap: VpEtfOverridesMap = { ...vpState.vpEtfOverrides };
+    delete currentMap[key];
+    onPatchVpState({
+      vpEtfOverrides: Object.keys(currentMap).length > 0 ? currentMap : undefined,
+    });
+  };
+
+  const handleSetAccountFsa = (accountId: string, val: number | null) => {
+    const key = makeVpAccountFsaKey(activeTaxYear, accountId);
+    const currentMap: VpAccountFsaMap = { ...(vpState.vpAccountFsaByYear ?? {}) };
+    if (val === null) {
+      delete currentMap[key];
+    } else {
+      currentMap[key] = Math.min(10_000, Math.max(0, Math.round(val)));
+    }
+    onPatchVpState({
+      vpAccountFsaByYear:
+        Object.keys(currentMap).length > 0 ? currentMap : undefined,
+    });
+  };
+
+  const handleClearAccountFsaForYear = () => {
+    if (!vpState.vpAccountFsaByYear) return;
+    const prefix = `${activeTaxYear}:`;
+    const nextMap: VpAccountFsaMap = {};
+    for (const [k, v] of Object.entries(vpState.vpAccountFsaByYear)) {
+      if (!k.startsWith(prefix)) nextMap[k] = v;
+    }
+    onPatchVpState({
+      vpAccountFsaByYear: Object.keys(nextMap).length > 0 ? nextMap : undefined,
+    });
+  };
+
+  const toggleTrancheDetail = (posId: string) => {
+    setExpandedTrancheIds((prev) => ({ ...prev, [posId]: !prev[posId] }));
   };
 
   // Live-Countdown lokal über new Date()
@@ -628,6 +1060,8 @@ export const VorabpauschaleCard: React.FC<VorabpauschaleCardProps> = ({
               </p>
               <p
                 className={`mt-0.5 text-[11px] font-medium ${
+                  isDepotMode ? 'yc-privacy-masked ' : ''
+                }${
                   sim.isLossYear || sim.estimatedCashTaxEuro <= 0.5
                     ? STATUS_POSITIVE.text
                     : STATUS_HINT.text
@@ -736,7 +1170,7 @@ export const VorabpauschaleCard: React.FC<VorabpauschaleCardProps> = ({
                   {sim.estimatedCashTaxEuro > 0.5 ? (
                     <>
                       Geschätzter Einzug laut deiner Einstellung:{' '}
-                      <strong className="text-[#d8a47f]">
+                      <strong className={`text-[#d8a47f] ${isDepotMode ? 'yc-privacy-masked' : ''}`}>
                         ca. {formatEuro(sim.estimatedCashTaxEuro)}
                       </strong>
                       .
@@ -789,6 +1223,8 @@ export const VorabpauschaleCard: React.FC<VorabpauschaleCardProps> = ({
 
         <span
           className={`self-start sm:self-center shrink-0 rounded-full border px-3 py-1 text-[11px] font-semibold tabular-nums ${
+            isDepotMode && sim.estimatedCashTaxEuro > 0.5 ? 'yc-privacy-masked ' : ''
+          }${
             sim.isLossYear
               ? STATUS_POSITIVE.pill
               : sim.estimatedCashTaxEuro > 0.5
@@ -807,7 +1243,7 @@ export const VorabpauschaleCard: React.FC<VorabpauschaleCardProps> = ({
       {/* 2. Steuerpult (SURFACE_CONTROL) */}
       <div className={`wb-card ${SURFACE_CONTROL} p-4 lg:p-6 space-y-4 lg:space-y-5`}>
         {/* Kopfzeile + Steuerjahr-Presets */}
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 lg:gap-3.5 border-b border-white/[0.09] pb-3.5 lg:pb-4">
+        <div className="space-y-3.5 border-b border-white/[0.09] pb-3.5 lg:pb-4">
           <div className="space-y-1 min-w-0">
             <p className="wb-print-accent text-[10px] font-bold uppercase tracking-[0.2em] text-[#e0937a]">
               § 18 InvStG · Thesaurierende &amp; teil-ausschüttende Fonds
@@ -820,14 +1256,14 @@ export const VorabpauschaleCard: React.FC<VorabpauschaleCardProps> = ({
             </p>
           </div>
 
-          {/* Steuerjahr-Presets + Datenquelle-Umschalter */}
-          <div className="wb-no-print flex flex-col lg:flex-row lg:flex-wrap lg:items-center gap-2 shrink-0">
-            <div className="grid grid-cols-2 lg:inline-flex rounded-xl border border-white/10 bg-[#0b0b0b] p-0.5 text-[11px]">
+          {/* Steuerjahr-Presets + 3-Wege-Datenquelle-Umschalter */}
+          <div className="wb-no-print flex flex-col lg:flex-row lg:flex-wrap lg:items-center lg:justify-between gap-2.5">
+            <div className="grid grid-cols-2 sm:inline-flex rounded-xl border border-white/10 bg-[#0b0b0b] p-0.5 text-[11px]">
               <button
                 type="button"
                 onClick={handleSwitchToFundament}
                 className={`min-h-[44px] rounded-lg px-2.5 lg:px-3 font-semibold transition cursor-pointer whitespace-nowrap ${
-                  isFundamentLive
+                  activeInputMode === 'fundament'
                     ? 'bg-[#e0937a]/20 text-[#efe7dd]'
                     : 'text-[#efe7dd]/60 hover:text-[#efe7dd]'
                 }`}
@@ -838,12 +1274,23 @@ export const VorabpauschaleCard: React.FC<VorabpauschaleCardProps> = ({
                 type="button"
                 onClick={handleSwitchToManual}
                 className={`min-h-[44px] rounded-lg px-2.5 lg:px-3 font-semibold transition cursor-pointer whitespace-nowrap ${
-                  !isFundamentLive
+                  activeInputMode === 'manual'
                     ? 'bg-[#e0937a]/20 text-[#efe7dd]'
                     : 'text-[#efe7dd]/60 hover:text-[#efe7dd]'
                 }`}
               >
                 Manuell einstellen
+              </button>
+              <button
+                type="button"
+                onClick={handleSwitchToDepot}
+                className={`col-span-2 sm:col-span-1 min-h-[44px] rounded-lg px-2.5 lg:px-3 font-semibold transition cursor-pointer whitespace-nowrap ${
+                  activeInputMode === 'depot'
+                    ? 'bg-[#e0937a]/20 text-[#efe7dd]'
+                    : 'text-[#efe7dd]/60 hover:text-[#efe7dd]'
+                }`}
+              >
+                Aus Depot (je ETF)
               </button>
             </div>
 
@@ -854,6 +1301,18 @@ export const VorabpauschaleCard: React.FC<VorabpauschaleCardProps> = ({
                 {formatEuro(sim.effectiveStartEtfEuro)} ·{' '}
                 {formatEuro(sim.effectiveMonthlySavingsEuro)}/Mt. ·{' '}
                 {formatPercent(sim.effectiveAnnualGainPct, 1, 1, true)}
+              </p>
+            )}
+
+            {isDepotMode && depotResult && depotResult.hasEtfs && (
+              <p className="lg:hidden print:hidden px-0.5 text-[11px] leading-snug text-[#efe7dd]/70 tabular-nums">
+                <strong className={STATUS_POSITIVE.text}>Depot {activeTaxYear}:</strong>{' '}
+                {depotResult.rows.length}{' '}
+                {depotResult.rows.length === 1 ? 'ETF' : 'ETFs'}
+                {depotResult.accounts.length >= 2
+                  ? ` · ${depotResult.accounts.length} Depots`
+                  : ''}{' '}
+                · <span className="yc-privacy-masked">{formatEuro(depotResult.afterTfsEuro)}</span> nach TFS
               </p>
             )}
 
@@ -899,46 +1358,48 @@ export const VorabpauschaleCard: React.FC<VorabpauschaleCardProps> = ({
               </div>
             </div>
 
-            {/* Desktop (lg+): unveränderte 2 Buttons mit separatem (i) */}
-            <div className="hidden lg:inline-flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() =>
-                  onPatchVpState({
-                    vpTaxYearPreset: '2026',
-                    vpBasiszinsPct: BMF_BASISZINS_2026,
-                  })
-                }
-                className={`min-h-[44px] rounded-xl border px-3.5 py-2 text-xs font-semibold tabular-nums transition cursor-pointer ${
-                  vpState.vpTaxYearPreset === '2026'
-                    ? 'border-[#e0937a] bg-[#e0937a]/[0.18] text-[#efe7dd]'
-                    : 'border-white/10 bg-[#0b0b0b] text-[#efe7dd]/65 hover:border-[#e0937a]/45'
-                }`}
-              >
-                2026 · BMF 3,20&nbsp;%
-              </button>
-              <InfoTooltip
-                title="BMF-Basiszins 2026 (bestätigt: 3,20 %)"
-                text="Offizieller Basiszins für das Kalenderjahr 2026 (Abbuchung der Steuer Anfang Januar 2027). Der maximale Basisertrag beträgt 70 % × 3,20 % = 2,24 % des Jahresanfangswerts."
-              />
-            </div>
+            {/* Desktop (lg+): 2 Buttons mit separatem (i) */}
+            <div className="hidden lg:inline-flex items-center gap-2.5">
+              <div className="inline-flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onPatchVpState({
+                      vpTaxYearPreset: '2026',
+                      vpBasiszinsPct: BMF_BASISZINS_2026,
+                    })
+                  }
+                  className={`min-h-[44px] rounded-xl border px-3 py-2 text-xs font-semibold tabular-nums transition cursor-pointer whitespace-nowrap ${
+                    vpState.vpTaxYearPreset === '2026'
+                      ? 'border-[#e0937a] bg-[#e0937a]/[0.18] text-[#efe7dd]'
+                      : 'border-white/10 bg-[#0b0b0b] text-[#efe7dd]/65 hover:border-[#e0937a]/45'
+                  }`}
+                >
+                  2026 · BMF 3,20&nbsp;%
+                </button>
+                <InfoTooltip
+                  title="BMF-Basiszins 2026 (bestätigt: 3,20 %)"
+                  text="Offizieller Basiszins für das Kalenderjahr 2026 (Abbuchung der Steuer Anfang Januar 2027). Der maximale Basisertrag beträgt 70 % × 3,20 % = 2,24 % des Jahresanfangswerts."
+                />
+              </div>
 
-            <div className="hidden lg:inline-flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => onPatchVpState({ vpTaxYearPreset: '2027custom' })}
-                className={`min-h-[44px] rounded-xl border px-3.5 py-2 text-xs font-semibold tabular-nums transition cursor-pointer ${
-                  vpState.vpTaxYearPreset === '2027custom'
-                    ? 'border-[#e0937a] bg-[#e0937a]/[0.18] text-[#efe7dd]'
-                    : 'border-white/10 bg-[#0b0b0b] text-[#efe7dd]/65 hover:border-[#e0937a]/45'
-                }`}
-              >
-                2027 · Eigener Wert
-              </button>
-              <InfoTooltip
-                title="Basiszins 2027 (eigener Testwert)"
-                text="Der offizielle Basiszins für 2027 (Abbuchung Anfang Jan. 2028) wird erst Anfang Januar 2027 vom Bundesfinanzministerium veröffentlicht – hier vorab als editierbarer Richtwert frei testbar."
-              />
+              <div className="inline-flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onPatchVpState({ vpTaxYearPreset: '2027custom' })}
+                  className={`min-h-[44px] rounded-xl border px-3 py-2 text-xs font-semibold tabular-nums transition cursor-pointer whitespace-nowrap ${
+                    vpState.vpTaxYearPreset === '2027custom'
+                      ? 'border-[#e0937a] bg-[#e0937a]/[0.18] text-[#efe7dd]'
+                      : 'border-white/10 bg-[#0b0b0b] text-[#efe7dd]/65 hover:border-[#e0937a]/45'
+                  }`}
+                >
+                  2027 · Eigener Wert
+                </button>
+                <InfoTooltip
+                  title="Basiszins 2027 (eigener Testwert)"
+                  text="Der offizielle Basiszins für 2027 (Abbuchung Anfang Jan. 2028) wird erst Anfang Januar 2027 vom Bundesfinanzministerium veröffentlicht – hier vorab als editierbarer Richtwert frei testbar."
+                />
+              </div>
             </div>
           </div>
         </div>
@@ -982,6 +1443,975 @@ export const VorabpauschaleCard: React.FC<VorabpauschaleCardProps> = ({
           </div>
         )}
 
+        {/* ===== MODUS: AUS DEPOT (JE ETF, § 18 / § 20 InvStG) ===== */}
+        {isDepotMode && depotResult && (
+          <div className="space-y-4">
+            {/* Kompakte Steuer- & Schätz-Leiste */}
+            <div className="rounded-xl border border-white/[0.08] bg-[#121110] p-3.5 space-y-3 text-xs tabular-nums">
+              <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+                <div className="space-y-1 min-w-0">
+                  <p className="text-[11px] font-semibold text-[#efe7dd]">
+                    {depotResult.hasEtfs ? (
+                      <>
+                        <span className={STATUS_POSITIVE.text}>
+                          Einzelberechnung aktiv ({activeTaxYear}):
+                        </span>{' '}
+                        {depotResult.rows.length}{' '}
+                        {depotResult.rows.length === 1 ? 'ETF / Fonds' : 'ETFs / Fonds'}
+                        {depotResult.accounts.length >= 2
+                          ? ` in ${depotResult.accounts.length} Depots`
+                          : ''}
+                      </>
+                    ) : (
+                      <span>Keine offenen Fonds/ETFs im Steuerjahr {activeTaxYear}</span>
+                    )}
+                  </p>
+                  <p className="text-[11px] text-[#efe7dd]/60 leading-snug">
+                    Jeder ETF wird separat berechnet (keine Verrechnung von Verlusten oder Ausschüttungen zwischen Fonds).
+                    {depotResult.excludedNonEtfCount > 0 && (
+                      <>
+                        {' '}
+                        {depotResult.excludedNonEtfCount}{' '}
+                        {depotResult.excludedNonEtfCount === 1
+                          ? 'Nicht-ETF-Position ignoriert'
+                          : 'Nicht-ETF-Positionen ignoriert'}
+                        .
+                      </>
+                    )}
+                    {depotResult.soldOutInYearCount > 0 && (
+                      <>
+                        {' '}
+                        {depotResult.soldOutInYearCount} im Jahr {activeTaxYear} komplett verkauft (0&nbsp;€).
+                      </>
+                    )}
+                  </p>
+                </div>
+
+                {/* Quellen-Legende (kompakt) */}
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0 text-[10px] font-semibold">
+                  <span className="rounded-full border border-[#7ab093]/40 bg-[#7ab093]/12 px-2 py-0.5 text-[#7ab093]">
+                    Exakt / Ist
+                  </span>
+                  <span className="rounded-full border border-white/20 bg-white/[0.06] px-2 py-0.5 text-[#efe7dd]/80">
+                    Snapshot
+                  </span>
+                  <span className="rounded-full border border-[#d8a47f]/40 bg-[#d8a47f]/12 px-2 py-0.5 text-[#d8a47f]">
+                    Geschätzt
+                  </span>
+                </div>
+              </div>
+
+              {/* Schätz-Wachstum für fehlende Jahresanfangskurse */}
+              {depotResult.hasEtfs && depotResult.hasAnyEstimatedPrice && (
+                <div className="border-t border-white/[0.07] pt-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <label
+                      htmlFor="vp-depot-fallback-gain"
+                      className="text-[11px] font-medium text-[#efe7dd]/75"
+                    >
+                      Schätz-Wachstum für fehlende Jahresanfangskurse:
+                    </label>
+                    <InfoTooltip
+                      title="Rückrechnung ohne Jahresanfangskurs"
+                      text="Liegt für einen ETF noch kein manueller Jahresanfangskurs oder Snapshot vor, wird der geschätzte Startkurs rückwärts über diesen Prozentsatz aus dem aktuellen Depot-Kurs ermittelt. Sobald du deinen echten Kurs direkt in der Zeile einträgst, gilt er als Exakt."
+                    />
+                  </div>
+                  <div className="flex w-full sm:w-auto items-center gap-2 shrink-0">
+                    <input
+                      type="range"
+                      min={-10}
+                      max={20}
+                      step={0.5}
+                      aria-label="Schätz-Wachstum in Prozent"
+                      value={clamp(vpState.vpAnnualGainPct, -10, 20)}
+                      onChange={(e) =>
+                        onPatchVpState({ vpAnnualGainPct: Number(e.target.value) })
+                      }
+                      className="wb-slider min-w-0 flex-1 sm:w-32 sm:flex-none"
+                      style={{
+                        background: `linear-gradient(to right, #e0937a 0%, #e0937a ${((clamp(vpState.vpAnnualGainPct, -10, 20) + 10) / 30) * 100}%, #222222 ${((clamp(vpState.vpAnnualGainPct, -10, 20) + 10) / 30) * 100}%, #222222 100%)`,
+                      }}
+                    />
+                    <div className="relative w-[78px] shrink-0">
+                      <input
+                        id="vp-depot-fallback-gain"
+                        type="number"
+                        min={-99}
+                        max={999}
+                        step={0.5}
+                        aria-label="Schätz-Wachstum in Prozent (Zahl)"
+                        value={vpState.vpAnnualGainPct}
+                        onChange={(e) => {
+                          const raw = Number(e.target.value);
+                          if (Number.isFinite(raw)) {
+                            onPatchVpState({ vpAnnualGainPct: clamp(raw, -99, 999) });
+                          }
+                        }}
+                        className="yc-no-spinner h-9 w-full rounded-lg border border-white/15 bg-[#0b0b0b] pl-2 pr-6 text-right text-xs font-semibold text-[#e0937a] tabular-nums outline-none focus:border-[#e0937a]"
+                      />
+                      <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-[#efe7dd]/45">
+                        %
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Leerzustand: 0 ETFs im Depot */}
+            {!depotResult.hasEtfs ? (
+              <div className={`${SURFACE_LEDGER} p-5 lg:p-6 text-center space-y-3`}>
+                <p className="font-serif-elegant text-base lg:text-lg font-semibold text-[#efe7dd]">
+                  Noch keine Fonds oder ETFs in <span className="text-[#e0937a]">02 Depot</span>
+                </p>
+                <p className="mx-auto max-w-md text-xs leading-relaxed text-[#efe7dd]/65">
+                  Für die Einzelberechnung nach §&nbsp;18 InvStG werden ausschließlich ETFs und Fonds ausgewertet (inkl. Geldmarkt-/Anleihen-ETFs wie XEON). Einzelaktien, Krypto, Edelmetalle und Tagesgeld bleiben außen vor.
+                  {depotResult.excludedNonEtfCount > 0 && (
+                    <>
+                      {' '}
+                      Aktuell werden {depotResult.excludedNonEtfCount}{' '}
+                      {depotResult.excludedNonEtfCount === 1
+                        ? 'Nicht-ETF-Position ignoriert'
+                        : 'Nicht-ETF-Positionen ignoriert'}
+                      .
+                    </>
+                  )}
+                  {depotResult.soldOutInYearCount > 0 && (
+                    <>
+                      {' '}
+                      {depotResult.soldOutInYearCount} im Jahr {activeTaxYear} vollständig verkaufte(r) ETF(s) ergeben 0&nbsp;€.
+                    </>
+                  )}
+                </p>
+                <div className="wb-no-print flex flex-wrap items-center justify-center gap-2 pt-1">
+                  {onNavigateToDepot && (
+                    <button
+                      type="button"
+                      onClick={onNavigateToDepot}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#e0937a]/60 bg-[#e0937a] px-4 text-xs font-bold text-[#141414] transition hover:bg-[#e8a48d] cursor-pointer"
+                    >
+                      <span>Zu 02 Depot</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleSwitchToFundament}
+                    className="inline-flex min-h-[44px] items-center rounded-xl border border-white/15 bg-[#121110] px-3.5 text-xs font-semibold text-[#efe7dd] transition hover:border-[#e0937a]/50 cursor-pointer"
+                  >
+                    Aus Fundament (live)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSwitchToManual}
+                    className="inline-flex min-h-[44px] items-center rounded-xl border border-white/15 bg-[#121110] px-3.5 text-xs font-semibold text-[#efe7dd] transition hover:border-[#e0937a]/50 cursor-pointer"
+                  >
+                    Manuell einstellen
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                {/* Desktop (lg+): Kompakte, ruhige ETF-Tabelle ohne Überladen */}
+                <div className="hidden lg:block rounded-xl border border-white/[0.08] bg-[#11100f] overflow-hidden">
+                  <table className="w-full border-collapse text-left text-xs tabular-nums">
+                    <thead>
+                      <tr className="border-b border-white/[0.08] bg-[#171514] text-[10px] font-bold uppercase tracking-[0.12em] text-[#efe7dd]/60">
+                        <th className="py-2.5 pl-3 pr-2">ETF &amp; Tranchen</th>
+                        <th className="py-2.5 px-2 text-right">
+                          <span className="inline-flex items-center justify-end gap-1">
+                            <span>Kurs Anf. / Ende (€)</span>
+                            <InfoTooltip
+                              title="Rücknahmepreis Jahresbeginn & -ende"
+                              text="§ 18 Abs. 1 InvStG: Auch bei unterjährigen Käufen zählt der volle Jahres-Basisertrag vom Rücknahmepreis zu Jahresbeginn (ersatzweise Börsenpreis) — erst danach greift die Zwölftel-Regel."
+                            />
+                          </span>
+                        </th>
+                        <th className="py-2.5 px-2 text-right">
+                          <span className="inline-flex items-center justify-end gap-1">
+                            <span>Aussch. brutto</span>
+                            <InfoTooltip
+                              title="Brutto-Ausschüttungen je ETF"
+                              text="Nur diesem ETF zugeordnete Brutto-Ausschüttungen im Steuerjahr (inkl. ausländischer Quellensteuer, vor Teilfreistellung). Keine Verrechnung zwischen Fonds."
+                            />
+                          </span>
+                        </th>
+                        <th className="py-2.5 px-2 text-center">TFS</th>
+                        <th className="py-2.5 pl-2 pr-3 text-right text-[#e0937a]">
+                          Vorabp. nach TFS
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/[0.06]">
+                      {depotResult.rows.map((row) => {
+                        const ovKey = makeVpEtfOverrideKey(activeTaxYear, row.positionId);
+                        const ov = vpState.vpEtfOverrides?.[ovKey];
+                        const startBadge = getPriceSourceBadge(
+                          row.startPriceSource,
+                          row.startSnapshotDate
+                        );
+                        const endBadge = getPriceSourceBadge(
+                          row.endPriceSource,
+                          row.endSnapshotDate
+                        );
+                        const distBadge = getDistSourceBadge(row.distributionsSource);
+                        const isExpanded = Boolean(expandedTrancheIds[row.positionId]);
+                        const showMonthsLabel =
+                          Math.abs(row.effectiveTwelfthsAvg - 1) < 1e-6
+                            ? '12/12'
+                            : `Ø ${formatPricePlainDE(row.effectiveTwelfthsAvg * 12).replace(',00', '')}/12`;
+
+                        return (
+                          <React.Fragment key={row.positionId}>
+                            <tr className="hover:bg-white/[0.02] transition-colors align-top">
+                              {/* 1. ETF & Bestand / Tranchen */}
+                              <td className="py-3 pl-3 pr-2 max-w-[235px]">
+                                <div className="space-y-1 min-w-0">
+                                  <div className="flex items-start justify-between gap-1.5 min-w-0">
+                                    <span className="truncate font-semibold text-[#efe7dd]">
+                                      {row.title}
+                                    </span>
+                                    {row.hasAnyOverride && (
+                                      <button
+                                        type="button"
+                                        title="Alle manuellen Steuerwerte dieses ETFs zurücksetzen"
+                                        aria-label={`Werte für ${row.title} zurücksetzen`}
+                                        onClick={() => handleResetEtfOverride(row.positionId)}
+                                        className="shrink-0 inline-flex h-5 w-5 items-center justify-center rounded border border-white/10 bg-[#0b0b0b] text-[#efe7dd]/55 hover:border-[#e0937a]/50 hover:text-[#e0937a] transition cursor-pointer"
+                                      >
+                                        <RotateCcw className="h-3 w-3" />
+                                      </button>
+                                    )}
+                                  </div>
+
+                                  <div className="flex flex-wrap items-center gap-1 text-[10px]">
+                                    <span className="rounded border border-white/[0.12] bg-white/[0.04] px-1.5 py-0.5 font-bold text-[#e0937a]">
+                                      {row.ticker}
+                                    </span>
+                                    <span className="rounded border border-[#e0937a]/25 bg-[#e0937a]/[0.08] px-1.5 py-0.5 font-medium text-[#e0937a]">
+                                      {row.distPolicy === 'acc' ? 'Acc' : 'Dist'}
+                                    </span>
+                                    {depotResult.accounts.length >= 2 && (
+                                      <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-[#0c0b0a] px-1.5 py-0.5 text-[#efe7dd]/75 max-w-[110px]">
+                                        <span
+                                          className="h-1.5 w-1.5 rounded-full shrink-0"
+                                          style={{ backgroundColor: row.accountColor }}
+                                        />
+                                        <span className="truncate">{row.accountName}</span>
+                                      </span>
+                                    )}
+                                    {row.isReserveFund && (
+                                      <span className="rounded border border-white/15 bg-white/[0.04] px-1.5 py-0.5 text-[#efe7dd]/70">
+                                        Geldmarkt
+                                      </span>
+                                    )}
+                                    {row.hasMigratedLot && (
+                                      <span className="rounded border border-[#d8a47f]/40 bg-[#d8a47f]/12 px-1.5 py-0.5 font-medium text-[#d8a47f]">
+                                        Kaufmonat prüfen
+                                      </span>
+                                    )}
+                                    {row.hasTransferredLot && (
+                                      <span className="rounded border border-white/15 bg-white/[0.04] px-1.5 py-0.5 text-[#efe7dd]/70">
+                                        Übertrag
+                                      </span>
+                                    )}
+                                    {row.isLossYear && (
+                                      <span className="rounded border border-[#7ab093]/40 bg-[#7ab093]/12 px-1.5 py-0.5 font-semibold text-[#7ab093]">
+                                        Verlustjahr → 0&nbsp;€
+                                      </span>
+                                    )}
+                                    {!row.isLossYear && row.isGainCapped && (
+                                      <span className="rounded border border-[#d8a47f]/35 bg-[#d8a47f]/10 px-1.5 py-0.5 text-[#d8a47f]">
+                                        Deckel
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  <div className="flex items-center gap-2 text-[10.5px] text-[#efe7dd]/60">
+                                    <span>
+                                      {formatUnitsShortDE(row.openUnits)} Stk. · {showMonthsLabel}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => toggleTrancheDetail(row.positionId)}
+                                      className="inline-flex items-center gap-0.5 text-[#e0937a]/90 hover:text-[#efe7dd] transition cursor-pointer bg-transparent border-0 p-0 text-[10.5px]"
+                                    >
+                                      <span>
+                                        {row.tranches.length}{' '}
+                                        {row.tranches.length === 1 ? 'Tranche' : 'Tranchen'}
+                                      </span>
+                                      <ChevronDown
+                                        className={`h-3 w-3 transition-transform ${
+                                          isExpanded ? 'rotate-180' : ''
+                                        }`}
+                                      />
+                                    </button>
+                                  </div>
+                                </div>
+                              </td>
+
+                              {/* 2. Kurs Jahresanfang / Ende */}
+                              <td className="py-3 px-2 w-[178px]">
+                                <div className="space-y-1.5">
+                                  <div className="flex items-center justify-end gap-1.5">
+                                    <span
+                                      title={startBadge.title}
+                                      className={`shrink-0 rounded border px-1 py-0.5 text-[9px] font-semibold ${startBadge.className}`}
+                                    >
+                                      Anf. {startBadge.shortLabel}
+                                    </span>
+                                    <div className="w-[78px] yc-privacy-masked">
+                                      <OptionalDecimalEuroInput
+                                        id={`vp-start-${row.positionId}`}
+                                        ariaLabel={`Jahresanfangskurs ${activeTaxYear} für ${row.title} in Euro`}
+                                        value={ov?.startPriceEur}
+                                        computedFallback={row.startPriceEur}
+                                        compact
+                                        onCommit={(next) =>
+                                          handlePatchEtfOverride(row.positionId, {
+                                            startPriceEur: next,
+                                          })
+                                        }
+                                      />
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center justify-end gap-1.5">
+                                    <span
+                                      title={endBadge.title}
+                                      className={`shrink-0 rounded border px-1 py-0.5 text-[9px] font-semibold ${endBadge.className}`}
+                                    >
+                                      End. {endBadge.shortLabel}
+                                    </span>
+                                    <div className="w-[78px] yc-privacy-masked">
+                                      <OptionalDecimalEuroInput
+                                        id={`vp-end-${row.positionId}`}
+                                        ariaLabel={`Jahresendkurs ${activeTaxYear} für ${row.title} in Euro`}
+                                        value={ov?.endPriceEur}
+                                        computedFallback={row.endPriceEur}
+                                        compact
+                                        onCommit={(next) =>
+                                          handlePatchEtfOverride(row.positionId, {
+                                            endPriceEur: next,
+                                          })
+                                        }
+                                      />
+                                    </div>
+                                  </div>
+                                </div>
+                              </td>
+
+                              {/* 3. Ausschüttung brutto */}
+                              <td className="py-3 px-2 w-[112px]">
+                                <div className="space-y-1 flex flex-col items-end">
+                                  <div className="w-[88px] yc-privacy-masked">
+                                    <OptionalDecimalEuroInput
+                                      id={`vp-dist-${row.positionId}`}
+                                      ariaLabel={`Brutto-Ausschüttungen ${activeTaxYear} für ${row.title} in Euro`}
+                                      value={ov?.distributionsGrossEur}
+                                      computedFallback={row.distributionsGrossEur}
+                                      allowZero
+                                      compact
+                                      onCommit={(next) =>
+                                        handlePatchEtfOverride(row.positionId, {
+                                          distributionsGrossEur: next,
+                                        })
+                                      }
+                                    />
+                                  </div>
+                                  <span
+                                    title={distBadge.title}
+                                    className={`rounded border px-1.5 py-0.5 text-[9.5px] font-semibold ${distBadge.className}`}
+                                  >
+                                    {distBadge.label}
+                                  </span>
+                                </div>
+                              </td>
+
+                              {/* 4. Teilfreistellung § 20 */}
+                              <td className="py-3 px-2 w-[82px] text-center">
+                                <select
+                                  aria-label={`Teilfreistellung für ${row.title}`}
+                                  value={row.effectiveTfsPct}
+                                  onChange={(e) => {
+                                    const next = Number(e.target.value) as VpTfsPct;
+                                    handlePatchEtfOverride(row.positionId, {
+                                      tfsPct:
+                                        next === row.defaultTfsPct ? undefined : next,
+                                    });
+                                  }}
+                                  className={`h-8 w-[68px] rounded-lg border bg-[#0b0b0b] px-1.5 text-[11px] font-semibold tabular-nums outline-none focus:border-[#e0937a] cursor-pointer ${
+                                    ov?.tfsPct !== undefined
+                                      ? 'border-[#e0937a]/55 text-[#e0937a]'
+                                      : 'border-white/12 text-[#efe7dd]/85'
+                                  }`}
+                                >
+                                  {VP_TFS_OPTIONS.map((opt) => (
+                                    <option
+                                      key={opt.val}
+                                      value={opt.val}
+                                      className="bg-[#11100f] text-[#efe7dd]"
+                                    >
+                                      {opt.shortLabel}
+                                    </option>
+                                  ))}
+                                </select>
+                              </td>
+
+                              {/* 5. Vorabpauschale Ergebnis */}
+                              <td className="py-3 pl-2 pr-3 text-right whitespace-nowrap">
+                                <p className="yc-privacy-masked text-sm font-bold text-[#efe7dd]">
+                                  {formatEuroExact(row.afterTfsEur)}
+                                </p>
+                                <p className="yc-privacy-masked text-[10.5px] text-[#efe7dd]/60">
+                                  vor TFS: {formatEuroExact(row.vapBeforeTfsEur)}
+                                </p>
+                                <p className="yc-privacy-masked text-[10px] text-[#efe7dd]/48">
+                                  Basis: {formatEuroExact(row.rawBasisertragEur)}
+                                </p>
+                              </td>
+                            </tr>
+
+                            {isExpanded && (
+                              <tr className="bg-[#0e0d0c]">
+                                <td colSpan={5} className="px-4 py-2.5 text-[11px] text-[#efe7dd]/70">
+                                  <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5">
+                                    <span className="font-semibold text-[#efe7dd]/85">
+                                      Offene FIFO-Tranchen zum 31.12.{activeTaxYear} (§&nbsp;18 Abs.&nbsp;2 InvStG)
+                                    </span>
+                                    {row.isin && (
+                                      <span className="text-[10.5px] text-[#efe7dd]/45">
+                                        ISIN {row.isin}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="space-y-1">
+                                    {row.tranches.map((tr) => (
+                                      <div
+                                        key={tr.lotId}
+                                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-[#141312] px-2.5 py-1.5"
+                                      >
+                                        <span className="tabular-nums">
+                                          Kauf:{' '}
+                                          <strong className="text-[#efe7dd]">
+                                            {tr.purchaseDate.split('-').reverse().join('.')}
+                                          </strong>
+                                          {tr.transferredFromAccountId && (
+                                            <span className="ml-1.5 text-[10px] text-[#e0937a]">
+                                              (Übertrag — Kaufdatum erhalten)
+                                            </span>
+                                          )}
+                                          {tr.migrated && (
+                                            <span className="ml-1.5 text-[10px] text-[#d8a47f]">
+                                              (Altbestand — Kaufmonat prüfen)
+                                            </span>
+                                          )}
+                                        </span>
+                                        <span className="tabular-nums text-[#efe7dd]/80">
+                                          {formatUnitsShortDE(tr.remainingQty)} Stk. ·{' '}
+                                          <strong className="text-[#e0937a]">
+                                            {tr.monthsHeld}/12
+                                          </strong>
+                                        </span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </td>
+                              </tr>
+                            )}
+                          </React.Fragment>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Mobil (< lg): Gestapelte ETF-Karten — KEINE überlaufende Tabelle! */}
+                <div className="lg:hidden space-y-2.5 tabular-nums">
+                  {depotResult.rows.map((row) => {
+                    const ovKey = makeVpEtfOverrideKey(activeTaxYear, row.positionId);
+                    const ov = vpState.vpEtfOverrides?.[ovKey];
+                    const startBadge = getPriceSourceBadge(
+                      row.startPriceSource,
+                      row.startSnapshotDate
+                    );
+                    const endBadge = getPriceSourceBadge(
+                      row.endPriceSource,
+                      row.endSnapshotDate
+                    );
+                    const distBadge = getDistSourceBadge(row.distributionsSource);
+                    const isExpanded = Boolean(expandedTrancheIds[row.positionId]);
+                    const showMonthsLabel =
+                      Math.abs(row.effectiveTwelfthsAvg - 1) < 1e-6
+                        ? '12/12'
+                        : `Ø ${formatPricePlainDE(row.effectiveTwelfthsAvg * 12).replace(',00', '')}/12`;
+
+                    return (
+                      <div
+                        key={`m-${row.positionId}`}
+                        className="rounded-xl border border-white/[0.09] bg-[#11100f] p-3.5 space-y-3"
+                      >
+                        {/* Kopf: Titel + Ergebnis */}
+                        <div className="flex items-start justify-between gap-2.5">
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <p className="text-xs font-semibold text-[#efe7dd] leading-snug">
+                              {row.title}
+                            </p>
+                            <div className="flex flex-wrap items-center gap-1 text-[10px]">
+                              <span className="rounded border border-white/[0.12] bg-white/[0.04] px-1.5 py-0.5 font-bold text-[#e0937a]">
+                                {row.ticker}
+                              </span>
+                              <span className="rounded border border-[#e0937a]/25 bg-[#e0937a]/[0.08] px-1.5 py-0.5 font-medium text-[#e0937a]">
+                                {row.distPolicy === 'acc' ? 'Acc' : 'Dist'}
+                              </span>
+                              {depotResult.accounts.length >= 2 && (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-[#0c0b0a] px-1.5 py-0.5 text-[#efe7dd]/75">
+                                  <span
+                                    className="h-1.5 w-1.5 rounded-full shrink-0"
+                                    style={{ backgroundColor: row.accountColor }}
+                                  />
+                                  <span>{row.accountName}</span>
+                                </span>
+                              )}
+                              {row.isReserveFund && (
+                                <span className="rounded border border-white/15 bg-white/[0.04] px-1.5 py-0.5 text-[#efe7dd]/70">
+                                  Geldmarkt
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="text-right shrink-0">
+                            <p className="yc-privacy-masked font-serif-elegant text-base font-bold text-[#efe7dd] leading-tight">
+                              {formatEuroExact(row.afterTfsEur)}
+                            </p>
+                            <p className="yc-privacy-masked text-[10px] text-[#efe7dd]/55">
+                              vor TFS: {formatEuroExact(row.vapBeforeTfsEur)}
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Status-Pills & Tranchen-Toggle */}
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[#efe7dd]/70">
+                              {formatUnitsShortDE(row.openUnits)} Stk. · {showMonthsLabel}
+                            </span>
+                            {row.hasMigratedLot && (
+                              <span className="rounded border border-[#d8a47f]/40 bg-[#d8a47f]/12 px-1.5 py-0.5 text-[10px] font-medium text-[#d8a47f]">
+                                Kaufmonat prüfen
+                              </span>
+                            )}
+                            {row.hasTransferredLot && (
+                              <span className="rounded border border-white/15 bg-white/[0.04] px-1.5 py-0.5 text-[10px] text-[#efe7dd]/70">
+                                Übertrag
+                              </span>
+                            )}
+                            {row.isLossYear && (
+                              <span className="rounded border border-[#7ab093]/40 bg-[#7ab093]/12 px-1.5 py-0.5 text-[10px] font-semibold text-[#7ab093]">
+                                Verlustjahr → 0&nbsp;€
+                              </span>
+                            )}
+                            {!row.isLossYear && row.isGainCapped && (
+                              <span className="rounded border border-[#d8a47f]/35 bg-[#d8a47f]/10 px-1.5 py-0.5 text-[10px] text-[#d8a47f]">
+                                Gewinn-Deckel
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => toggleTrancheDetail(row.positionId)}
+                              className="inline-flex min-h-[32px] items-center gap-0.5 text-[11px] font-medium text-[#e0937a] bg-transparent border-0 p-0 cursor-pointer"
+                            >
+                              <span>
+                                {row.tranches.length}{' '}
+                                {row.tranches.length === 1 ? 'Tranche' : 'Tranchen'}
+                              </span>
+                              <ChevronDown
+                                className={`h-3.5 w-3.5 transition-transform ${
+                                  isExpanded ? 'rotate-180' : ''
+                                }`}
+                              />
+                            </button>
+                            {row.hasAnyOverride && (
+                              <button
+                                type="button"
+                                aria-label={`Werte für ${row.title} zurücksetzen`}
+                                onClick={() => handleResetEtfOverride(row.positionId)}
+                                className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-white/10 bg-[#0b0b0b] px-2 text-[10px] text-[#efe7dd]/70 cursor-pointer"
+                              >
+                                <RotateCcw className="h-3 w-3" />
+                                <span>Reset</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* 2×2 Eingabe-Raster (mind. 44 px Tippfläche) */}
+                        <div className="grid grid-cols-2 gap-2.5 text-[11px]">
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between gap-1">
+                              <label
+                                htmlFor={`vp-m-start-${row.positionId}`}
+                                className="text-[#efe7dd]/70"
+                              >
+                                Anf. (€)
+                              </label>
+                              <span
+                                className={`rounded border px-1 py-0.5 text-[9px] font-semibold ${startBadge.className}`}
+                              >
+                                {startBadge.shortLabel}
+                              </span>
+                            </div>
+                            <div className="yc-privacy-masked">
+                              <OptionalDecimalEuroInput
+                                id={`vp-m-start-${row.positionId}`}
+                                ariaLabel={`Jahresanfangskurs ${activeTaxYear} für ${row.title} in Euro`}
+                                value={ov?.startPriceEur}
+                                computedFallback={row.startPriceEur}
+                                onCommit={(next) =>
+                                  handlePatchEtfOverride(row.positionId, {
+                                    startPriceEur: next,
+                                  })
+                                }
+                              />
+                            </div>
+                          </div>
+
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between gap-1">
+                              <label
+                                htmlFor={`vp-m-end-${row.positionId}`}
+                                className="text-[#efe7dd]/70"
+                              >
+                                Ende (€)
+                              </label>
+                              <span
+                                className={`rounded border px-1 py-0.5 text-[9px] font-semibold ${endBadge.className}`}
+                              >
+                                {endBadge.shortLabel}
+                              </span>
+                            </div>
+                            <div className="yc-privacy-masked">
+                              <OptionalDecimalEuroInput
+                                id={`vp-m-end-${row.positionId}`}
+                                ariaLabel={`Jahresendkurs ${activeTaxYear} für ${row.title} in Euro`}
+                                value={ov?.endPriceEur}
+                                computedFallback={row.endPriceEur}
+                                onCommit={(next) =>
+                                  handlePatchEtfOverride(row.positionId, {
+                                    endPriceEur: next,
+                                  })
+                                }
+                              />
+                            </div>
+                          </div>
+
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between gap-1">
+                              <label
+                                htmlFor={`vp-m-dist-${row.positionId}`}
+                                className="text-[#efe7dd]/70"
+                              >
+                                Aussch. (€)
+                              </label>
+                              <span
+                                className={`rounded border px-1 py-0.5 text-[9px] font-semibold ${distBadge.className}`}
+                              >
+                                {distBadge.shortLabel}
+                              </span>
+                            </div>
+                            <div className="yc-privacy-masked">
+                              <OptionalDecimalEuroInput
+                                id={`vp-m-dist-${row.positionId}`}
+                                ariaLabel={`Brutto-Ausschüttungen ${activeTaxYear} für ${row.title} in Euro`}
+                                value={ov?.distributionsGrossEur}
+                                computedFallback={row.distributionsGrossEur}
+                                allowZero
+                                onCommit={(next) =>
+                                  handlePatchEtfOverride(row.positionId, {
+                                    distributionsGrossEur: next,
+                                  })
+                                }
+                              />
+                            </div>
+                          </div>
+
+                          <div className="space-y-1">
+                            <label
+                              htmlFor={`vp-m-tfs-${row.positionId}`}
+                              className="block text-[#efe7dd]/70"
+                            >
+                              TFS (§&nbsp;20)
+                            </label>
+                            <select
+                              id={`vp-m-tfs-${row.positionId}`}
+                              aria-label={`Teilfreistellung für ${row.title}`}
+                              value={row.effectiveTfsPct}
+                              onChange={(e) => {
+                                const next = Number(e.target.value) as VpTfsPct;
+                                handlePatchEtfOverride(row.positionId, {
+                                  tfsPct:
+                                    next === row.defaultTfsPct ? undefined : next,
+                                });
+                              }}
+                              className={`min-h-[44px] w-full rounded-lg border bg-[#0b0b0b] px-2 text-xs font-semibold tabular-nums outline-none focus:border-[#e0937a] ${
+                                ov?.tfsPct !== undefined
+                                  ? 'border-[#e0937a]/55 text-[#e0937a]'
+                                  : 'border-white/12 text-[#efe7dd]/85'
+                              }`}
+                            >
+                              {VP_TFS_OPTIONS.map((opt) => (
+                                <option
+                                  key={opt.val}
+                                  value={opt.val}
+                                  className="bg-[#11100f] text-[#efe7dd]"
+                                >
+                                  {opt.val === 30
+                                    ? 'Aktien (30 %)'
+                                    : opt.val === 15
+                                      ? 'Misch (15 %)'
+                                      : opt.val === 0
+                                        ? 'Renten (0 %)'
+                                        : opt.val === 60
+                                          ? 'Immo (60 %)'
+                                          : 'Ausl. (80 %)'}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+
+                        {/* Aufklappbare Tranchen-Liste mobil */}
+                        {isExpanded && (
+                          <div className="border-t border-white/[0.07] pt-2.5 space-y-1.5 text-[11px]">
+                            <p className="font-semibold text-[#efe7dd]/80">
+                              Offene Tranchen zum 31.12.{activeTaxYear}
+                            </p>
+                            {row.tranches.map((tr) => (
+                              <div
+                                key={tr.lotId}
+                                className="flex flex-wrap items-center justify-between gap-1.5 rounded-lg border border-white/[0.06] bg-[#161413] px-2.5 py-1.5"
+                              >
+                                <span className="text-[#efe7dd]/80">
+                                  {tr.purchaseDate.split('-').reverse().join('.')}
+                                  {tr.transferredFromAccountId && ' · Übertrag'}
+                                  {tr.migrated && ' · Kaufmonat prüfen'}
+                                </span>
+                                <span className="text-[#efe7dd]/75">
+                                  {formatUnitsShortDE(tr.remainingQty)} Stk. ·{' '}
+                                  <strong className="text-[#e0937a]">
+                                    {tr.monthsHeld}/12
+                                  </strong>
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Aufteilung je Bank / Depot (nur ab 2 Depots!) */}
+                {depotResult.accounts.length >= 2 && (
+                  <div className={`${SURFACE_LEDGER} p-3.5 lg:p-4 space-y-3 tabular-nums`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Building2 className="h-4 w-4 shrink-0 text-[#e0937a]" />
+                        <h4 className="text-xs font-bold uppercase tracking-wider text-[#efe7dd]">
+                          Aufteilung je Bank / Depot · FSA {activeDebitYear}
+                        </h4>
+                        <InfoTooltip
+                          title="Freistellungsauftrag je Bank"
+                          text={`Bei mehreren Depots rechnet jede Bank separat ab. Trage optional deinen für ${activeDebitYear} bei jeder Bank hinterlegten Freistellungsauftrag ein — sonst wird dein freier Pauschbetrag automatisch als Vorschlag verteilt.`}
+                        />
+                      </div>
+
+                      {depotResult.hasExplicitAccountFsa && (
+                        <button
+                          type="button"
+                          onClick={handleClearAccountFsaForYear}
+                          className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-white/10 bg-[#0d0c0c] px-2.5 text-[11px] font-medium text-[#e0937a] hover:border-[#e0937a]/45 transition cursor-pointer"
+                        >
+                          <RotateCcw className="h-3 w-3" />
+                          <span>Auto-Vorschlag</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {depotResult.isAccountFsaOverAllocated && (
+                      <div className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-[11px] ${STATUS_CAUTION.box}`}>
+                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#c96a61]" />
+                        <span>
+                          Überverteilung: Deine eingetragenen Bank-Freistellungsaufträge ergeben{' '}
+                          <strong className="yc-privacy-masked">
+                            {formatEuro(depotResult.accountFsaAllocatedTotalEur)}
+                          </strong>{' '}
+                          und überschreiten dein Jahreslimit von{' '}
+                          <strong>{formatEuro(vpState.vpAllowanceTotal)}</strong>.
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Desktop Bank-Tabelle (md+) */}
+                    <div className="hidden md:block overflow-x-auto rounded-xl border border-white/[0.08] bg-[#11100f]">
+                      <table className="w-full border-collapse text-xs">
+                        <thead>
+                          <tr className="border-b border-white/[0.08] text-left text-[10px] uppercase tracking-wider text-[#efe7dd]/60">
+                            <th className="py-2 pl-3 pr-2 font-semibold">Bank / Depot</th>
+                            <th className="py-2 px-2 text-right font-semibold">ETFs</th>
+                            <th className="py-2 px-2 text-right font-semibold">Nach TFS</th>
+                            <th className="py-2 px-2 text-right font-semibold">
+                              FSA {activeDebitYear} (€)
+                            </th>
+                            <th className="py-2 px-2 text-right font-semibold">Steuerpfl.</th>
+                            <th className="py-2 pl-2 pr-3 text-right font-semibold text-[#e0937a]">
+                              Cash Jan.
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-white/[0.06]">
+                          {depotResult.accounts.map((acc) => (
+                            <tr key={acc.accountId}>
+                              <td className="py-2.5 pl-3 pr-2">
+                                <span className="inline-flex items-center gap-2 font-semibold text-[#efe7dd]">
+                                  <span
+                                    className="h-2 w-2 rounded-full shrink-0"
+                                    style={{ backgroundColor: acc.accountColor }}
+                                  />
+                                  <span>{acc.accountName}</span>
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-2 text-right text-[#efe7dd]/70">
+                                {acc.etfCount}
+                              </td>
+                              <td className="py-2.5 px-2 text-right yc-privacy-masked text-[#efe7dd]">
+                                {formatEuroExact(acc.afterTfsEur)}
+                              </td>
+                              <td className="py-2.5 px-2 text-right">
+                                <div className="ml-auto w-[96px] yc-privacy-masked">
+                                  <OptionalDecimalEuroInput
+                                    id={`vp-acc-fsa-${acc.accountId}`}
+                                    ariaLabel={`Freistellungsauftrag ${activeDebitYear} für ${acc.accountName}`}
+                                    value={acc.explicitFsaEur ?? undefined}
+                                    computedFallback={acc.appliedFsaEur}
+                                    allowZero
+                                    compact
+                                    onCommit={(next) =>
+                                      handleSetAccountFsa(
+                                        acc.accountId,
+                                        next === undefined ? null : Math.round(next)
+                                      )
+                                    }
+                                  />
+                                </div>
+                                {acc.isAutoSuggestedFsa && (
+                                  <span className="block text-[9.5px] text-[#efe7dd]/45 mt-0.5">
+                                    Auto-Vorschlag
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-2.5 px-2 text-right yc-privacy-masked text-[#efe7dd]/80">
+                                {formatEuroExact(acc.taxableVorabEur)}
+                              </td>
+                              <td className="py-2.5 pl-2 pr-3 text-right yc-privacy-masked font-bold text-[#e0937a]">
+                                {acc.estimatedCashTaxEur > 0
+                                  ? formatEuroExact(acc.estimatedCashTaxEur)
+                                  : '0,00\u00a0€'}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    {/* Mobil Bank-Karten (< md) */}
+                    <div className="md:hidden space-y-2">
+                      {depotResult.accounts.map((acc) => (
+                        <div
+                          key={`m-acc-${acc.accountId}`}
+                          className="rounded-xl border border-white/[0.08] bg-[#11100f] p-3 space-y-2.5 text-xs"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-2 font-semibold text-[#efe7dd] min-w-0">
+                              <span
+                                className="h-2 w-2 rounded-full shrink-0"
+                                style={{ backgroundColor: acc.accountColor }}
+                              />
+                              <span className="truncate">{acc.accountName}</span>
+                              <span className="text-[10.5px] font-normal text-[#efe7dd]/50">
+                                ({acc.etfCount} {acc.etfCount === 1 ? 'ETF' : 'ETFs'})
+                              </span>
+                            </span>
+                            <strong className="yc-privacy-masked text-[#e0937a] shrink-0">
+                              {acc.estimatedCashTaxEur > 0
+                                ? formatEuroExact(acc.estimatedCashTaxEur)
+                                : '0,00\u00a0€'}
+                            </strong>
+                          </div>
+                          <div className="grid grid-cols-2 gap-2 text-[11px] text-[#efe7dd]/70">
+                            <div>
+                              <span className="block text-[10px] text-[#efe7dd]/50">
+                                Nach TFS
+                              </span>
+                              <span className="yc-privacy-masked font-semibold text-[#efe7dd]">
+                                {formatEuroExact(acc.afterTfsEur)}
+                              </span>
+                            </div>
+                            <div className="space-y-1">
+                              <label
+                                htmlFor={`vp-m-acc-fsa-${acc.accountId}`}
+                                className="block text-[10px] text-[#efe7dd]/50"
+                              >
+                                FSA {activeDebitYear} (€){acc.isAutoSuggestedFsa ? ' · Auto' : ''}
+                              </label>
+                              <div className="yc-privacy-masked">
+                                <OptionalDecimalEuroInput
+                                  id={`vp-m-acc-fsa-${acc.accountId}`}
+                                  ariaLabel={`Freistellungsauftrag ${activeDebitYear} für ${acc.accountName}`}
+                                  value={acc.explicitFsaEur ?? undefined}
+                                  computedFallback={acc.appliedFsaEur}
+                                  allowZero
+                                  onCommit={(next) =>
+                                    handleSetAccountFsa(
+                                      acc.accountId,
+                                      next === undefined ? null : Math.round(next)
+                                    )
+                                  }
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Transparenz-Hinweis bei Schätzungen / migrierten Altbeständen */}
+                {(depotResult.hasAnyEstimatedPrice ||
+                  depotResult.hasAnyEstimatedDist ||
+                  depotResult.hasAnyMigratedLot) && (
+                  <p className="flex items-start gap-2 px-0.5 text-[11px] leading-relaxed text-[#d8a47f]/90">
+                    <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      Einzelne Werte sind noch als{' '}
+                      <strong>Geschätzt</strong>
+                      {depotResult.hasAnyMigratedLot ? ' bzw. Kaufmonat prüfen' : ''}{' '}
+                      markiert. Trage echte Jahresanfangs-/Endkurse oder Ist-Ausschüttungen direkt in der ETF-Zeile nach — sie werden lokal gespeichert und mitgesichert.
+                    </span>
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+        )}
+
+        {/* ===== MODI: AUS FUNDAMENT (LIVE) & MANUELL EINSTELLEN ===== */}
+        {!isDepotMode && (
+          <>
         {/* Live-Fundament-Infoleiste (nur Desktop lg+; Mobil zeigt 1 ruhige Info-Zeile unterm Toggle) */}
         {isFundamentLive && (
           <div className="wb-no-print hidden lg:flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[#7ab093]/30 bg-[#7ab093]/[0.07] px-3.5 py-2.5 text-xs tabular-nums">
@@ -1059,7 +2489,7 @@ export const VorabpauschaleCard: React.FC<VorabpauschaleCardProps> = ({
               }
             />
 
-            <div className={`wb-no-print grid grid-cols-4 gap-1.5 ${isFundamentLive ? 'opacity-45' : ''}`}>
+            <div className={`wb-no-print grid grid-cols-4 lg:grid-cols-[minmax(0,1.55fr)_repeat(3,minmax(0,1fr))] gap-1.5 ${isFundamentLive ? 'opacity-45' : ''}`}>
               <button
                 type="button"
                 disabled={isFundamentLive}
@@ -1450,6 +2880,8 @@ export const VorabpauschaleCard: React.FC<VorabpauschaleCardProps> = ({
             </div>
           </div>
         </div>
+          </>
+        )}
 
         {/* Eingabe-Zeile 3: Steuer-Details (Mobil < lg als geschlossenes Accordion, Desktop lg+ offen) */}
         <div className="border-t border-white/[0.09] pt-3.5 lg:pt-4 space-y-3 lg:space-y-0">
@@ -1540,9 +2972,9 @@ export const VorabpauschaleCard: React.FC<VorabpauschaleCardProps> = ({
                   <span>Kirchensteuer</span>
                   <SyncBadge
                     mode="sync"
-                    sourceLabel="10 Steuern & FIFO → Zone 01"
+                    sourceLabel="11 Steuern & FIFO → Zone 01"
                     valuePreview={`${kistPct}\u00a0%`}
-                    detail="Synchron für alle Steuer-Rechner in Tab 10."
+                    detail="Synchron für alle Steuer-Rechner in Tab 11."
                   />
                 </span>
                 <InfoTooltip
@@ -1627,6 +3059,8 @@ export const VorabpauschaleCard: React.FC<VorabpauschaleCardProps> = ({
 
             <p
               className={`font-serif-elegant text-3xl font-bold leading-none whitespace-nowrap ${
+                isDepotMode ? 'yc-privacy-masked ' : ''
+              }${
                 sim.estimatedCashTaxEuro > 0.5 && !sim.isLossYear
                   ? STATUS_CAUTION.text
                   : STATUS_POSITIVE.text
@@ -1637,7 +3071,7 @@ export const VorabpauschaleCard: React.FC<VorabpauschaleCardProps> = ({
                 : '0\u00a0€'}
             </p>
 
-            <p className="text-[11.5px] leading-snug text-[#efe7dd]/80">
+            <p className={`text-[11.5px] leading-snug text-[#efe7dd]/80 ${isDepotMode ? 'yc-privacy-masked' : ''}`}>
               {sim.isLossYear
                 ? 'Verlustjahr · kein Einzug im Januar'
                 : sim.estimatedCashTaxEuro > 0.5
@@ -1672,10 +3106,10 @@ export const VorabpauschaleCard: React.FC<VorabpauschaleCardProps> = ({
               <p className="text-[10px] font-semibold uppercase tracking-wider text-[#efe7dd]/65">
                 Nach Teilfreist.
               </p>
-              <p className="font-serif-elegant text-xl font-bold text-[#efe7dd] leading-tight whitespace-nowrap">
+              <p className={`font-serif-elegant text-xl font-bold text-[#efe7dd] leading-tight whitespace-nowrap ${isDepotMode ? 'yc-privacy-masked' : ''}`}>
                 {formatEuro(sim.afterTfsEuro)}
               </p>
-              <p className="text-[11px] text-[#efe7dd]/60 leading-snug">
+              <p className={`text-[11px] text-[#efe7dd]/60 leading-snug ${isDepotMode ? 'yc-privacy-masked' : ''}`}>
                 vor Teilfr.: {formatEuro(sim.cappedBasisertragEuro)}
               </p>
             </div>
@@ -1718,18 +3152,20 @@ export const VorabpauschaleCard: React.FC<VorabpauschaleCardProps> = ({
                   text="Berechnung: Basisertrag (effektive Jahresbasis × Basiszins × 0,7) minus erhaltene Ausschüttungen, gedeckelt auf den tatsächlichen Jahres-Wertzuwachs (0 € im Verlustjahr)."
                 />
               </div>
-              <p className="mt-1.5 font-serif-elegant text-2xl font-bold text-[#efe7dd] wb-print-ink">
+              <p className={`mt-1.5 font-serif-elegant text-2xl font-bold text-[#efe7dd] wb-print-ink ${isDepotMode ? 'yc-privacy-masked' : ''}`}>
                 {formatEuro(sim.cappedBasisertragEuro)}
               </p>
             </div>
-            <p className="border-t border-white/[0.07] pt-2 text-[11px] text-[#efe7dd]/60">
+            <p className={`border-t border-white/[0.07] pt-2 text-[11px] text-[#efe7dd]/60 ${isDepotMode ? 'yc-privacy-masked' : ''}`}>
               {sim.isLossYear
                 ? 'Verlustjahr: 0\u00a0€'
-                : `Basisertrag ${formatEuro(sim.rawBasisertragEuro)} \u2212 Aussch. ${formatEuro(sim.distributionsEuro)}${
-                    sim.isGainCapped
-                      ? ` (Deckel: ${formatEuro(sim.actualGainCapEuro)})`
-                      : ''
-                  }`}
+                : isDepotMode
+                  ? `Einzelrechnung je ETF (Basis ${formatEuro(sim.rawBasisertragEuro)}, ohne Verrechnung)`
+                  : `Basisertrag ${formatEuro(sim.rawBasisertragEuro)} \u2212 Aussch. ${formatEuro(sim.distributionsEuro)}${
+                      sim.isGainCapped
+                        ? ` (Deckel: ${formatEuro(sim.actualGainCapEuro)})`
+                        : ''
+                    }`}
             </p>
           </div>
 
@@ -1745,12 +3181,14 @@ export const VorabpauschaleCard: React.FC<VorabpauschaleCardProps> = ({
                   text={`Nach Abzug von ${sim.tfsPct} % Teilfreistellung bleibt dieser Betrag übrig und belastet deinen Freistellungsauftrag (bzw. wird versteuert, falls kein Freibetrag mehr offen ist).`}
                 />
               </div>
-              <p className="mt-1.5 font-serif-elegant text-2xl font-bold text-[#efe7dd] wb-print-ink">
+              <p className={`mt-1.5 font-serif-elegant text-2xl font-bold text-[#efe7dd] wb-print-ink ${isDepotMode ? 'yc-privacy-masked' : ''}`}>
                 {formatEuro(sim.afterTfsEuro)}
               </p>
             </div>
             <p className="border-t border-white/[0.07] pt-2 text-[11px] text-[#efe7dd]/60">
-              {sim.tfsPct}&nbsp;% steuerfrei · {100 - sim.tfsPct}&nbsp;% steuerpflichtig
+              {isDepotMode
+                ? `Ø ${formatPercent(sim.tfsPct, 1, 0)} steuerfrei · je ETF nach §\u00a020 InvStG`
+                : `${sim.tfsPct}\u00a0% steuerfrei · ${100 - sim.tfsPct}\u00a0% steuerpflichtig`}
             </p>
           </div>
 
@@ -1771,9 +3209,22 @@ export const VorabpauschaleCard: React.FC<VorabpauschaleCardProps> = ({
               </p>
             </div>
             <p className="border-t border-white/[0.07] pt-2 text-[11px] text-[#efe7dd]/60">
-              {sim.taxableVorabEuro > 0
-                ? `steuerpflichtiger Rest: ${formatEuro(sim.taxableVorabEuro)}`
-                : `nach Abzug bleiben ${formatEuro(Math.max(0, sim.freeAllowanceEuro - sim.afterTfsEuro))} frei`}
+              {sim.taxableVorabEuro > 0 ? (
+                <>
+                  steuerpflichtiger Rest:{' '}
+                  <span className={isDepotMode ? 'yc-privacy-masked' : ''}>
+                    {formatEuro(sim.taxableVorabEuro)}
+                  </span>
+                </>
+              ) : (
+                <>
+                  nach Abzug bleiben{' '}
+                  <span className={isDepotMode ? 'yc-privacy-masked' : ''}>
+                    {formatEuro(Math.max(0, sim.freeAllowanceEuro - sim.afterTfsEuro))}
+                  </span>{' '}
+                  frei
+                </>
+              )}
             </p>
           </div>
 
@@ -1789,13 +3240,13 @@ export const VorabpauschaleCard: React.FC<VorabpauschaleCardProps> = ({
                   text="Diesen Betrag zieht ein deutscher Broker Anfang Januar des Folgejahres direkt von deinem Verrechnungskonto ein. Die gezahlte Vorabpauschale wird beim späteren Verkauf zu 100 % angerechnet."
                 />
               </div>
-              <p className="mt-1.5 font-serif-elegant text-2xl font-bold text-[#e0937a] wb-print-accent">
+              <p className={`mt-1.5 font-serif-elegant text-2xl font-bold text-[#e0937a] wb-print-accent ${isDepotMode ? 'yc-privacy-masked' : ''}`}>
                 {sim.estimatedCashTaxEuro > 0.5
                   ? `ca. ${formatEuro(sim.estimatedCashTaxEuro)}`
                   : '0\u00a0€'}
               </p>
             </div>
-            <p className="border-t border-white/[0.07] pt-2 text-[11px] text-[#efe7dd]/70">
+            <p className={`border-t border-white/[0.07] pt-2 text-[11px] text-[#efe7dd]/70 ${isDepotMode ? 'yc-privacy-masked' : ''}`}>
               {sim.estimatedCashTaxEuro > 0.5 ? (
                 <>
                   exakt ca. {formatEuroExact(sim.estimatedCashTaxEuro)} · Rücklage:{' '}
@@ -1997,10 +3448,19 @@ export const VorabpauschaleCard: React.FC<VorabpauschaleCardProps> = ({
               </div>
               <p className="text-[11px] text-[#efe7dd]/60 leading-snug">
                 <span className="lg:hidden">
-                  Depot {formatEuro(sim.effectiveStartEtfEuro)} (ohne Sparplan) · +7,0&nbsp;% · {sim.tfsPct}&nbsp;% Teilfr. · ohne Freibetrag
+                  Depot{' '}
+                  <span className={isDepotMode ? 'yc-privacy-masked' : ''}>
+                    {formatEuro(sim.effectiveStartEtfEuro)}
+                  </span>{' '}
+                  (ohne Sparplan) · +7,0&nbsp;% · {sim.tfsPct}&nbsp;% Teilfr. · ohne Freibetrag
                 </span>
                 <span className="hidden lg:inline print:inline">
-                  Depot {formatEuro(sim.effectiveStartEtfEuro)} (ohne Sparplan) · +7,0&nbsp;% Jahreszuwachs · {sim.tfsPct}&nbsp;% Teilfr. · ohne Pauschbetrag · {taxRateLabel}: {taxRateDisplay}
+                  {isDepotMode ? 'Modell-Orientierung · ETF-Startwert ' : 'Depot '}
+                  <span className={isDepotMode ? 'yc-privacy-masked' : ''}>
+                    {formatEuro(sim.effectiveStartEtfEuro)}
+                  </span>{' '}
+                  (ohne Sparplan) · +7,0&nbsp;% Jahreszuwachs · {isDepotMode ? 'Ø ' : ''}
+                  {sim.tfsPct}&nbsp;% Teilfr. · ohne Pauschbetrag · {taxRateLabel}: {taxRateDisplay}
                 </span>
               </p>
             </div>
@@ -2241,7 +3701,7 @@ export const VorabpauschaleCard: React.FC<VorabpauschaleCardProps> = ({
             {vpState.vpTaxYearPreset === '2026'
               ? 'BMF-Basiszins 2026: 3,20\u00a0%'
               : `Eigener Testwert 2027: ${formatPercent(sim.activeBasiszinsPct, 2, 2)} — noch nicht vom BMF festgelegt`}
-            , §&nbsp;18 InvStG) – ersetzt keine Steuerberatung.
+            , §&nbsp;18 / §&nbsp;20 InvStG) – keine Steuerberatung. Individuelle Verlusttöpfe, Kirchensteuer-Sonderfälle, die Anrechnung früherer Vorabpauschalen beim späteren Verkauf (§&nbsp;19 Abs.&nbsp;1 Satz&nbsp;3 InvStG) sowie ausländische Broker ohne deutschen Steuerabzug bleiben unberücksichtigt.
           </span>
         </p>
       </div>

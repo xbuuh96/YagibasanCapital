@@ -1068,7 +1068,7 @@ export const LebensplanTab: React.FC<LebensplanTabProps> = ({
 
       <div className="hidden wb-print-section-title border-b border-[#d4ccc3] pb-2 mb-4">
         <h2 className="font-serif-elegant text-2xl font-bold text-[#1a1a1a]">
-          04 · Lebensplan – Lebensereignisse, Ziele &amp; Auszeit
+          05 · Lebensplan – Lebensereignisse, Ziele &amp; Auszeit
         </h2>
       </div>
 
@@ -3027,7 +3027,7 @@ export const LebensplanTab: React.FC<LebensplanTabProps> = ({
       </MobileCollapsibleSection>
       </MobileZonePanel>
 
-      {/* Ruhige Brücke zum eigenen Tab 05 · Immobilie */}
+      {/* Ruhige Brücke zum eigenen Tab 06 · Immobilie */}
       {/* Mobil (< lg): schlanke 1-Zeilen-Link-Leiste */}
       {onOpenImmobilieTab ? (
         <button

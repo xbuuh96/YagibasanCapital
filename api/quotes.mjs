@@ -47,6 +47,10 @@ const FALLBACK_MICS = [
   'XHAM',
   'XHAN',
 ];
+const EVENING_MICS = ['TGAT', 'XMUN', 'LSSI'];
+const EVENING_MIC_RANK = new Map(EVENING_MICS.map((mic, idx) => [mic, idx]));
+const MANUAL_REFRESH_COOLDOWN_MS = 30 * 1000;
+const EVENING_STALE_THRESHOLD_SEC = 15 * 60;
 const FALLBACK_MIC_RANK = new Map(FALLBACK_MICS.map((mic, idx) => [mic, idx]));
 const CLOSED_MICS = new Set(['XBER']); // geschlossen seit 01.01.2026
 const LOW_PRIORITY_MICS = new Set(['XOFF', 'SINT']); // OTC / SI nur nachrangig
@@ -54,6 +58,7 @@ const ISIN_REGEX = /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/;
 const PAIR_REGEX = /^[A-Z]{4}:[A-Z0-9]{12}$/;
 
 const memoryCache = new Map();
+const manualRefreshLastMs = new Map();
 const MAX_CACHE_ENTRIES = 128;
 
 export function getBerlinParts(date) {
@@ -83,24 +88,38 @@ export function getBerlinParts(date) {
   return { dateKey, weekday, hour, minute };
 }
 
-export function resolveCacheControl(now = new Date()) {
-  const { weekday, hour } = getBerlinParts(now);
+export function isEveningVenueWindow(now = new Date()) {
+  const { weekday, hour, minute } = getBerlinParts(now);
   const isWeekday =
     weekday === 'Mon' ||
     weekday === 'Tue' ||
     weekday === 'Wed' ||
     weekday === 'Thu' ||
     weekday === 'Fri';
-  const isMarketWindow = isWeekday && hour >= 8 && hour < 22;
+  if (!isWeekday) return false;
+  const mins = hour * 60 + minute;
+  return mins >= 17 * 60 + 35 && mins < 23 * 60;
+}
+
+export function resolveCacheControl(now = new Date()) {
+  const { weekday, hour, minute } = getBerlinParts(now);
+  const isWeekday =
+    weekday === 'Mon' ||
+    weekday === 'Tue' ||
+    weekday === 'Wed' ||
+    weekday === 'Thu' ||
+    weekday === 'Fri';
+  const mins = hour * 60 + minute;
+  const isMarketWindow = isWeekday && mins >= 8 * 60 && mins < 22 * 60 + 30;
   if (isMarketWindow) {
     return {
-      header: 'public, s-maxage=3600, stale-while-revalidate=86400',
-      ttlSeconds: 3600,
+      header: 'public, s-maxage=900, stale-while-revalidate=1800',
+      ttlSeconds: 900,
     };
   }
   return {
-    header: 'public, s-maxage=14400, stale-while-revalidate=86400',
-    ttlSeconds: 14400,
+    header: 'public, s-maxage=3600, stale-while-revalidate=7200',
+    ttlSeconds: 3600,
   };
 }
 
@@ -706,6 +725,46 @@ function pickBestFallbackQuote(pair, isin, requestedMic, fbByIsin, now) {
   return null;
 }
 
+export function pickNewerEveningQuote(primaryResult, fbByIsin, now = new Date()) {
+  if (!primaryResult || !fbByIsin || typeof fbByIsin !== 'object') return null;
+  const primaryTs =
+    typeof primaryResult.timestamp === 'number' && Number.isFinite(primaryResult.timestamp)
+      ? primaryResult.timestamp
+      : 0;
+
+  const candidates = [];
+  for (const mic of EVENING_MICS) {
+    if (mic === primaryResult.exchangeMic) continue;
+    const buckets = fbByIsin[mic];
+    if (!buckets) continue;
+    const parsed = parseVenueBuckets(
+      primaryResult.requestedPair,
+      primaryResult.isin,
+      mic,
+      primaryResult.requestedMic,
+      buckets,
+      true,
+      now
+    );
+    if (!parsed || parsed.status !== 'ok' || parsed.currency !== 'EUR') continue;
+    if (typeof parsed.timestamp === 'number' && parsed.timestamp > primaryTs + 60) {
+      candidates.push(parsed);
+    }
+  }
+
+  if (candidates.length === 0) return null;
+  candidates.sort((a, b) => {
+    // Bevorzugt echte jüngere Handelszeit; bei Gleichstand (<= 2 Min.) TGAT -> XMUN -> LSSI
+    const aTs = typeof a.timestamp === 'number' ? a.timestamp : 0;
+    const bTs = typeof b.timestamp === 'number' ? b.timestamp : 0;
+    if (Math.abs(bTs - aTs) > 120) return bTs - aTs;
+    const aRank = EVENING_MIC_RANK.get(a.exchangeMic) ?? 99;
+    const bRank = EVENING_MIC_RANK.get(b.exchangeMic) ?? 99;
+    return aRank - bRank;
+  });
+  return candidates[0];
+}
+
 export function parseSparceroPayload(
   requestedPairs,
   primaryPayload,
@@ -716,6 +775,9 @@ export function parseSparceroPayload(
   const missing = [];
   const missingXetrIsins = [];
   const missingFallbackIsinsSet = new Set();
+  const eveningRefreshIsinsSet = new Set();
+  const eveningActive = isEveningVenueWindow(now);
+  const nowSec = now.getTime() / 1000;
 
   for (const pair of requestedPairs) {
     const sep = pair.indexOf(':');
@@ -739,6 +801,28 @@ export function parseSparceroPayload(
       : null;
 
     if (primaryResult) {
+      if (
+        eveningActive &&
+        primaryResult.status === 'ok' &&
+        primaryResult.currency === 'EUR' &&
+        requestedMic === 'XETR' &&
+        (typeof primaryResult.timestamp !== 'number' ||
+          nowSec - primaryResult.timestamp > EVENING_STALE_THRESHOLD_SEC)
+      ) {
+        if (fallbackPayload && typeof fallbackPayload === 'object') {
+          const newer = pickNewerEveningQuote(
+            primaryResult,
+            fallbackPayload[isin],
+            now
+          );
+          if (newer) {
+            quotes[pair] = newer;
+            continue;
+          }
+        } else {
+          eveningRefreshIsinsSet.add(isin);
+        }
+      }
       quotes[pair] = primaryResult;
       continue;
     }
@@ -769,6 +853,7 @@ export function parseSparceroPayload(
     missing,
     missingXetrIsins,
     missingFallbackIsins: Array.from(missingFallbackIsinsSet),
+    eveningRefreshIsins: Array.from(eveningRefreshIsinsSet),
   };
 }
 
@@ -975,6 +1060,9 @@ export default async function handler(req, res) {
     return;
   }
 
+  const refreshParam = extractQueryList(req, 'refresh')[0];
+  const isManualRefresh = refreshParam === '1' || refreshParam === 'true';
+
   const now = new Date();
   const cachePolicy =
     !hasPairs && hasFx && !hasSpots
@@ -984,20 +1072,26 @@ export default async function handler(req, res) {
         }
       : hasSpots
         ? {
-            header: 'public, s-maxage=3600, stale-while-revalidate=86400',
-            ttlSeconds: 3600,
+            header: 'public, s-maxage=900, stale-while-revalidate=1800',
+            ttlSeconds: 900,
           }
         : resolveCacheControl(now);
 
   const cacheKey = `p:${sortedPairs.join(',')}|s:${sortedSpots.join(',')}|f:${sortedFx.join(',')}`;
   const ifNoneMatch = getHeaderValue(req.headers, 'if-none-match');
+  const lastManualMs = manualRefreshLastMs.get(cacheKey) ?? 0;
+  const allowManualBypass =
+    isManualRefresh && now.getTime() - lastManualMs >= MANUAL_REFRESH_COOLDOWN_MS;
 
   if (method === 'GET' || method === 'HEAD') {
     const cached = memoryCache.get(cacheKey);
-    if (cached && cached.expiresAtMs > now.getTime()) {
-      res.setHeader('Cache-Control', cached.cacheControl);
+    if (cached && !allowManualBypass && cached.expiresAtMs > now.getTime()) {
+      res.setHeader(
+        'Cache-Control',
+        isManualRefresh ? 'no-store' : cached.cacheControl
+      );
       res.setHeader('ETag', cached.etag);
-      if (ifNoneMatch && ifNoneMatch === cached.etag) {
+      if (!isManualRefresh && ifNoneMatch && ifNoneMatch === cached.etag) {
         res.status(304);
         if (res.end) res.end();
         else res.json(undefined);
@@ -1009,6 +1103,13 @@ export default async function handler(req, res) {
           : cached.payload;
       res.status(200).json(responsePayload);
       return;
+    }
+  }
+  if (allowManualBypass) {
+    manualRefreshLastMs.set(cacheKey, now.getTime());
+    if (manualRefreshLastMs.size > MAX_CACHE_ENTRIES) {
+      const oldestKey = manualRefreshLastMs.keys().next().value;
+      if (typeof oldestKey === 'string') manualRefreshLastMs.delete(oldestKey);
     }
   }
 
@@ -1026,10 +1127,16 @@ export default async function handler(req, res) {
           const firstPass = parseSparceroPayload(sortedPairs, primaryPayload, null, now);
 
           let finalParsed = firstPass;
-          if (firstPass.missingFallbackIsins.length > 0) {
+          const secondaryIsins = Array.from(
+            new Set([
+              ...firstPass.missingFallbackIsins,
+              ...firstPass.eveningRefreshIsins,
+            ])
+          );
+          if (secondaryIsins.length > 0) {
             try {
               const fallbackPayload = await fetchSparceroIsinsBatch(
-                firstPass.missingFallbackIsins,
+                secondaryIsins,
                 apiKey
               );
               finalParsed = parseSparceroPayload(
@@ -1039,7 +1146,7 @@ export default async function handler(req, res) {
                 now
               );
             } catch {
-              // Keep primary result cleanly if all-venue fallback lookup times out or fails
+              // Keep primary result cleanly if all-venue/evening lookup times out or fails
             }
           }
           quotes = finalParsed.quotes;
@@ -1109,9 +1216,12 @@ export default async function handler(req, res) {
         expiresAtMs: now.getTime() + cachePolicy.ttlSeconds * 1000,
         cacheControl: cachePolicy.header,
       });
-      res.setHeader('Cache-Control', cachePolicy.header);
+      res.setHeader(
+        'Cache-Control',
+        isManualRefresh ? 'no-store' : cachePolicy.header
+      );
       res.setHeader('ETag', etag);
-      if (ifNoneMatch && ifNoneMatch === etag) {
+      if (!isManualRefresh && ifNoneMatch && ifNoneMatch === etag) {
         res.status(304);
         if (res.end) res.end();
         else res.json(undefined);

@@ -9,6 +9,8 @@ import GenerationenRechnerModal from "./GenerationenRechnerModal";
 import FinanzDashboard from "./FinanzDashboard";
 import FinanzDashboardShowcase from "./FinanzDashboardShowcase";
 import SiteFooter from "./SiteFooter";
+import InstallAppPrompt, { openInstallAppGuide } from "./components/InstallAppPrompt";
+import MentoringAuditModal from "./components/MentoringAuditModal";
 import {
   ChevronDown,
   ChevronRight,
@@ -61,7 +63,7 @@ function Impressum({ onOpenCookieSettings }: LegalPageProps) {
   return (
     <div className="min-h-screen flex flex-col overflow-x-hidden bg-[#1a1a1a] text-[#efe7dd] font-['Montserrat',sans-serif] selection:bg-[#e0937a] selection:text-[#1a1a1a]">
       <style dangerouslySetInnerHTML={{ __html: LEGAL_FONT_STYLES }} />
-      <nav className="sticky top-0 z-[100] flex items-center justify-between bg-[#1a1a1a]/[0.92] backdrop-blur-md border-b border-white/5 px-5 sm:px-6 md:px-12 lg:px-24 py-3 lg:h-[72px]">
+      <nav className="sticky top-0 z-[100] flex items-center justify-between bg-[#1a1a1a]/[0.92] backdrop-blur-md border-b border-white/5 px-5 sm:px-6 md:px-12 lg:px-24 pt-[calc(0.75rem_+_env(safe-area-inset-top))] pb-3 lg:pt-0 lg:pb-0 lg:h-[72px]">
         <a href="#" className="flex items-center hover:scale-105 transition-transform shrink-0" aria-label="Yagibasan Capital Startseite">
           <img
             src="/Icon_Verlauf_HighRes.png"
@@ -178,6 +180,9 @@ E-Mail: <a href="mailto:office@yagibasan-capital.de">office@yagibasan-capital.de
 <h3>Cookies & Einwilligungsverwaltung</h3>
 <p>Unsere Website verwendet Cookies sowie lokale Speicherfunktionen Ihres Browsers (insbesondere localStorage), um grundlegende Funktionen bereitzustellen und Ihre Datenschutzeinstellungen zu sichern. Eingaben im interaktiven Finanz-Dashboard sowie in den Finanz-Rechnern werden ausschließlich lokal in Ihrem Browser (localStorage) gespeichert und nicht an einen Server übertragen. Technisch notwendige Cookies und Speicherungen (wie die Speicherung Ihrer gewählten Cookie-Präferenzen) sind für den sicheren und fehlerfreien Betrieb der Website erforderlich und erfolgen auf Grundlage von Art. 6 Abs. 1 lit. f DSGVO. Optionale Kategorien (funktionale Komfortfunktionen sowie Marketing- oder externe Inhalte) werden ausschließlich nach Ihrer ausdrücklichen Einwilligung gemäß Art. 6 Abs. 1 lit. a DSGVO aktiviert. Sie können Ihre Auswahl jederzeit über den Punkt „Cookie-Einstellungen“ im Footer unserer Website anpassen oder eine erteilte Einwilligung mit Wirkung für die Zukunft widerrufen.</p>
 
+<h3>Automatische Kursaktualisierung (Depot-Tracker)</h3>
+<p>Alle Bestände, Stückzahlen, Kaufkurse und Verlaufsdaten im Depot-Tracker bleiben ausschließlich lokal in Ihrem Browser (localStorage) gespeichert und werden nicht an einen eigenen Nutzer-Account übertragen. Zur automatischen Kurs- und Wechselkursabfrage werden ausschließlich die von Ihnen gewählten Wertpapier-Kennungen (ISINs/Börsenkürzel), Spot-Symbole (BTC, ETH, XAU, XAG) bzw. Währungscodes über den eigenen Server-Endpunkt <code>/api/quotes</code> angefragt. Als externe Kursquellen sind dabei angebunden: <strong>Sparcero</strong> (MiFID-II-Kurse für Aktien und ETFs), <strong>gold-api.com</strong> (Spot-Kurse für Bitcoin, Ethereum, Gold und Silber) sowie <strong>frankfurter.dev</strong> (Referenz-Wechselkurse). Die Abfrage erfolgt auf Grundlage von Art. 6 Abs. 1 lit. f DSGVO zur bereitgestellten Kursanzeige auf Ihren Abruf hin.</p>
+
 <h2>4. Formulare und Newsletter</h2>
 <h3>Mentoring-Audit (Formspree)</h3>
 <p>Für die Abwicklung unseres Erstgespräch-Audits nutzen wir den Dienst Formspree (Formspree Inc., San Francisco, CA, USA). Wenn Sie das Formular ausfüllen, werden Ihre Eingaben über die Server von Formspree an unsere E-Mail-Adresse (gehostet bei IONOS) weitergeleitet. Die Verarbeitung erfolgt auf Grundlage von Art. 6 Abs. 1 lit. b DSGVO (Anbahnung eines Vertrages).</p>
@@ -199,7 +204,7 @@ E-Mail: <a href="mailto:office@yagibasan-capital.de">office@yagibasan-capital.de
   return (
     <div className="min-h-screen flex flex-col overflow-x-hidden bg-[#1a1a1a] text-[#efe7dd] font-['Montserrat',sans-serif] selection:bg-[#e0937a] selection:text-[#1a1a1a]">
       <style dangerouslySetInnerHTML={{ __html: LEGAL_FONT_STYLES }} />
-      <nav className="sticky top-0 z-[100] flex items-center justify-between bg-[#1a1a1a]/[0.92] backdrop-blur-md border-b border-white/5 px-5 sm:px-6 md:px-12 lg:px-24 py-3 lg:h-[72px]">
+      <nav className="sticky top-0 z-[100] flex items-center justify-between bg-[#1a1a1a]/[0.92] backdrop-blur-md border-b border-white/5 px-5 sm:px-6 md:px-12 lg:px-24 pt-[calc(0.75rem_+_env(safe-area-inset-top))] pb-3 lg:pt-0 lg:pb-0 lg:h-[72px]">
         <a href="#" className="flex items-center hover:scale-105 transition-transform shrink-0" aria-label="Yagibasan Capital Startseite">
           <img
             src="/Icon_Verlauf_HighRes.png"
@@ -389,6 +394,13 @@ export default function App() {
   });
 
   useEffect(() => {
+    if (
+      currentPath === "#impressum" ||
+      currentPath === "#datenschutz" ||
+      isDashboardHash(currentPath)
+    ) {
+      return;
+    }
     const handleScroll = () => {
       setIsScrolled((prev) =>
         window.scrollY > 60 ? true : window.scrollY < 15 ? false : prev
@@ -397,14 +409,18 @@ export default function App() {
     handleScroll();
     window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
+  }, [currentPath]);
 
   useEffect(() => {
+    if (
+      currentPath === "#impressum" ||
+      currentPath === "#datenschutz" ||
+      isDashboardHash(currentPath)
+    ) {
+      setScrollProgress(0);
+      return;
+    }
     const updateScrollProgress = () => {
-      if (currentPath === "#impressum" || currentPath === "#datenschutz" || isDashboardHash(currentPath)) {
-        setScrollProgress(0);
-        return;
-      }
       const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
       if (maxScroll <= 0) {
         setScrollProgress(0);
@@ -442,17 +458,18 @@ export default function App() {
       { id: "faq", navHref: "#faq" },
     ];
 
+    if (
+      currentPath === "#impressum" ||
+      currentPath === "#datenschutz" ||
+      isDashboardHash(currentPath)
+    ) {
+      return;
+    }
+
     let rafId: number | null = null;
 
     const updateActiveSection = () => {
       rafId = null;
-      if (
-        currentPath === "#impressum" ||
-        currentPath === "#datenschutz" ||
-        isDashboardHash(currentPath)
-      ) {
-        return;
-      }
 
       const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
       if (maxScroll > 0 && window.scrollY >= maxScroll - 40) {
@@ -664,6 +681,13 @@ export default function App() {
   }, [currentPath]);
 
   useEffect(() => {
+    if (
+      currentPath === "#impressum" ||
+      currentPath === "#datenschutz" ||
+      isDashboardHash(currentPath)
+    ) {
+      return;
+    }
     const targetDate = new Date("2030-06-12T00:00:00").getTime();
     const updateCountdown = () => {
       const now = new Date().getTime();
@@ -680,7 +704,7 @@ export default function App() {
     updateCountdown();
     const timer = setInterval(updateCountdown, 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [currentPath]);
 
   useEffect(() => {
     try {
@@ -1397,6 +1421,22 @@ export default function App() {
     );
   };
 
+  const renderAuditModal = () => (
+    <MentoringAuditModal
+      isOpen={isModalOpen}
+      isSubmitting={isSubmitting}
+      isSuccess={isSuccess}
+      auditConsent={auditConsent}
+      onChangeAuditConsent={setAuditConsent}
+      hasPreviousCalculator={Boolean(previousCalculator)}
+      onReturnToPreviousCalculator={handleReturnToPreviousCalculator}
+      onClose={handleCloseModal}
+      onCloseCompletely={handleCloseModalCompletely}
+      onOpenDatenschutz={saveScrollBeforeLegal}
+      onSubmit={handleSubmit}
+    />
+  );
+
   if (currentPath === "#impressum") {
     return (
       <>
@@ -1438,102 +1478,14 @@ export default function App() {
           }}
         />
         <div className="wb-no-print hidden lg:block">
-          <SiteFooter onOpenCookieSettings={handleOpenCookieSettings} />
+          <SiteFooter
+            onOpenCookieSettings={handleOpenCookieSettings}
+            onOpenInstallApp={openInstallAppGuide}
+          />
         </div>
-        {isModalOpen && (
-          <div
-            onClick={(e) => {
-              if (e.target === e.currentTarget) handleCloseModal();
-            }}
-            className="fixed inset-0 z-[200] flex items-center justify-center p-0 sm:p-4 md:p-6 bg-black/90 sm:bg-black/80 backdrop-blur-md overflow-y-auto"
-          >
-            <div className="relative w-full h-full sm:h-auto sm:max-w-4xl bg-[#111] sm:border border-[#e0937a]/30 sm:rounded-2xl shadow-[0_0_50px_rgba(224,147,122,0.15)] my-auto flex flex-col sm:max-h-[90vh]">
-              <button
-                onClick={handleCloseModal}
-                aria-label="Mentoring-Audit schließen"
-                className="absolute top-4 sm:top-6 right-4 sm:right-6 text-gray-400 hover:text-[#e0937a] hover:rotate-90 transition-all z-20 bg-black/50 sm:bg-transparent p-2 sm:p-0 rounded-full sm:rounded-none cursor-pointer"
-              >
-                <X className="w-6 h-6 sm:w-8 sm:h-8" />
-              </button>
-              <div className="p-5 sm:p-8 md:p-12 overflow-y-auto custom-scrollbar h-full">
-                {!isSuccess ? (
-                  <form onSubmit={handleSubmit} className="space-y-6 pb-8 sm:pb-0">
-                    <div className="text-center border-b border-white/10 pb-6 pt-4 sm:pt-0">
-                      <img src="/YAGIBASAN_CAPITAL_Gesamtes_Logo_Verlauf_HighRes.png" alt="Yagibasan Capital Logo" className="w-20 h-20 sm:w-28 sm:h-28 mx-auto object-contain mb-4 drop-shadow-[0_0_15px_rgba(224,147,122,0.3)]" />
-                      <h2 className="text-[#e0937a] text-xs sm:text-sm font-bold tracking-[0.2em] uppercase mb-2">Mentoring-Audit</h2>
-                      <h3 className="text-2xl sm:text-3xl font-bold font-serif-elegant text-[#efe7dd] mb-2">Der Status Quo</h3>
-                      <p className="text-gray-400 font-light text-xs sm:text-sm max-w-xl mx-auto leading-relaxed">
-                        Finanzielle Autonomie beginnt mit radikaler Ehrlichkeit. Teile hier kurz deine Ausgangslage für unser kostenloses Erstgespräch.
-                      </p>
-                    </div>
-                    <div className="space-y-4 bg-[#1a1a1a] p-5 sm:p-7 rounded-xl border border-white/5">
-                      <div>
-                        <label className="block text-xs sm:text-sm font-medium text-gray-300 mb-1.5">1. Alter &amp; aktuelle berufliche Situation</label>
-                        <input type="text" name="1_alter_beruf" placeholder="z. B. 30, Industriemechaniker / Angestellter" required className="w-full bg-[#111] border border-white/10 rounded-sm px-3 sm:px-4 py-2.5 text-sm text-[#efe7dd] focus:outline-none focus:border-[#e0937a]" />
-                      </div>
-                      <div>
-                        <label className="block text-xs sm:text-sm font-medium text-gray-300 mb-1.5">2. Dein aktuelles Ziel &amp; offene Fragen</label>
-                        <textarea name="dashboard_anfrage_ziel" rows={3} placeholder="Was möchtest du als Nächstes strukturiert umsetzen?" required className="w-full bg-[#111] border border-white/10 rounded-sm px-3 sm:px-4 py-2.5 text-sm text-[#efe7dd] focus:outline-none focus:border-[#e0937a]" />
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
-                          <label className="block text-xs sm:text-sm font-medium text-gray-300 mb-1.5">Vor- &amp; Nachname</label>
-                          <input type="text" name="vor_nachname" placeholder="Max Mustermann" required className="w-full bg-[#111] border border-white/10 rounded-sm px-3 sm:px-4 py-2.5 text-sm text-[#efe7dd] focus:outline-none focus:border-[#e0937a]" />
-                        </div>
-                        <div>
-                          <label className="block text-xs sm:text-sm font-medium text-gray-300 mb-1.5">E-Mail-Adresse</label>
-                          <input type="email" name="email" placeholder="max@beispiel.de" required className="w-full bg-[#111] border border-white/10 rounded-sm px-3 sm:px-4 py-2.5 text-sm text-[#efe7dd] focus:outline-none focus:border-[#e0937a]" />
-                        </div>
-                      </div>
-                      <label className="flex items-start gap-2.5 text-xs text-gray-400 cursor-pointer pt-1">
-                        <input
-                          type="checkbox"
-                          checked={auditConsent}
-                          onChange={(e) => setAuditConsent(e.target.checked)}
-                          required
-                          className="mt-0.5 h-4 w-4 accent-[#e0937a]"
-                        />
-                        <span>
-                          Ich stimme der Verarbeitung meiner Angaben gemäß der{" "}
-                          <a href="#datenschutz" onClick={handleCloseModalCompletely} className="text-[#e0937a] hover:underline">
-                            Datenschutzerklärung
-                          </a>{" "}
-                          zu.
-                        </span>
-                      </label>
-                    </div>
-                    <button
-                      type="submit"
-                      disabled={isSubmitting || !auditConsent}
-                      className="w-full min-h-[48px] bg-[#e0937a] text-[#1a1a1a] font-bold rounded-sm hover:bg-[#efe7dd] transition-all cursor-pointer disabled:opacity-50"
-                    >
-                      {isSubmitting ? "Wird gesendet …" : "Mentoring-Audit anfragen"}
-                    </button>
-                  </form>
-                ) : (
-                  <div className="text-center py-16 flex flex-col items-center">
-                    <div className="w-20 h-20 bg-[#e0937a]/20 rounded-full flex items-center justify-center mb-6">
-                      <Check className="w-10 h-10 text-[#e0937a]" />
-                    </div>
-                    <h3 className="text-2xl sm:text-3xl font-bold font-serif-elegant text-[#efe7dd] mb-3">
-                      Audit erfolgreich übermittelt.
-                    </h3>
-                    <p className="text-gray-400 font-light text-sm max-w-md mx-auto leading-relaxed">
-                      Ich habe deine Daten erhalten und melde mich in Kürze bei dir.
-                    </p>
-                    <button
-                      onClick={handleCloseModal}
-                      className="mt-8 bg-[#e0937a] text-[#1a1a1a] font-bold px-8 py-3.5 rounded-sm hover:bg-[#efe7dd] transition-all cursor-pointer"
-                    >
-                      Schließen
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
+        {renderAuditModal()}
         {renderCookieBanner()}
+        <InstallAppPrompt hasSidebar />
       </>
     );
   }
@@ -1646,7 +1598,7 @@ export default function App() {
       {/* NAVBAR */}
       <nav
         ref={navRef}
-        className={`fixed top-0 left-0 right-0 z-[100] transition-[height,padding,background-color,box-shadow] duration-300 ease-out ${
+        className={`fixed top-0 left-0 right-0 z-[100] pt-[env(safe-area-inset-top)] transition-[height,padding,background-color,box-shadow] duration-300 ease-out ${
           isScrolled
             ? "bg-[#1a1a1a]/[0.92] backdrop-blur-md shadow-[0_10px_30px_-15px_rgba(0,0,0,0.8)]"
             : "bg-[#1a1a1a] border-b border-white/[0.04]"
@@ -3777,192 +3729,11 @@ export default function App() {
       <SiteFooter
         onBeforeLegalNavigate={saveScrollBeforeLegal}
         onOpenCookieSettings={handleOpenCookieSettings}
+        onOpenInstallApp={openInstallAppGuide}
       />
 
       {}
-      {isModalOpen && (
-        <div
-          onClick={(e) => {
-            if (e.target === e.currentTarget) handleCloseModal();
-          }}
-          className="fixed inset-0 z-[200] flex items-center justify-center p-0 sm:p-4 md:p-6 bg-black/90 sm:bg-black/80 backdrop-blur-md overflow-y-auto"
-        >
-          <div className="relative w-full h-full sm:h-auto sm:max-w-4xl bg-[#111] sm:border border-[#e0937a]/30 sm:rounded-2xl shadow-[0_0_50px_rgba(224,147,122,0.15)] my-auto flex flex-col sm:max-h-[90vh]">
-            {previousCalculator && (
-              <button
-                type="button"
-                onClick={handleReturnToPreviousCalculator}
-                className="absolute top-4 sm:top-6 left-4 sm:left-6 z-20 inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-[#e0937a]/35 bg-[#1a1a1a]/90 px-3 sm:px-3.5 text-xs sm:text-sm font-medium text-[#efe7dd] hover:border-[#e0937a] hover:text-[#e0937a] hover:bg-[#e0937a]/10 transition-all cursor-pointer"
-              >
-                <ArrowLeft className="w-4 h-4 text-[#e0937a]" />
-                <span>Zurück</span>
-              </button>
-            )}
-            <button onClick={handleCloseModal} className="absolute top-4 sm:top-6 right-4 sm:right-6 text-gray-400 hover:text-[#e0937a] hover:rotate-90 transition-all z-20 bg-black/50 sm:bg-transparent p-2 sm:p-0 rounded-full sm:rounded-none">
-              <X className="w-6 h-6 sm:w-8 sm:h-8" />
-            </button>
-            <div className="p-5 sm:p-8 md:p-12 overflow-y-auto custom-scrollbar h-full">
-              {!isSuccess ? (
-                <form onSubmit={handleSubmit} className="space-y-8 sm:space-y-12 pb-10 sm:pb-0">
-                  <div className="text-center border-b border-white/10 pb-8 sm:pb-10 pt-4 sm:pt-0">
-                    <img src="/YAGIBASAN_CAPITAL_Gesamtes_Logo_Verlauf_HighRes.png" alt="Yagibasan Capital Logo" className="w-24 h-24 sm:w-32 sm:h-32 md:w-40 md:h-40 mx-auto object-contain mb-4 sm:mb-6 drop-shadow-[0_0_15px_rgba(224,147,122,0.3)]" />
-                    <h2 className="text-[#e0937a] text-xs sm:text-sm font-bold tracking-[0.2em] uppercase mb-2">Mentoring-Audit</h2>
-                    <h3 className="text-2xl sm:text-3xl md:text-4xl font-bold font-serif-elegant text-[#efe7dd] mb-3 sm:mb-4">Der Status Quo</h3>
-                    <p className="text-gray-400 font-light text-sm sm:text-base max-w-xl mx-auto leading-relaxed">
-                      Finanzielle Autonomie beginnt mit radikaler Ehrlichkeit. Dieser Fragebogen dient als Fundament unserer strategischen Zusammenarbeit. Bitte fülle die Felder offen und detailliert aus.
-                    </p>
-                  </div>
-                  
-                  <div className="space-y-6 sm:space-y-8 bg-[#1a1a1a] p-5 sm:p-8 rounded-xl border border-white/5">
-                    <h4 className="text-lg sm:text-xl font-bold text-[#e0937a] border-b border-[#e0937a]/20 pb-2 sm:pb-3">I. Dein Status Quo</h4>
-                    <div className="space-y-6">
-                      <div>
-                        <label className="block text-xs sm:text-sm font-medium text-gray-300 mb-1.5 sm:mb-2">1. Alter & aktuelle berufliche Situation</label>
-                        <input type="text" name="1_alter_beruf" placeholder="z. B. 30, Industriemechaniker / Angestellter" required className="w-full bg-[#111] border border-white/10 rounded-sm px-3 sm:px-4 py-2.5 sm:py-3 text-sm sm:text-base text-[#efe7dd] focus:outline-none focus:border-[#e0937a] focus:shadow-[inset_0_0_10px_rgba(224,147,122,0.1)] transition-all" />
-                      </div>
-
-                      <div>
-                        <label className="block text-xs sm:text-sm font-medium text-gray-300 mb-2 sm:mb-3">2. Wo stehst du beim Thema Investieren gerade?</label>
-                        <div className="flex flex-col gap-3 mt-1">
-                          <label className="flex items-center gap-2.5 cursor-pointer group">
-                            <input type="radio" name="2_stand_investieren" value="Noch komplett am Anfang (kein Depot)" required className="accent-[#e0937a] w-4 h-4 flex-shrink-0" />
-                            <span className="text-sm sm:text-base text-gray-400 group-hover:text-[#efe7dd]">Noch komplett am Anfang (kein Depot)</span>
-                          </label>
-                          <label className="flex items-center gap-2.5 cursor-pointer group">
-                            <input type="radio" name="2_stand_investieren" value="Erste ETFs oder Aktien laufen, aber ohne klares System" required className="accent-[#e0937a] w-4 h-4 flex-shrink-0" />
-                            <span className="text-sm sm:text-base text-gray-400 group-hover:text-[#efe7dd]">Erste ETFs oder Aktien laufen, aber ohne klares System</span>
-                          </label>
-                          <label className="flex items-center gap-2.5 cursor-pointer group">
-                            <input type="radio" name="2_stand_investieren" value="Depot vorhanden, ich möchte Struktur & Strategie optimieren" required className="accent-[#e0937a] w-4 h-4 flex-shrink-0" />
-                            <span className="text-sm sm:text-base text-gray-400 group-hover:text-[#efe7dd]">Depot vorhanden, ich möchte Struktur & Strategie optimieren</span>
-                          </label>
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="block text-xs sm:text-sm font-medium text-gray-300 mb-2 sm:mb-3">3. Welche monatliche Sparrate ist für dich aktuell realistisch?</label>
-                        <div className="flex flex-col sm:flex-row flex-wrap gap-3 sm:gap-6 mt-1">
-                          <label className="flex items-center gap-2.5 cursor-pointer group">
-                            <input type="radio" name="3_sparrate" value="Unter 200 €" required className="accent-[#e0937a] w-4 h-4 flex-shrink-0" />
-                            <span className="text-sm sm:text-base text-gray-400 group-hover:text-[#efe7dd]">Unter 200 €</span>
-                          </label>
-                          <label className="flex items-center gap-2.5 cursor-pointer group">
-                            <input type="radio" name="3_sparrate" value="200 – 500 €" required className="accent-[#e0937a] w-4 h-4 flex-shrink-0" />
-                            <span className="text-sm sm:text-base text-gray-400 group-hover:text-[#efe7dd]">200 – 500 €</span>
-                          </label>
-                          <label className="flex items-center gap-2.5 cursor-pointer group">
-                            <input type="radio" name="3_sparrate" value="500 – 1.000 €" required className="accent-[#e0937a] w-4 h-4 flex-shrink-0" />
-                            <span className="text-sm sm:text-base text-gray-400 group-hover:text-[#efe7dd]">500 – 1.000 €</span>
-                          </label>
-                          <label className="flex items-center gap-2.5 cursor-pointer group">
-                            <input type="radio" name="3_sparrate" value="Über 1.000 €" required className="accent-[#e0937a] w-4 h-4 flex-shrink-0" />
-                            <span className="text-sm sm:text-base text-gray-400 group-hover:text-[#efe7dd]">Über 1.000 €</span>
-                          </label>
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="block text-xs sm:text-sm font-medium text-gray-300 mb-1.5 sm:mb-2">4. Was ist gerade deine größte Hürde oder dein wichtigstes Ziel?</label>
-                        <textarea name="4_huerde_oder_ziel" rows={3} placeholder="Kurz in 2–3 Sätzen: Was bremst dich aktuell oder wo willst du hin?" required className="w-full bg-[#111] border border-white/10 rounded-sm px-3 sm:px-4 py-2.5 sm:py-3 text-sm sm:text-base text-[#efe7dd] focus:outline-none focus:border-[#e0937a] focus:shadow-[inset_0_0_10px_rgba(224,147,122,0.1)] transition-all"></textarea>
-                      </div>
-
-                      <div>
-                        <label className="block text-xs sm:text-sm font-medium text-gray-300 mb-2 sm:mb-3">5. Wann möchtest du das Thema aktiv angehen?</label>
-                        <div className="flex flex-col gap-3 mt-1">
-                          <label className="flex items-center gap-2.5 cursor-pointer group">
-                            <input type="radio" name="5_zeitrahmen" value="Sofort / in den nächsten 4 Wochen" required className="accent-[#e0937a] w-4 h-4 flex-shrink-0" />
-                            <span className="text-sm sm:text-base text-gray-400 group-hover:text-[#efe7dd]">Sofort / in den nächsten 4 Wochen</span>
-                          </label>
-                          <label className="flex items-center gap-2.5 cursor-pointer group">
-                            <input type="radio" name="5_zeitrahmen" value="In den nächsten 2–3 Monaten" required className="accent-[#e0937a] w-4 h-4 flex-shrink-0" />
-                            <span className="text-sm sm:text-base text-gray-400 group-hover:text-[#efe7dd]">In den nächsten 2–3 Monaten</span>
-                          </label>
-                          <label className="flex items-center gap-2.5 cursor-pointer group">
-                            <input type="radio" name="5_zeitrahmen" value="Ich informiere mich erst mal unverbindlich" required className="accent-[#e0937a] w-4 h-4 flex-shrink-0" />
-                            <span className="text-sm sm:text-base text-gray-400 group-hover:text-[#efe7dd]">Ich informiere mich erst mal unverbindlich</span>
-                          </label>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="space-y-6 sm:space-y-8 bg-gradient-to-br from-[#1a1a1a] to-[#111] p-5 sm:p-8 rounded-xl border border-[#e0937a]/30">
-                    <h4 className="text-lg sm:text-xl font-bold text-[#e0937a] border-b border-[#e0937a]/20 pb-2 sm:pb-3">II. Kontaktdaten</h4>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6">
-                      <div className="md:col-span-2">
-                        <label className="block text-xs sm:text-sm font-medium text-gray-300 mb-1.5 sm:mb-2">Vor- und Nachname</label>
-                        <input type="text" name="name" required className="w-full bg-[#111] border border-white/10 rounded-sm px-3 sm:px-4 py-2.5 sm:py-3 text-sm sm:text-base text-[#efe7dd] focus:outline-none focus:border-[#e0937a] focus:shadow-[inset_0_0_10px_rgba(224,147,122,0.1)] transition-all" />
-                      </div>
-                      <div>
-                        <label className="block text-xs sm:text-sm font-medium text-gray-300 mb-1.5 sm:mb-2">E-Mail-Adresse</label>
-                        <input type="email" name="email" required className="w-full bg-[#111] border border-white/10 rounded-sm px-3 sm:px-4 py-2.5 sm:py-3 text-sm sm:text-base text-[#efe7dd] focus:outline-none focus:border-[#e0937a] focus:shadow-[inset_0_0_10px_rgba(224,147,122,0.1)] transition-all" />
-                      </div>
-                      <div>
-                        <label className="block text-xs sm:text-sm font-medium text-gray-300 mb-1.5 sm:mb-2">Telefonnummer (Für Rückruf)</label>
-                        <input type="tel" name="phone" required className="w-full bg-[#111] border border-white/10 rounded-sm px-3 sm:px-4 py-2.5 sm:py-3 text-sm sm:text-base text-[#efe7dd] focus:outline-none focus:border-[#e0937a] focus:shadow-[inset_0_0_10px_rgba(224,147,122,0.1)] transition-all" />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="bg-[#1a1a1a] p-5 sm:p-6 rounded-xl border border-white/5 mt-6 sm:mt-8">
-                    <label className="flex items-start gap-3 sm:gap-4 cursor-pointer group">
-                      <input
-                        type="checkbox"
-                        name="datenschutz_akzeptiert"
-                        required
-                        checked={auditConsent}
-                        onChange={(e) => setAuditConsent(e.target.checked)}
-                        className="mt-0.5 sm:mt-1 w-4 h-4 sm:w-5 sm:h-5 accent-[#e0937a] flex-shrink-0 cursor-pointer"
-                      />
-                      <span className="text-xs sm:text-sm text-gray-300 font-light leading-relaxed">
-                        Ich habe die{" "}
-                        <a href="#datenschutz" onClick={() => { saveScrollBeforeLegal(); handleCloseModalCompletely(); }} className="text-[#e0937a] hover:underline transition-all">Datenschutzerklärung</a>{" "}
-                        zur Kenntnis genommen und stimme zu, dass meine Angaben zur Kontaktaufnahme und für Rückfragen dauerhaft gespeichert werden.
-                      </span>
-                    </label>
-                  </div>
-                  
-                  <div className="pt-6 sm:pt-8 flex justify-center">
-                    <button
-                      type="submit"
-                      disabled={isSubmitting || !auditConsent}
-                      className={`group flex items-center justify-center gap-2 sm:gap-3 font-bold px-6 sm:px-12 py-4 sm:py-5 rounded-sm transition-all duration-300 w-full sm:w-auto text-sm sm:text-base ${
-                        isSubmitting || !auditConsent
-                          ? "bg-gray-700 text-gray-400 cursor-not-allowed opacity-70"
-                          : "bg-[#e0937a] text-[#1a1a1a] hover:bg-[#efe7dd] hover:-translate-y-1 hover:shadow-[0_10px_30px_rgba(224,147,122,0.6)]"
-                      }`}
-                    >
-                      {isSubmitting ? (
-                        <><Loader2 className="w-5 h-5 sm:w-6 sm:h-6 animate-spin" /> Audit wird übermittelt...</>
-                      ) : (
-                        <><Send className="w-5 h-5 sm:w-6 sm:h-6" /> Audit absenden & Erstgespräch anfragen</>
-                      )}
-                    </button>
-                  </div>
-                </form>
-              ) : (
-                <div className="text-center py-16 sm:py-20 flex flex-col items-center">
-                  <div className="w-20 h-20 sm:w-24 sm:h-24 bg-[#e0937a]/20 rounded-full flex items-center justify-center mb-6 sm:mb-8">
-                    <Check className="w-10 h-10 sm:w-12 sm:h-12 text-[#e0937a]" />
-                  </div>
-                  <h3 className="text-2xl sm:text-3xl font-bold font-serif-elegant text-[#efe7dd] mb-3 sm:mb-4">
-                    Audit erfolgreich übermittelt.
-                  </h3>
-                  <p className="text-gray-400 font-light text-sm sm:text-base max-w-md mx-auto leading-relaxed">
-                    Ich habe deine Daten erhalten und melde mich in Kürze bei dir.
-                  </p>
-                  <button
-                    onClick={handleCloseModal}
-                    className="mt-8 sm:mt-10 bg-[#e0937a] text-[#1a1a1a] font-bold px-8 sm:px-10 py-3.5 sm:py-4 rounded-sm hover:bg-[#efe7dd] hover:-translate-y-1 hover:shadow-[0_10px_30px_rgba(224,147,122,0.6)] transition-all duration-300 text-sm sm:text-base"
-                  >
-                    Schließen
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      {renderAuditModal()}
 
       {/* YAGIBASAN COOKIE-BANNER */}
       {renderCookieBanner()}
@@ -4025,6 +3796,7 @@ export default function App() {
         prefillVersion={genPrefillVersion}
       />
       <Analytics />
+      <InstallAppPrompt hasSidebar={false} />
     </div>
   );
 }

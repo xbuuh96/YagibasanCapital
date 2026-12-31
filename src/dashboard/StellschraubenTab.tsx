@@ -354,7 +354,7 @@ export const StellschraubenTab: React.FC<StellschraubenTabProps> = ({
       krypto: 0,
     };
     for (const it of wealthItems) {
-      if (it.group === 'schuld') continue;
+      if (it.group === 'schuld' || it.group === 'immobilie') continue;
       const grp = migrateLegacyWealthGroup(it.group) as PositiveWealthGroup;
       const amt = Math.max(0, it.amount || 0);
       const r = Number.isFinite(it.expectedReturn) ? it.expectedReturn : 0;
@@ -2000,8 +2000,8 @@ export const StellschraubenTab: React.FC<StellschraubenTabProps> = ({
                       <span className="inline-flex items-center gap-1.5">
                         <span>Rückgang im Stresstest ({MINUS}30&nbsp;% Markt)</span>
                         <InfoTooltip
-                          title="Exakt synchron zu Tab 07 Stresstest"
-                          text="Notgroschen & Investitions-Reserve 0,00×, ETFs 1,00×, Einzelaktien 1,15× und Krypto 1,60× — auf den Euro identisch zu Tab 07."
+                          title="Exakt synchron zu Tab 08 Stresstest"
+                          text="Notgroschen & Investitions-Reserve 0,00×, ETFs 1,00×, Einzelaktien 1,15× und Krypto 1,60× — auf den Euro identisch zu Tab 08."
                         />
                       </span>
                     </td>
@@ -2214,7 +2214,7 @@ export const StellschraubenTab: React.FC<StellschraubenTabProps> = ({
                         <span>Geschätzte 4-%-Entnahme (vor St.)</span>
                         <InfoTooltip
                           title="Grobe 4-%-Faustregel (vor Steuern)"
-                          text="Teilt 4 % des erwarteten Endwerts durch 12 Monate. Für exakte Entnahmeplanung inkl. Rentenlücke nutze Tab 09 „Entnahme & Rente“."
+                          text="Teilt 4 % des erwarteten Endwerts durch 12 Monate. Für exakte Entnahmeplanung inkl. Rentenlücke nutze Tab 10 „Entnahme & Rente“."
                         />
                       </span>
                     </td>

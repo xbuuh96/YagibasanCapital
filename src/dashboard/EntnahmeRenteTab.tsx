@@ -113,6 +113,10 @@ export interface EntnahmeRenteTabProps extends RetireStateFields {
   monthlyNet: number;
   monthlyFixed: number;
   startCapital: number;
+  totalDebtsEuro?: number;
+  nonMortgageDebtsEuro?: number;
+  immobilieEuro?: number;
+  netWorthEuro?: number;
   monthlySavings: number;
   targetCapital: number;
   weightedPlanReturn: number;
@@ -275,6 +279,10 @@ export const EntnahmeRenteTab: React.FC<EntnahmeRenteTabProps> = ({
   monthlyNet,
   monthlyFixed,
   startCapital,
+  totalDebtsEuro = 0,
+  nonMortgageDebtsEuro = 0,
+  immobilieEuro = 0,
+  netWorthEuro,
   monthlySavings,
   targetCapital,
   weightedPlanReturn,
@@ -994,7 +1002,7 @@ export const EntnahmeRenteTab: React.FC<EntnahmeRenteTabProps> = ({
     <div className="space-y-6">
       <div className="hidden wb-print-section-title border-b border-[#d4ccc3] pb-2 mb-4">
         <h2 className="font-serif-elegant text-2xl font-bold text-[#1a1a1a]">
-          09 · Entnahme &amp; Rente – Freiheits-Stufen, Rentenlücke &amp;
+          10 · Entnahme &amp; Rente – Freiheits-Stufen, Rentenlücke &amp;
           Reihenfolge-Risiko
         </h2>
       </div>
@@ -1116,11 +1124,38 @@ export const EntnahmeRenteTab: React.FC<EntnahmeRenteTabProps> = ({
               Die 3 Freiheits-Stufen (Coast · Barista · Full FIRE)
             </h3>
             <p className="wb-print-muted mt-0.5 text-xs text-[#efe7dd]/[0.68] tabular-nums">
-              Ausgehend von {formatEuro(startCapital)} Startkapital,{' '}
-              {formatEuro(monthlySavings)}/Mt. Sparrate und{' '}
+              Ausgehend von{' '}
+              <span className="yc-privacy-masked">{formatEuro(startCapital)}</span> Startkapital,{' '}
+              <span className="yc-privacy-masked">{formatEuro(monthlySavings)}</span>/Mt. Sparrate und{' '}
               {formatPercent(effectiveNominalReturnPct, 2, 2)} p.&nbsp;a.
               Modell-Rendite (unverbindliche Modellrechnung).
             </p>
+            {(totalDebtsEuro > 0 || immobilieEuro > 0) && (
+              <p className="mt-1.5 text-[11px] leading-relaxed text-[#efe7dd]/60 tabular-nums">
+                {nonMortgageDebtsEuro > 0 ? (
+                  <>
+                    Hinweis: Bestehende Verbindlichkeiten von{' '}
+                    <span className="yc-privacy-masked">{formatEuro(nonMortgageDebtsEuro)}</span>{' '}
+                    sind abgezogen
+                    {typeof netWorthEuro === 'number' && (
+                      <>
+                        {' '}· Nettovermögen:{' '}
+                        <span className="yc-privacy-masked">{formatEuro(netWorthEuro)}</span>
+                      </>
+                    )}
+                    .
+                  </>
+                ) : (
+                  <>
+                    Hinweis: Sync-Immobilie (
+                    <span className="yc-privacy-masked">{formatEuro(immobilieEuro)}</span>
+                    ) und zugehörige Restschuld (
+                    <span className="yc-privacy-masked">{formatEuro(totalDebtsEuro)}</span>
+                    ) sind in der Finanz-Entnahme separat ausgeklammert.
+                  </>
+                )}
+              </p>
+            )}
           </div>
           <span className="self-start sm:self-auto rounded-full border border-[#e0937a]/30 bg-[#e0937a]/[0.08] px-3 py-1 text-[11px] font-medium text-[#e0937a] tabular-nums whitespace-nowrap">
             Ziel-Ausstieg: Alter {safeExitAge} ({currentYear + yearsToExit})
@@ -1140,7 +1175,7 @@ export const EntnahmeRenteTab: React.FC<EntnahmeRenteTabProps> = ({
             </span>
             <button
               type="button"
-              onClick={() => onNavigateTab('fundament')}
+              onClick={() => onNavigateTab('depot')}
               className="min-h-[44px] sm:min-h-[32px] font-semibold text-[#e0937a] hover:text-[#efe7dd] underline underline-offset-4 cursor-pointer bg-transparent border-0 whitespace-nowrap"
             >
               Im Depot-Tracker ansehen →
@@ -1976,7 +2011,7 @@ export const EntnahmeRenteTab: React.FC<EntnahmeRenteTabProps> = ({
           </div>
         </div>
 
-        {/* Pflicht-Hinweis zu Tab 06 (Projektion) & Steuern — auf < lg hinter 1-Zeilen-Accordion */}
+        {/* Pflicht-Hinweis zu Tab 07 (Projektion) & Steuern — auf < lg hinter 1-Zeilen-Accordion */}
         <div className="rounded-xl border border-white/[0.08] bg-[#141312] overflow-hidden tabular-nums">
           <button
             type="button"
@@ -1986,7 +2021,7 @@ export const EntnahmeRenteTab: React.FC<EntnahmeRenteTabProps> = ({
           >
             <span className="inline-flex items-center gap-2 min-w-0 truncate">
               <Info className="h-3.5 w-3.5 shrink-0 text-[#e0937a]" />
-              <span className="truncate">Hinweise zu Tab 06 &amp; Steuern</span>
+              <span className="truncate">Hinweise zu Tab 07 &amp; Steuern</span>
             </span>
             <ChevronDown
               className={`h-4 w-4 shrink-0 text-[#e0937a] transition-transform ${
@@ -2006,7 +2041,7 @@ export const EntnahmeRenteTab: React.FC<EntnahmeRenteTabProps> = ({
               <Info className="hidden lg:inline h-3.5 w-3.5 shrink-0 text-[#e0937a]" />
               <span>
                 <strong className="text-[#efe7dd]">
-                  Hinweis zu Tab 06 (Projektion):
+                  Hinweis zu Tab 07 (Projektion):
                 </strong>{' '}
                 Dort rechnet Coast FIRE auf dein festes Zielkapital{' '}
                 <span className="whitespace-nowrap">

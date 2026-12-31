@@ -2,12 +2,20 @@ import type { WealthGroup, WealthItem } from '../WealthAllocationCard';
 import { getLocalTodayIso } from '../dateUtils';
 import type { WealthSnapshot } from '../WealthSnapshotCard';
 import { getCatalogAssetById } from './catalog';
+import {
+  computePortfolioLatentTaxSummary,
+  computePortfolioLedger,
+  computePositionLedgerSummary,
+  getFxRateToEur,
+} from './portfolioLedger';
+import type { PortfolioLatentTaxSummary } from './portfolioLedger';
 import type {
   CatalogAsset,
   DistPolicy,
   PortfolioPosition,
   PortfolioState,
   PortfolioSyncGroup,
+  PortfolioTransaction,
   WealthGroupTarget,
 } from './types';
 
@@ -17,8 +25,12 @@ export interface PositionMetrics {
   avgBuyPriceEuro: number | null;
   unrealizedGainEuro: number | null;
   unrealizedGainPct: number | null;
+  unrealizedPriceGainEur: number | null;
+  unrealizedFxGainEur: number | null;
   hasKnownCostBasis: boolean;
   previousValueEuro: number | null;
+  comparablePrevValueEuro: number | null;
+  comparableCurrValueEuro: number | null;
   lastDeltaEuro: number | null;
   lastDeltaPct: number | null;
   hasLastUpdateDelta: boolean;
@@ -40,14 +52,25 @@ export interface AggregatedPortfolio {
   positionsMissingBuyInCount: number;
   totalGainEuro: number;
   totalGainPct: number;
+  /** Inkl. realisierter Gewinne/Verluste & gebuchter Brutto-Dividenden (inkl. geschlossener Positionen!). */
+  realizedGainPreTaxEur: number;
+  receivedDividendsGrossEur: number;
+  receivedDividendsNetEur: number;
+  totalReturnPreTaxEur: number;
+  totalReturnAfterTaxEur: number;
+  hasRealizedOrDividend: boolean;
   hasLastUpdateDelta: boolean;
   lastUpdateDeltaEuro: number;
   lastUpdateDeltaPct: number;
+  comparablePrevTotalEuro: number;
+  comparableCurrTotalEuro: number;
   /**
    * Latenter Gewinnanteil (0–100 %) ausschließlich aus Positionen mit bekanntem
-   * Einstandswert — für Tab 11 (Fußstapfentheorie / Erbschaft- & Schenkung-Check).
+   * Einstandswert — für Tab 12 (Fußstapfentheorie / Erbschaft- & Schenkung-Check).
    */
   unrealizedGainSharePct: number;
+  /** Getrennte Steuerklassen-Übersicht aus offenen FIFO-Tranchen (Tab 12). */
+  latentTaxSummary: PortfolioLatentTaxSummary;
   byGroup: Record<WealthGroupTarget, number>;
   weightedReturnByGroup: Record<WealthGroupTarget, number>;
   weightedEtfTerPct: number;
@@ -61,6 +84,7 @@ export interface AggregatedPortfolio {
   monthlyDividends12: number[];
   lastPriceUpdateIso: string | null;
   positionCount: number;
+  closedPositionCount: number;
 }
 
 const DEFAULT_MODEL_RETURN_BY_GROUP: Record<WealthGroupTarget, number> = {
@@ -72,7 +96,7 @@ const DEFAULT_MODEL_RETURN_BY_GROUP: Record<WealthGroupTarget, number> = {
 };
 
 const SYNC_ITEM_META: Record<
-  PortfolioSyncGroup,
+  PortfolioSyncGroup | 'reserve',
   {
     id: string;
     name: string;
@@ -107,6 +131,13 @@ const SYNC_ITEM_META: Record<
     name: 'Edelmetalle (Live aus Depot)',
     color: '#c9b27e',
     palette: ['#c9b27e', '#b59f6d', '#d8c598', '#9f8b5d'],
+    defaultReturn: 2.0,
+  },
+  reserve: {
+    id: 'wi-sync-reserve',
+    name: 'Geldmarkt-ETF (aus Depot)',
+    color: '#a89b8d',
+    palette: ['#a89b8d', '#9a8e80', '#b8aba0', '#8a7f74'],
     defaultReturn: 2.0,
   },
 };
@@ -146,26 +177,42 @@ function normalizePayoutMonths(
 
 /**
  * Berechnet alle Kennzahlen einer einzelnen Depot-Position deterministisch in EUR.
+ * Wenn `transactions` übergeben werden und Buchungen für diese Position existieren,
+ * kommen Einstand, historische FX-Zerlegung und Reststückzahl direkt aus der FIFO-Engine.
  */
 export function calcPositionMetrics(
   pos: PortfolioPosition,
   asset: CatalogAsset | undefined,
-  fxUsdToEur: number
+  fxUsdToEur: number,
+  transactions?: readonly PortfolioTransaction[]
 ): PositionMetrics {
   const fx = normalizeFxRate(fxUsdToEur);
 
   let marketValueEuro = 0;
   let costBasisEuro: number | null = null;
   let avgBuyPriceEuro: number | null = null;
+  let unrealizedGainEuroOverride: number | null | undefined;
+  let unrealizedGainPctOverride: number | null | undefined;
+  let unrealizedPriceGainEur: number | null = null;
+  let unrealizedFxGainEur: number | null = null;
+  let hasMissingLedgerCost = false;
   let previousValueEuro: number | null = null;
+  let comparablePrevValueEuro: number | null = null;
+  let comparableCurrValueEuro: number | null = null;
+
+  const hasLedgerForPos = Boolean(
+    transactions && transactions.some((tx) => tx.positionId === pos.id)
+  );
 
   if (pos.inputMode === 'lumpSum') {
     marketValueEuro =
-      typeof pos.lumpSumValueEuro === 'number' &&
-      Number.isFinite(pos.lumpSumValueEuro) &&
-      pos.lumpSumValueEuro > 0
-        ? pos.lumpSumValueEuro
-        : 0;
+      pos.isClosed
+        ? 0
+        : typeof pos.lumpSumValueEuro === 'number' &&
+            Number.isFinite(pos.lumpSumValueEuro) &&
+            pos.lumpSumValueEuro > 0
+          ? pos.lumpSumValueEuro
+          : 0;
 
     if (
       typeof pos.lumpSumCostEuro === 'number' &&
@@ -182,21 +229,25 @@ export function calcPositionMetrics(
       pos.previousLumpSumValueEuro > 0
     ) {
       previousValueEuro = pos.previousLumpSumValueEuro;
+      comparablePrevValueEuro = pos.previousLumpSumValueEuro;
+      comparableCurrValueEuro = marketValueEuro;
     }
   } else {
     const units =
-      typeof pos.units === 'number' &&
-      Number.isFinite(pos.units) &&
-      pos.units > 0
-        ? pos.units
-        : 0;
+      pos.isClosed
+        ? 0
+        : typeof pos.units === 'number' &&
+            Number.isFinite(pos.units) &&
+            pos.units > 0
+          ? pos.units
+          : 0;
     const currentPrice =
       typeof pos.currentPrice === 'number' &&
       Number.isFinite(pos.currentPrice) &&
       pos.currentPrice > 0
         ? pos.currentPrice
         : 0;
-    const priceMultiplier = pos.priceCurrency === 'USD' ? fx : 1;
+    const priceMultiplier = getFxRateToEur(pos.priceCurrency, fx);
     marketValueEuro = units * currentPrice * priceMultiplier;
 
     if (
@@ -205,38 +256,109 @@ export function calcPositionMetrics(
       Number.isFinite(pos.avgBuyPrice) &&
       pos.avgBuyPrice > 0
     ) {
-      const buyMultiplier = pos.buyCurrency === 'USD' ? fx : 1;
+      const buyMultiplier = getFxRateToEur(pos.buyCurrency, fx);
       avgBuyPriceEuro = pos.avgBuyPrice * buyMultiplier;
       costBasisEuro = units * avgBuyPriceEuro;
     }
 
+    // Vergleichsbasis für lastUpdateDeltaPct:
+    // - Nur wenn previousPrice dieselbe Währung wie currentPrice hat!
+    // - Bei Nachkauf nur auf min(units, previousUnits) vergleichen (alte Kursänderung nicht auf neue Stücke multiplizieren!)
+    const prevCurrencyMatches =
+      (pos.previousPriceCurrency ?? pos.priceCurrency) === pos.priceCurrency;
     if (
       units > 0 &&
       marketValueEuro > 0 &&
+      prevCurrencyMatches &&
       typeof pos.previousPrice === 'number' &&
       Number.isFinite(pos.previousPrice) &&
       pos.previousPrice > 0
     ) {
+      const comparableUnits =
+        typeof pos.previousUnits === 'number' &&
+        Number.isFinite(pos.previousUnits) &&
+        pos.previousUnits > 0
+          ? Math.min(units, pos.previousUnits)
+          : units;
       previousValueEuro = units * pos.previousPrice * priceMultiplier;
+      comparablePrevValueEuro =
+        comparableUnits * pos.previousPrice * priceMultiplier;
+      comparableCurrValueEuro = comparableUnits * currentPrice * priceMultiplier;
+    }
+  }
+
+  if (hasLedgerForPos && transactions) {
+    const ledger = computePositionLedgerSummary(pos, transactions, fx, asset);
+    marketValueEuro = ledger.marketValueEur;
+    hasMissingLedgerCost = ledger.hasMissingCostBasisLot;
+    if (ledger.hasKnownCostBasis) {
+      costBasisEuro = ledger.openCostBasisEur;
+      avgBuyPriceEuro = ledger.avgBuyPriceEur;
+      unrealizedGainEuroOverride = ledger.unrealizedGainEur;
+      unrealizedGainPctOverride = ledger.unrealizedGainPct;
+      unrealizedPriceGainEur = ledger.unrealizedPriceGainEur;
+      unrealizedFxGainEur = ledger.unrealizedFxGainEur;
+    } else {
+      costBasisEuro = null;
+      avgBuyPriceEuro = null;
+      unrealizedGainEuroOverride = null;
+      unrealizedGainPctOverride = null;
+    }
+    if (
+      pos.inputMode === 'units' &&
+      comparablePrevValueEuro !== null &&
+      typeof pos.previousPrice === 'number' &&
+      pos.previousPrice > 0 &&
+      typeof pos.currentPrice === 'number' &&
+      pos.currentPrice > 0
+    ) {
+      const priceMultiplier = getFxRateToEur(pos.priceCurrency, fx);
+      const comparableUnits =
+        typeof pos.previousUnits === 'number' &&
+        Number.isFinite(pos.previousUnits) &&
+        pos.previousUnits > 0
+          ? Math.min(ledger.openUnits, pos.previousUnits)
+          : ledger.openUnits;
+      comparablePrevValueEuro =
+        comparableUnits > 0
+          ? comparableUnits * pos.previousPrice * priceMultiplier
+          : null;
+      comparableCurrValueEuro =
+        comparableUnits > 0
+          ? comparableUnits * pos.currentPrice * priceMultiplier
+          : null;
     }
   }
 
   const hasKnownCostBasis =
-    costBasisEuro !== null && costBasisEuro > 0 && marketValueEuro > 0;
+    !hasMissingLedgerCost &&
+    costBasisEuro !== null &&
+    costBasisEuro > 0 &&
+    marketValueEuro > 0;
   const unrealizedGainEuro =
-    costBasisEuro !== null ? marketValueEuro - costBasisEuro : null;
+    unrealizedGainEuroOverride !== undefined
+      ? unrealizedGainEuroOverride
+      : costBasisEuro !== null
+        ? marketValueEuro - costBasisEuro
+        : null;
   const unrealizedGainPct =
-    costBasisEuro !== null && costBasisEuro > 0 && unrealizedGainEuro !== null
-      ? (unrealizedGainEuro / costBasisEuro) * 100
-      : null;
+    unrealizedGainPctOverride !== undefined
+      ? unrealizedGainPctOverride
+      : costBasisEuro !== null && costBasisEuro > 0 && unrealizedGainEuro !== null
+        ? (unrealizedGainEuro / costBasisEuro) * 100
+        : null;
 
   const lastDeltaEuro =
-    previousValueEuro !== null && previousValueEuro > 0
-      ? marketValueEuro - previousValueEuro
+    comparablePrevValueEuro !== null &&
+    comparablePrevValueEuro > 0 &&
+    comparableCurrValueEuro !== null
+      ? comparableCurrValueEuro - comparablePrevValueEuro
       : null;
   const lastDeltaPct =
-    previousValueEuro !== null && previousValueEuro > 0 && lastDeltaEuro !== null
-      ? (lastDeltaEuro / previousValueEuro) * 100
+    comparablePrevValueEuro !== null &&
+    comparablePrevValueEuro > 0 &&
+    lastDeltaEuro !== null
+      ? (lastDeltaEuro / comparablePrevValueEuro) * 100
       : null;
   const hasLastUpdateDelta =
     lastDeltaEuro !== null && Math.abs(lastDeltaEuro) > 0.001;
@@ -316,8 +438,12 @@ export function calcPositionMetrics(
     avgBuyPriceEuro,
     unrealizedGainEuro,
     unrealizedGainPct,
+    unrealizedPriceGainEur,
+    unrealizedFxGainEur,
     hasKnownCostBasis,
     previousValueEuro,
+    comparablePrevValueEuro,
+    comparableCurrValueEuro,
     lastDeltaEuro,
     lastDeltaPct,
     hasLastUpdateDelta,
@@ -332,10 +458,11 @@ export function calcPositionMetrics(
 }
 
 /**
- * Aggregiert das gesamte Portfolio deterministisch für alle 12 Dashboard-Tabs.
+ * Aggregiert das gesamte Portfolio deterministisch für alle 13 Dashboard-Tabs.
  */
 export function aggregatePortfolio(state: PortfolioState): AggregatedPortfolio {
   const fx = normalizeFxRate(state.fxUsdToEur);
+  const txs = state.transactions;
 
   let totalValueEuro = 0;
   let totalCostBasisEuro = 0;
@@ -344,6 +471,10 @@ export function aggregatePortfolio(state: PortfolioState): AggregatedPortfolio {
   let positionsMissingBuyInCount = 0;
   let hasLastUpdateDelta = false;
   let lastUpdateDeltaEuro = 0;
+  let comparablePrevTotalEuro = 0;
+  let comparableCurrTotalEuro = 0;
+  let closedPositionCount = 0;
+  let activePositionCount = 0;
 
   const byGroup: Record<WealthGroupTarget, number> = {
     etfs: 0,
@@ -374,8 +505,14 @@ export function aggregatePortfolio(state: PortfolioState): AggregatedPortfolio {
   let latestDate: string | null = null;
 
   for (const pos of state.positions) {
+    if (pos.isClosed) {
+      closedPositionCount += 1;
+      continue;
+    }
+    activePositionCount += 1;
+
     const asset = getCatalogAssetById(pos.catalogId);
-    const metrics = calcPositionMetrics(pos, asset, fx);
+    const metrics = calcPositionMetrics(pos, asset, fx, txs);
     const val = metrics.marketValueEuro;
 
     if (
@@ -405,9 +542,18 @@ export function aggregatePortfolio(state: PortfolioState): AggregatedPortfolio {
       positionsMissingBuyInCount += 1;
     }
 
-    if (metrics.hasLastUpdateDelta && metrics.lastDeltaEuro !== null) {
-      hasLastUpdateDelta = true;
-      lastUpdateDeltaEuro += metrics.lastDeltaEuro;
+    // lastUpdateDeltaPct ausschließlich über Positionen mit gültigem Vergleichswert berechnen!
+    if (
+      metrics.comparablePrevValueEuro !== null &&
+      metrics.comparablePrevValueEuro > 0 &&
+      metrics.comparableCurrValueEuro !== null
+    ) {
+      comparablePrevTotalEuro += metrics.comparablePrevValueEuro;
+      comparableCurrTotalEuro += metrics.comparableCurrValueEuro;
+      if (metrics.hasLastUpdateDelta && metrics.lastDeltaEuro !== null) {
+        hasLastUpdateDelta = true;
+        lastUpdateDeltaEuro += metrics.lastDeltaEuro;
+      }
     }
 
     portfolioTerWeightedSum += val * metrics.effectiveTerPct;
@@ -438,18 +584,17 @@ export function aggregatePortfolio(state: PortfolioState): AggregatedPortfolio {
   const totalGainEuro = knownCostMarketValueEuro - totalCostBasisEuro;
   const totalGainPct =
     totalCostBasisEuro > 0 ? (totalGainEuro / totalCostBasisEuro) * 100 : 0;
-  const prevTotalBeforeLastUpdate = totalValueEuro - lastUpdateDeltaEuro;
   const lastUpdateDeltaPct =
-    hasLastUpdateDelta && prevTotalBeforeLastUpdate > 0
-      ? (lastUpdateDeltaEuro / prevTotalBeforeLastUpdate) * 100
+    hasLastUpdateDelta && comparablePrevTotalEuro > 0
+      ? ((comparableCurrTotalEuro - comparablePrevTotalEuro) /
+          comparablePrevTotalEuro) *
+        100
       : 0;
-  const unrealizedGainSharePct =
-    knownCostMarketValueEuro > 0
-      ? Math.min(
-          100,
-          Math.max(0, (Math.max(0, totalGainEuro) / knownCostMarketValueEuro) * 100)
-        )
-      : 0;
+
+  const ledgerReport = computePortfolioLedger(state, 'all');
+  const latentTaxSummary = computePortfolioLatentTaxSummary(state);
+
+  const unrealizedGainSharePct = latentTaxSummary.positiveGainSharePct;
 
   const weightedReturnByGroup: Record<WealthGroupTarget, number> = {
     etfs:
@@ -487,10 +632,23 @@ export function aggregatePortfolio(state: PortfolioState): AggregatedPortfolio {
     positionsMissingBuyInCount,
     totalGainEuro,
     totalGainPct,
+    realizedGainPreTaxEur: ledgerReport.totalRealizedGainPreTaxEur,
+    receivedDividendsGrossEur: ledgerReport.totalDividendsGrossEur,
+    receivedDividendsNetEur: ledgerReport.totalDividendsNetEur,
+    totalReturnPreTaxEur: ledgerReport.hasAnyRealizedOrDividend
+      ? ledgerReport.totalReturnPreTaxEur
+      : totalGainEuro,
+    totalReturnAfterTaxEur: ledgerReport.hasAnyRealizedOrDividend
+      ? ledgerReport.totalReturnAfterTaxEur
+      : totalGainEuro,
+    hasRealizedOrDividend: ledgerReport.hasAnyRealizedOrDividend,
     hasLastUpdateDelta,
     lastUpdateDeltaEuro,
     lastUpdateDeltaPct,
+    comparablePrevTotalEuro,
+    comparableCurrTotalEuro,
     unrealizedGainSharePct,
+    latentTaxSummary,
     byGroup,
     weightedReturnByGroup,
     weightedEtfTerPct: etfValueSum > 0 ? etfTerWeightedSum / etfValueSum : 0,
@@ -503,7 +661,8 @@ export function aggregatePortfolio(state: PortfolioState): AggregatedPortfolio {
     expectedDistEtfAnnualEuro,
     monthlyDividends12,
     lastPriceUpdateIso: latestDate ?? state.fxLastUpdatedAt ?? null,
-    positionCount: state.positions.length,
+    positionCount: activePositionCount,
+    closedPositionCount,
   };
 }
 
@@ -532,9 +691,62 @@ function isProtectedNonDepotWealthItem(item: WealthItem): boolean {
 }
 
 /**
+ * Stellt ausschließlich die deaktivierten Depot-Gruppen wieder her —
+ * überschreibt NIEMALS spätere Änderungen an Notgroschen, Reserve, Immobilie, Altersvorsorge oder Schulden!
+ */
+export function restoreUnsyncedDepotGroupsOnly(
+  currentWealth: readonly WealthItem[],
+  preSyncBackup: readonly WealthItem[] | null,
+  deactivatedGroups: readonly (PortfolioSyncGroup | 'reserve')[]
+): WealthItem[] {
+  const deactSet = new Set<string>(deactivatedGroups);
+  if (deactSet.size === 0) return currentWealth.map((it) => ({ ...it }));
+
+  const belongsToDeactivatedSync = (item: WealthItem): boolean => {
+    if (!item.id.startsWith('wi-sync-')) return false;
+    for (const grp of Array.from(deactSet)) {
+      if (item.id === `wi-sync-${grp}` || item.id.startsWith(`wi-sync-item-${grp}-`)) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const kept = currentWealth
+    .filter((it) => !belongsToDeactivatedSync(it))
+    .map((it) => ({ ...it }));
+
+  if (preSyncBackup && preSyncBackup.length > 0) {
+    for (const grp of deactivatedGroups) {
+      // Reserve wird additiv geführt — manuelles Tagesgeld wird nie gelöscht und muss daher nie überschrieben werden.
+      if (grp === 'reserve') continue;
+      const alreadyHasManualInGroup = kept.some(
+        (it) => it.group === grp && !it.id.startsWith('wi-sync-')
+      );
+      if (!alreadyHasManualInGroup) {
+        const groupBackup = preSyncBackup
+          .filter((b) => b.group === grp && !b.id.startsWith('wi-sync-'))
+          .map((b) => ({ ...b }));
+        if (groupBackup.length > 0) {
+          const firstDebtIdx = kept.findIndex((it) => it.group === 'schuld');
+          if (firstDebtIdx >= 0) {
+            kept.splice(firstDebtIdx, 0, ...groupBackup);
+          } else {
+            kept.push(...groupBackup);
+          }
+        }
+      }
+    }
+  }
+
+  return kept;
+}
+
+/**
  * Synchronisiert aktiv freigeschaltete Portfolio-Gruppen ('etfs', 'einzelaktien', 'krypto', 'edelmetalle')
- * doppelzählungsfrei in `wealthItems` — wahlweise nach Einzeltitel (Standard bis 10 Positionen)
- * oder gebündelt nach Anlageklasse.
+ * sowie optional additiv 'reserve' (Geldmarkt-ETFs neben manuellem Tagesgeld!) doppelzählungsfrei in `wealthItems` —
+ * wahlweise nach Einzeltitel (Standard bis 40 Positionen) oder gebündelt nach Anlageklasse.
+ * Respektiert manuelle Tab-01-Rendite-Überschreibungen (`userExpectedReturnOverride`) und gleicht Ganz-Euro-Rundung aus.
  */
 export function applyPortfolioSyncToWealthItems(
   currentItems: WealthItem[],
@@ -543,8 +755,15 @@ export function applyPortfolioSyncToWealthItems(
   if (!portfolioState) return currentItems;
 
   const sync = portfolioState.syncGroups;
+  const reservePaused = Boolean(portfolioState.syncPausedGroups?.reserve);
+  const agg = aggregatePortfolio(portfolioState);
+  const hasReserveDepotPositions = agg.byGroup.reserve > 0 && !reservePaused;
   const anyFlagged =
-    sync.etfs || sync.einzelaktien || sync.krypto || sync.edelmetalle;
+    sync.etfs ||
+    sync.einzelaktien ||
+    sync.krypto ||
+    sync.edelmetalle ||
+    hasReserveDepotPositions;
   const hasExistingSyncItems = currentItems.some((it) =>
     it.id.startsWith('wi-sync-')
   );
@@ -553,7 +772,6 @@ export function applyPortfolioSyncToWealthItems(
     return currentItems;
   }
 
-  const agg = aggregatePortfolio(portfolioState);
   const syncTargets: PortfolioSyncGroup[] = [
     'etfs',
     'einzelaktien',
@@ -568,26 +786,60 @@ export function applyPortfolioSyncToWealthItems(
     }
   }
 
-  if (activeSyncGroups.size === 0 && !hasExistingSyncItems) {
+  if (activeSyncGroups.size === 0 && !hasReserveDepotPositions && !hasExistingSyncItems) {
     return currentItems;
+  }
+
+  // Bestehende manuelle Tab-01-Rendite-Overrides sichern
+  const existingOverrideById = new Map<string, number>();
+  for (const it of currentItems) {
+    if (it.id.startsWith('wi-sync-') && it.userExpectedReturnOverride) {
+      existingOverrideById.set(it.id, it.expectedReturn);
+    }
   }
 
   const donutMode = resolveEffectiveDonutSyncMode(portfolioState);
   const fx = normalizeFxRate(portfolioState.fxUsdToEur);
 
-  const buildSyncWealthItemsForGroup = (grp: PortfolioSyncGroup): WealthItem[] => {
+  const reconcileRoundedAmounts = (
+    items: WealthItem[],
+    exactGroupTotalEuro: number
+  ): WealthItem[] => {
+    if (items.length === 0) return items;
+    const targetRounded = Math.round(exactGroupTotalEuro);
+    const sumRounded = items.reduce((s, it) => s + it.amount, 0);
+    const residual = targetRounded - sumRounded;
+    if (residual === 0) return items;
+    let largestIdx = 0;
+    for (let i = 1; i < items.length; i += 1) {
+      if (items[i].amount > items[largestIdx].amount) {
+        largestIdx = i;
+      }
+    }
+    return items.map((it, idx) =>
+      idx === largestIdx ? { ...it, amount: Math.max(0, it.amount + residual) } : it
+    );
+  };
+
+  const buildSyncWealthItemsForGroup = (
+    grp: PortfolioSyncGroup | 'reserve'
+  ): WealthItem[] => {
     const meta = SYNC_ITEM_META[grp];
 
     if (donutMode === 'groups') {
       let groupDivEuro = 0;
       let hasDist = false;
       let hasAcc = false;
+      let hasExplicitDepotOverride = false;
       for (const pos of portfolioState.positions) {
-        if (pos.wealthGroup !== grp) continue;
+        if (pos.isClosed || pos.wealthGroup !== grp) continue;
         const asset = getCatalogAssetById(pos.catalogId);
-        const m = calcPositionMetrics(pos, asset, fx);
+        const m = calcPositionMetrics(pos, asset, fx, portfolioState.transactions);
         if (m.marketValueEuro <= 0) continue;
         groupDivEuro += m.expectedAnnualDividendEuro;
+        if (typeof pos.overrideExpectedReturnPct === 'number') {
+          hasExplicitDepotOverride = true;
+        }
         if (m.effectiveDistPolicy === 'dist') hasDist = true;
         else if (m.effectiveDistPolicy === 'acc') hasAcc = true;
       }
@@ -602,15 +854,25 @@ export function applyPortfolioSyncToWealthItems(
           ? Math.round((groupDivEuro / groupVal) * 10000) / 100
           : undefined;
 
+      const userRetOverride =
+        !hasExplicitDepotOverride && existingOverrideById.has(meta.id)
+          ? existingOverrideById.get(meta.id)
+          : undefined;
+
       return [
         {
           id: meta.id,
           name: meta.name,
           group: grp as WealthGroup,
           amount: Math.round(groupVal),
-          expectedReturn: agg.weightedReturnByGroup[grp] ?? meta.defaultReturn,
+          expectedReturn:
+            userRetOverride ?? agg.weightedReturnByGroup[grp] ?? meta.defaultReturn,
+          ...(userRetOverride !== undefined ? { userExpectedReturnOverride: true } : {}),
           color: meta.color,
-          note: 'Aus Depot-Tracker synchronisiert',
+          note:
+            grp === 'reserve'
+              ? 'Additiv aus Depot-Tracker synchronisiert'
+              : 'Aus Depot-Tracker synchronisiert',
           syncDistPolicy: groupPolicy,
           syncDividendYieldPct: groupYield,
           syncAnnualDividendEuro:
@@ -632,13 +894,14 @@ export function applyPortfolioSyncToWealthItems(
         divEuroSum: number;
         hasDist: boolean;
         hasAcc: boolean;
+        hasExplicitDepotOverride: boolean;
       }
     >();
 
     for (const pos of portfolioState.positions) {
-      if (pos.wealthGroup !== grp) continue;
+      if (pos.isClosed || pos.wealthGroup !== grp) continue;
       const asset = getCatalogAssetById(pos.catalogId);
-      const m = calcPositionMetrics(pos, asset, fx);
+      const m = calcPositionMetrics(pos, asset, fx, portfolioState.transactions);
       if (m.marketValueEuro <= 0) continue;
 
       const mergeKey = asset ? `cat-${asset.id}` : `pos-${pos.id}`;
@@ -649,12 +912,14 @@ export function applyPortfolioSyncToWealthItems(
         pos.customTicker ??
         meta.name;
 
+      const explicitOverride = typeof pos.overrideExpectedReturnPct === 'number';
       const existing = mergedMap.get(mergeKey);
       if (existing) {
         existing.valueSum += m.marketValueEuro;
         existing.weightedRetSum +=
           m.marketValueEuro * m.effectiveExpectedReturnPct;
         existing.divEuroSum += m.expectedAnnualDividendEuro;
+        if (explicitOverride) existing.hasExplicitDepotOverride = true;
         if (m.effectiveDistPolicy === 'dist') existing.hasDist = true;
         else if (m.effectiveDistPolicy === 'acc') existing.hasAcc = true;
       } else {
@@ -666,6 +931,7 @@ export function applyPortfolioSyncToWealthItems(
           divEuroSum: m.expectedAnnualDividendEuro,
           hasDist: m.effectiveDistPolicy === 'dist',
           hasAcc: m.effectiveDistPolicy === 'acc',
+          hasExplicitDepotOverride: explicitOverride,
         });
       }
     }
@@ -674,11 +940,16 @@ export function applyPortfolioSyncToWealthItems(
       (a, b) => b.valueSum - a.valueSum
     );
 
-    return entries.map((entry, idx) => {
+    const builtItems = entries.map((entry, idx) => {
+      const id = `wi-sync-item-${grp}-${entry.key}`;
       const avgRet =
         entry.valueSum > 0
           ? Math.round((entry.weightedRetSum / entry.valueSum) * 100) / 100
           : meta.defaultReturn;
+      const userRetOverride =
+        !entry.hasExplicitDepotOverride && existingOverrideById.has(id)
+          ? existingOverrideById.get(id)
+          : undefined;
       const itemPolicy: DistPolicy = entry.hasDist
         ? 'dist'
         : entry.hasAcc
@@ -689,13 +960,17 @@ export function applyPortfolioSyncToWealthItems(
           ? Math.round((entry.divEuroSum / entry.valueSum) * 10000) / 100
           : undefined;
       return {
-        id: `wi-sync-item-${grp}-${entry.key}`,
+        id,
         name: entry.name,
         group: grp as WealthGroup,
         amount: Math.round(entry.valueSum),
-        expectedReturn: avgRet,
+        expectedReturn: userRetOverride ?? avgRet,
+        ...(userRetOverride !== undefined ? { userExpectedReturnOverride: true } : {}),
         color: meta.palette[idx % meta.palette.length] ?? meta.color,
-        note: 'Aus Depot-Tracker synchronisiert',
+        note:
+          grp === 'reserve'
+            ? 'Additiv aus Depot-Tracker synchronisiert'
+            : 'Aus Depot-Tracker synchronisiert',
         syncDistPolicy: itemPolicy,
         syncDividendYieldPct: itemYield,
         syncAnnualDividendEuro:
@@ -704,6 +979,8 @@ export function applyPortfolioSyncToWealthItems(
             : undefined,
       };
     });
+
+    return reconcileRoundedAmounts(builtItems, agg.byGroup[grp]);
   };
 
   const inserted = new Set<PortfolioSyncGroup>();
@@ -714,6 +991,14 @@ export function applyPortfolioSyncToWealthItems(
   const result: WealthItem[] = [];
 
   for (const item of currentItems) {
+    // Alte Reserve-Sync-Zeilen vor Neuaufbau entfernen (manuelle Reserve-Zeilen bleiben IMMER unangetastet!)
+    if (
+      item.id === 'wi-sync-reserve' ||
+      item.id.startsWith('wi-sync-item-reserve-')
+    ) {
+      continue;
+    }
+
     if (isProtectedNonDepotWealthItem(item)) {
       result.push(item);
       continue;
@@ -730,10 +1015,15 @@ export function applyPortfolioSyncToWealthItems(
 
     if (item.id.startsWith('wi-sync-')) {
       if (!restoredInactive.has(grp) && backupList) {
-        const restored = backupList
-          .filter((b) => b.group === grp && !b.id.startsWith('wi-sync-'))
-          .map((b) => ({ ...b }));
-        result.push(...restored);
+        const alreadyHasManual = currentItems.some(
+          (c) => c.group === grp && !c.id.startsWith('wi-sync-')
+        );
+        if (!alreadyHasManual) {
+          const restored = backupList
+            .filter((b) => b.group === grp && !b.id.startsWith('wi-sync-'))
+            .map((b) => ({ ...b }));
+          result.push(...restored);
+        }
         restoredInactive.add(grp);
       }
       continue;
@@ -742,13 +1032,17 @@ export function applyPortfolioSyncToWealthItems(
     result.push(item);
   }
 
-  if (inserted.size < activeSyncGroups.size) {
-    const missingItems: WealthItem[] = [];
-    for (const grp of syncTargets) {
-      if (activeSyncGroups.has(grp) && !inserted.has(grp)) {
-        missingItems.push(...buildSyncWealthItemsForGroup(grp));
-      }
+  const missingItems: WealthItem[] = [];
+  for (const grp of syncTargets) {
+    if (activeSyncGroups.has(grp) && !inserted.has(grp)) {
+      missingItems.push(...buildSyncWealthItemsForGroup(grp));
     }
+  }
+  if (hasReserveDepotPositions) {
+    missingItems.push(...buildSyncWealthItemsForGroup('reserve'));
+  }
+
+  if (missingItems.length > 0) {
     const firstDebtIdx = result.findIndex((it) => it.group === 'schuld');
     if (firstDebtIdx >= 0) {
       result.splice(firstDebtIdx, 0, ...missingItems);
@@ -1039,15 +1333,19 @@ export function reconcileAutoSyncPortfolio(
   const nextCounts = countByGrp(nextPort.positions);
 
   const nextSync = { ...nextPort.syncGroups };
-  const nextPaused: Partial<Record<PortfolioSyncGroup, boolean>> = {
+  const nextPaused: Partial<Record<PortfolioSyncGroup | 'reserve', boolean>> = {
     ...(nextPort.syncPausedGroups ?? {}),
   };
+  const deactivatedGroups: (PortfolioSyncGroup | 'reserve')[] = [];
 
   for (const grp of syncTargets) {
     const hasValueNow = nextCounts[grp] > 0 && nextAgg.byGroup[grp] > 0;
     const hadValueBefore = prevCounts[grp] > 0 && prevAgg.byGroup[grp] > 0;
 
     if (!hasValueNow) {
+      if (nextSync[grp] || prevPort.syncGroups[grp]) {
+        deactivatedGroups.push(grp);
+      }
       nextSync[grp] = false;
       delete nextPaused[grp];
       continue;
@@ -1068,7 +1366,15 @@ export function reconcileAutoSyncPortfolio(
     }
   }
 
-  const anyNowActive = syncTargets.some((g) => nextSync[g]);
+  // Reserve-Gruppe bei Leerung ebenfalls bereinigen (manuelles Tagesgeld bleibt stets unangetastet!)
+  if (prevAgg.byGroup.reserve > 0 && nextAgg.byGroup.reserve <= 0) {
+    deactivatedGroups.push('reserve');
+    delete nextPaused.reserve;
+  }
+
+  const anyNowActive =
+    syncTargets.some((g) => nextSync[g]) ||
+    (nextAgg.byGroup.reserve > 0 && !nextPaused.reserve);
   const existingBackup =
     nextPort.preSyncBackupWealthItems ?? prevPort.preSyncBackupWealthItems;
 
@@ -1079,10 +1385,29 @@ export function reconcileAutoSyncPortfolio(
       .map((it) => ({ ...it }));
   }
 
-  let baseWealth = currentWealth;
-  if (!anyNowActive && existingBackup) {
-    // Letzte synchronisierte Position wurde gelöscht -> ursprüngliche Fundament-Werte sauber wiederherstellen!
-    baseWealth = existingBackup.map((it) => ({ ...it }));
+  // KRITISCHER BUGFIX: Niemals blind `existingBackup` über ganz Tab 01 zurückspielen!
+  // Nur die deaktivierten Depot-Gruppen bereinigen/wiederherstellen, damit spätere Änderungen
+  // an Notgroschen, Reserve, Immobilie, Altersvorsorge und Schulden zu 100 % erhalten bleiben!
+  let baseWealth =
+    deactivatedGroups.length > 0
+      ? restoreUnsyncedDepotGroupsOnly(
+          currentWealth,
+          existingBackup,
+          deactivatedGroups
+        )
+      : currentWealth;
+
+  if (!anyNowActive) {
+    const remainingSyncGroups = syncTargets.filter(
+      (g) => !deactivatedGroups.includes(g)
+    );
+    if (baseWealth.some((it) => it.id.startsWith('wi-sync-'))) {
+      baseWealth = restoreUnsyncedDepotGroupsOnly(
+        baseWealth,
+        existingBackup,
+        [...remainingSyncGroups, 'reserve']
+      );
+    }
     nextBackup = null;
   }
 

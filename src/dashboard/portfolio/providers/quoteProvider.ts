@@ -144,7 +144,7 @@ export type SparceroQuotesResult =
   | SparceroQuotesSuccess
   | SparceroQuotesFailure;
 
-export const QUOTE_AUTO_REFRESH_INTERVAL_MS = 60 * 60 * 1000;
+export const QUOTE_AUTO_REFRESH_INTERVAL_MS = 15 * 60 * 1000;
 export const QUOTE_MANUAL_COOLDOWN_MS = 30 * 1000;
 
 const inFlightQuoteRequests = new Map<string, Promise<SparceroQuotesResult>>();
@@ -358,6 +358,7 @@ export async function fetchCombinedQuotes(
     pairs?: readonly string[];
     spots?: readonly string[];
     fx?: readonly string[];
+    forceRefresh?: boolean;
   },
   timeoutMs = 10000
 ): Promise<CombinedQuotesResult> {
@@ -398,6 +399,7 @@ export async function fetchCombinedQuotes(
   if (pairs.length > 0) qs.set('pairs', pairs.join(','));
   if (spots.length > 0) qs.set('spot', spots.join(','));
   if (fx.length > 0) qs.set('fx', fx.join(','));
+  if (params.forceRefresh) qs.set('refresh', '1');
   const requestKey = qs.toString();
 
   const existing = inFlightCombinedRequests.get(requestKey);
@@ -419,6 +421,7 @@ export async function fetchCombinedQuotes(
       const response = await fetch(`/api/quotes?${requestKey}`, {
         method: 'GET',
         headers: { Accept: 'application/json' },
+        cache: params.forceRefresh ? 'no-store' : 'default',
         signal: controller ? controller.signal : undefined,
       });
 

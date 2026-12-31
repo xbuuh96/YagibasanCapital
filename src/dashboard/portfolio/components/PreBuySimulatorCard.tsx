@@ -132,12 +132,12 @@ export const PreBuySimulatorCard: React.FC<PreBuySimulatorCardProps> = ({
             </h3>
             <InfoTooltip
               title="Vor-dem-Kauf-Simulator (Vorher → Nachher)"
-              text="Prüfe jeden geplanten Kauf vorab nüchtern gegen dein bestehendes Depot: Wie verändert sich das Klumpenrisiko (inkl. ETF-Überlappung), deine USA- und Tech-Quote, deine IPS-Obergrenzen aus Tab 12, die laufende TER und deine Jahres-Ausschüttung?"
+              text="Prüfe jeden geplanten Kauf vorab nüchtern gegen dein bestehendes Depot: Wie verändert sich das Klumpenrisiko (inkl. ETF-Überlappung), deine USA- und Tech-Quote, deine IPS-Obergrenzen aus Tab 13, die laufende TER und deine Jahres-Ausschüttung? Auf Wunsch übernimmst du den Kauf mit einem Klick."
             />
           </div>
           <p className="text-xs text-[#efe7dd]/65">
-            Teste die Auswirkung eines Kaufs auf Klumpenrisiko, Regionen,
-            Dividenden und Kosten – bevor du im Broker orderst.
+            Prüf vor dem Kauf, wie sich Klumpenrisiko, Regionen, Kosten und
+            Ausschüttungen ändern.
           </p>
         </div>
       </div>
@@ -601,7 +601,7 @@ export const PreBuySimulatorCard: React.FC<PreBuySimulatorCardProps> = ({
               </p>
             </div>
 
-            {/* Kachel 3: Anlageklassen-Gewicht (Check gegen Tab 12 IPS!) */}
+            {/* Kachel 3: Anlageklassen-Gewicht (Check gegen Tab 13 IPS!) */}
             <div
               className={`rounded-xl border p-3.5 space-y-1.5 ${
                 sim.exceedsGroupLimitAfter
@@ -633,7 +633,7 @@ export const PreBuySimulatorCard: React.FC<PreBuySimulatorCardProps> = ({
               </p>
               <p className="text-[11px] text-[#efe7dd]/60">
                 {sim.exceedsGroupLimitAfter
-                  ? `Überschreitet deine Tab-12-Obergrenze (${sim.groupWealthLimitPct} %)!`
+                  ? `Überschreitet deine Tab-13-Obergrenze (${sim.groupWealthLimitPct} %)!`
                   : 'Anteil am Gesamtvermögen nach Kauf'}
               </p>
             </div>

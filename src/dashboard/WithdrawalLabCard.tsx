@@ -2750,7 +2750,7 @@ export const WithdrawalLabCard: React.FC<WithdrawalLabCardProps> = ({
                 </span>
                 <InfoTooltip
                   title="Ruhestands-Überlebensquote (Trinity-Check)"
-                  text="Prüft lokal im Browser über 500 zufällige Börsen-Reihenfolgen mit realistischer Schwankung und Inflation, wie oft dein Entnahmeplan die vollen Ruhestandsjahre besteht. Bei VPW gilt ein Lauf als tragfähig bestanden, wenn die reale Kaufkraft nie unter 50 % deiner Start-Auszahlung fällt. (Abgegrenzt vom Anspar-Fächer in Tab 06 Projektion.)"
+                  text="Prüft lokal im Browser über 500 zufällige Börsen-Reihenfolgen mit realistischer Schwankung und Inflation, wie oft dein Entnahmeplan die vollen Ruhestandsjahre besteht. Bei VPW gilt ein Lauf als tragfähig bestanden, wenn die reale Kaufkraft nie unter 50 % deiner Start-Auszahlung fällt. (Abgegrenzt vom Anspar-Fächer in Tab 07 Projektion.)"
                 />
               </div>
               <p className="text-xs text-[#efe7dd]/[0.72] leading-relaxed">

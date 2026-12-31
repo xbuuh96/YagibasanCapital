@@ -167,10 +167,10 @@ export const subtractMonthsIso = (iso: string, months: number): string => {
   const totalMonths = parts[0] * 12 + (parts[1] - 1) - months;
   const newYear = Math.floor(totalMonths / 12);
   const newMonthIdx = ((totalMonths % 12) + 12) % 12;
-  const lastDayInMonth = new Date(Date.UTC(newYear, newMonthIdx + 1, 0)).getUTCDate();
+  const lastDayInMonth = new Date(newYear, newMonthIdx + 1, 0).getDate();
   const clampedDay = Math.min(parts[2], lastDayInMonth);
-  const dt = new Date(Date.UTC(newYear, newMonthIdx, clampedDay));
-  return dt.toISOString().slice(0, 10);
+  const dt = new Date(newYear, newMonthIdx, clampedDay);
+  return getLocalTodayIso(dt);
 };
 
 export interface DeadlineInfo {
@@ -186,9 +186,9 @@ export const calcContractDeadline = (item: SubscriptionItem): DeadlineInfo | nul
   const [y, m, d] = lastCancelIso.split('-').map(Number);
   if (!y || !m || !d) return null;
   const now = new Date();
-  const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-  const targetUtc = Date.UTC(y, m - 1, d);
-  const daysLeft = Math.round((targetUtc - todayUtc) / (1000 * 60 * 60 * 24));
+  const todayLocal = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const targetLocal = Date.UTC(y, m - 1, d);
+  const daysLeft = Math.round((targetLocal - todayLocal) / (1000 * 60 * 60 * 24));
   let urgency: DeadlineInfo['urgency'] = 'ok';
   if (daysLeft < 0) urgency = 'past';
   else if (daysLeft <= 14) urgency = 'urgent';
@@ -199,7 +199,7 @@ export const calcContractDeadline = (item: SubscriptionItem): DeadlineInfo | nul
 const addOneDayIso = (iso: string): string => {
   const [y, m, d] = iso.split('-').map(Number);
   if (!y || !m || !d) return iso;
-  return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+  return getLocalTodayIso(new Date(y, m - 1, d + 1));
 };
 
 const toIcsDate = (iso: string): string => iso.replace(/-/g, '');
@@ -215,9 +215,11 @@ const buildExampleContracts = (): SubscriptionItem[] => {
   const now = new Date();
   const addDays = (days: number) => {
     const dt = new Date(
-      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + days)
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate() + days
     );
-    return dt.toISOString().slice(0, 10);
+    return getLocalTodayIso(dt);
   };
   return [
     {

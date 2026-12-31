@@ -50,6 +50,9 @@ export interface GenerationsLeverCardProps {
   juniorReturnMode: LegacyJuniorReturnMode;
   onChangeJuniorReturnMode: (next: LegacyJuniorReturnMode) => void;
   fundamentStartCapital: number;
+  fundamentTotalDebtsEuro?: number;
+  fundamentNonMortgageDebtsEuro?: number;
+  fundamentImmobilieEuro?: number;
   fundamentMonthlySavings: number;
   fundamentReturnPct: number;
   fundamentAge?: number;
@@ -333,6 +336,9 @@ export const GenerationsLeverCard: React.FC<GenerationsLeverCardProps> = ({
   juniorReturnMode,
   onChangeJuniorReturnMode,
   fundamentStartCapital,
+  fundamentTotalDebtsEuro = 0,
+  fundamentNonMortgageDebtsEuro = 0,
+  fundamentImmobilieEuro = 0,
   fundamentMonthlySavings,
   fundamentReturnPct,
   fundamentAge,
@@ -682,10 +688,46 @@ export const GenerationsLeverCard: React.FC<GenerationsLeverCardProps> = ({
             </span>
           </span>
           <span className="text-[10.5px] text-[#efe7dd]/60 tabular-nums">
-            auf {formatEuro(genSim.contribTotal)} eigene Einzahlungen
+            auf{' '}
+            <span className="yc-privacy-masked">{formatEuro(genSim.contribTotal)}</span>{' '}
+            eigene Einzahlungen
           </span>
         </div>
       </div>
+
+      {syncFundament && (fundamentTotalDebtsEuro > 0 || fundamentImmobilieEuro > 0) && (
+        <p className="rounded-xl border border-white/[0.08] bg-[#141211] px-3.5 py-2 text-[11px] leading-relaxed text-[#efe7dd]/70 tabular-nums">
+          {fundamentNonMortgageDebtsEuro > 0 ? (
+            <>
+              Hinweis: Bestehende Verbindlichkeiten von{' '}
+              <span className="yc-privacy-masked font-medium text-[#efe7dd]/85">
+                {formatEuro(fundamentNonMortgageDebtsEuro)}
+              </span>{' '}
+              sind im Finanz-Startkapital berücksichtigt (Start:{' '}
+              <span className="yc-privacy-masked font-medium text-[#efe7dd]/85">
+                {formatEuro(effectiveStartCapital)}
+              </span>
+              ).
+            </>
+          ) : (
+            <>
+              Hinweis: Sync-Immobilie (
+              <span className="yc-privacy-masked font-medium text-[#efe7dd]/85">
+                {formatEuro(fundamentImmobilieEuro)}
+              </span>
+              ) und zugehörige Restschuld (
+              <span className="yc-privacy-masked font-medium text-[#efe7dd]/85">
+                {formatEuro(fundamentTotalDebtsEuro)}
+              </span>
+              ) sind separat abgebildet (Finanz-Startkapital:{' '}
+              <span className="yc-privacy-masked font-medium text-[#efe7dd]/85">
+                {formatEuro(effectiveStartCapital)}
+              </span>
+              ).
+            </>
+          )}
+        </p>
+      )}
 
       {/* Obere Umschalter: Live-Sync mit Fundament + Kaufkraft heute vs. Nominal */}
       <div className="wb-no-print flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
@@ -825,7 +867,7 @@ export const GenerationsLeverCard: React.FC<GenerationsLeverCardProps> = ({
                 </label>
                 <InfoTooltip
                   title="Startkapital"
-                  text="Dein vorhandenes Anfangsvermögen zu Beginn von Generation 1 (live aus Tab 01 · Fundament → 03 Kapitalverteilung). Eine manuelle Änderung schaltet automatisch auf „Eigene Annahmen“ um."
+                  text="Dein vorhandenes Anfangsvermögen zu Beginn von Generation 1 (live aus Tab 01 · Fundament → 02 Kapitalverteilung). Eine manuelle Änderung schaltet automatisch auf „Eigene Annahmen“ um."
                 />
               </div>
               <SyncBadge
@@ -1221,7 +1263,7 @@ export const GenerationsLeverCard: React.FC<GenerationsLeverCardProps> = ({
                 {baseCalendarYear}–{baseCalendarYear + genSim.s1}
               </span>
             </div>
-            <p className="font-serif-elegant text-[19px] leading-tight lg:text-2xl font-semibold lg:font-bold text-[#efe7dd] wb-print-ink">
+            <p className="yc-privacy-masked font-serif-elegant text-[19px] leading-tight lg:text-2xl font-semibold lg:font-bold text-[#efe7dd] wb-print-ink">
               {formatLegacyHeadlineEuro(
                 showReal ? genSim.stage1End.real : genSim.stage1End.nominal
               )}

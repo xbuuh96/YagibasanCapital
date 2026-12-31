@@ -1,4 +1,4 @@
-// Historische Krisen-Replays (Stand: 12/2026) für Tab 07 · Stresstest
+// Historische Krisen-Replays (Stand: 12/2026) für Tab 08 · Stresstest
 // Referenzwerte: S&P 500 Kurs-Basis / MSCI World EUR · keine Zukunftsprognose.
 
 export type StressCurveShape = 'v' | 'u' | 'l';

@@ -316,7 +316,7 @@ export const IpsSummaryCard: React.FC<IpsSummaryCardProps> = ({
   const trimmedStressNote = summary.stressNote.trim();
   const shortStressExcerpt =
     trimmedStressNote.length === 0
-      ? 'Noch kein persönlicher Notfallzettel in Tab 07 hinterlegt.'
+      ? 'Noch kein persönlicher Notfallzettel in Tab 08 hinterlegt.'
       : trimmedStressNote.length <= 125
         ? trimmedStressNote
         : `${trimmedStressNote
@@ -810,12 +810,12 @@ export const IpsSummaryCard: React.FC<IpsSummaryCardProps> = ({
             <div className="flex flex-col gap-3 border-b border-white/[0.09] pb-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="wb-print-accent text-[10px] font-bold uppercase tracking-[0.2em] text-[#e0937a]">
-                  Investment Policy Statement · Live aus Tabs 01–11
+                  Investment Policy Statement · Live aus Tabs 01–12
                 </p>
                 <SyncBadge
                   mode="live"
                   sourceLabel="Live aus mehreren Bereichen"
-                  detail="01 Fundament · 07 Stresstest · 09 Entnahme & Rente · 10 Steuern & FIFO · 11 Vermächtnis"
+                  detail="01 Fundament · 08 Stresstest · 10 Entnahme & Rente · 11 Steuern & FIFO · 12 Vermächtnis"
                 />
               </div>
 
@@ -1005,11 +1005,11 @@ export const IpsSummaryCard: React.FC<IpsSummaryCardProps> = ({
                 )}
               </div>
 
-              {/* 4. Crash-Spielregel (Tab 07) mit wortgrenzensauberer Kürzung */}
+              {/* 4. Crash-Spielregel (Tab 08) mit wortgrenzensauberer Kürzung */}
               <div className={`${SURFACE_RULE} p-3 lg:p-3.5 space-y-0.5 lg:space-y-1`}>
                 <p className="text-[9.5px] lg:text-[10px] font-bold uppercase tracking-[0.14em] lg:tracking-[0.16em] text-[#e0937a] whitespace-nowrap">
                   <span className="lg:hidden">Crash-Regel</span>
-                  <span className="hidden lg:inline">Crash-Spielregel (Tab 07)</span>
+                  <span className="hidden lg:inline">Crash-Spielregel (Tab 08)</span>
                 </p>
                 <p className="lg:hidden text-[13px] font-semibold text-[#efe7dd] whitespace-nowrap">
                   {'\u2212'}{fmtPct(summary.stressDropPct, 0)} · {guardrails.ipsCoolDownHours}{'\u00a0'}Std.
@@ -1023,15 +1023,15 @@ export const IpsSummaryCard: React.FC<IpsSummaryCardProps> = ({
                   „{shortStressExcerpt}“
                 </p>
                 <p className="lg:hidden text-[10.5px] text-[#efe7dd]/55 whitespace-nowrap">
-                  Tab 07 · Cool-down
+                  Tab 08 · Cool-down
                 </p>
               </div>
 
-              {/* 5. Entnahme-Plan (Tab 09) — ohne Rebalancing-Zusatz */}
+              {/* 5. Entnahme-Plan (Tab 10) — ohne Rebalancing-Zusatz */}
               <div className={`${SURFACE_RULE} p-3 lg:p-3.5 space-y-0.5 lg:space-y-1`}>
                 <p className="text-[9.5px] lg:text-[10px] font-bold uppercase tracking-[0.14em] lg:tracking-[0.16em] text-[#e0937a] whitespace-nowrap">
                   <span className="lg:hidden">Entnahme-Plan</span>
-                  <span className="hidden lg:inline">Entnahme-Plan (Tab 09)</span>
+                  <span className="hidden lg:inline">Entnahme-Plan (Tab 10)</span>
                 </p>
                 <p className="lg:hidden text-[13px] font-semibold text-[#efe7dd] whitespace-nowrap">
                   {fmtPct(summary.retireSwrPct, 1)} · A{summary.retireExitAge}
@@ -1078,7 +1078,7 @@ export const IpsSummaryCard: React.FC<IpsSummaryCardProps> = ({
                     <p className="flex items-center justify-between gap-1.5 whitespace-nowrap text-[9.5px] font-bold uppercase tracking-[0.15em] text-[#e0937a]">
                       <span>FIFO-WEG</span>
                       <span className="text-[9px] font-medium normal-case tracking-normal text-[#efe7dd]/45">
-                        Tab 10
+                        Tab 11
                       </span>
                     </p>
                     <p className="text-xs sm:text-[13px] font-semibold text-[#efe7dd]">
@@ -1090,7 +1090,7 @@ export const IpsSummaryCard: React.FC<IpsSummaryCardProps> = ({
                     <p className="flex items-center justify-between gap-1.5 whitespace-nowrap text-[9.5px] font-bold uppercase tracking-[0.15em] text-[#e0937a]">
                       <span>FSA VERTEILT</span>
                       <span className="text-[9px] font-medium normal-case tracking-normal text-[#efe7dd]/45">
-                        Tab 10
+                        Tab 11
                       </span>
                     </p>
                     <p className="text-xs sm:text-[13px] font-semibold text-[#efe7dd] whitespace-nowrap">
@@ -1102,7 +1102,7 @@ export const IpsSummaryCard: React.FC<IpsSummaryCardProps> = ({
                     <p className="flex items-center justify-between gap-1.5 whitespace-nowrap text-[9.5px] font-bold uppercase tracking-[0.15em] text-[#e0937a]">
                       <span>NOTFALL-ORDNER</span>
                       <span className="text-[9px] font-medium normal-case tracking-normal text-[#efe7dd]/45">
-                        Tab 11
+                        Tab 12
                       </span>
                     </p>
                     <p

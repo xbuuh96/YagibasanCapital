@@ -151,21 +151,23 @@ const VALID_TAB_IDS: readonly DashboardTabId[] = [
 
 const TAB_SELECT_OPTIONS: readonly { id: DashboardTabId; label: string }[] = [
   { id: 'fundament', label: '01 · Fundament' },
-  { id: 'einstieg', label: '02 · Einstieg' },
-  { id: 'kosten', label: '03 · Kosten-Röntgen' },
-  { id: 'lebensplan', label: '04 · Lebensplan' },
-  { id: 'immobilie', label: '05 · Immobilie' },
-  { id: 'projektion', label: '06 · Projektion' },
-  { id: 'stresstest', label: '07 · Stresstest' },
-  { id: 'stellschrauben', label: '08 · Stellschrauben' },
-  { id: 'entnahme', label: '09 · Entnahme & Rente' },
-  { id: 'steuern', label: '10 · Steuern & FIFO' },
-  { id: 'vermaechtnis', label: '11 · Vermächtnis' },
-  { id: 'regeln', label: '12 · Regeln & Audit' },
+  { id: 'depot', label: '02 · Depot' },
+  { id: 'einstieg', label: '03 · Einstieg' },
+  { id: 'kosten', label: '04 · Kosten-Röntgen' },
+  { id: 'lebensplan', label: '05 · Lebensplan' },
+  { id: 'immobilie', label: '06 · Immobilie' },
+  { id: 'projektion', label: '07 · Projektion' },
+  { id: 'stresstest', label: '08 · Stresstest' },
+  { id: 'stellschrauben', label: '09 · Stellschrauben' },
+  { id: 'entnahme', label: '10 · Entnahme & Rente' },
+  { id: 'steuern', label: '11 · Steuern & FIFO' },
+  { id: 'vermaechtnis', label: '12 · Vermächtnis' },
+  { id: 'regeln', label: '13 · Regeln & Audit' },
 ];
 
 const TAB_SHORT_NAMES: Record<DashboardTabId, string> = {
   fundament: 'Fundament',
+  depot: 'Depot',
   einstieg: 'Einstieg',
   kosten: 'Kosten-Röntgen',
   lebensplan: 'Lebensplan',
@@ -859,8 +861,8 @@ export const AuditChecklistsAndLog: React.FC<AuditChecklistsAndLogProps> = ({
 
           <LockedOverlay
             isUnlocked={isUnlocked}
-            title="16-Modul-Checkliste freischalten"
-            description="Arbeite alle 4 Mentoring-Phasen Schritt für Schritt mit persönlichem Zugangscode ab."
+            title="Dein roter Faden in 16 klaren Schritten"
+            description="So setzt du jede Entscheidung in der richtigen Reihenfolge um, statt dich in Details zu verlieren. Im Mentoring enthalten, mit Fortschrittsanzeige über alle vier Phasen."
             onOpenAudit={onOpenAudit}
             onOpenCodeModal={onOpenCodeModal}
           >
@@ -1161,8 +1163,8 @@ export const AuditChecklistsAndLog: React.FC<AuditChecklistsAndLogProps> = ({
       {/* ======================== ZONEN 03–05 (GESPERRT IM VORSCHAU-MODUS) ======================== */}
       <LockedOverlay
         isUnlocked={isUnlocked}
-        title="Sparraten-Verteiler, Audit-Protokoll & Tagebuch freischalten"
-        description="Der 5/25-Sparraten-Verteiler mit Fundament-Sync, das 8-Punkte-Audit inkl. Check-in-Historie & Kalender-Serie (.ics) sowie dein Entscheidungs-Tagebuch stehen Mentoring-Teilnehmern offen."
+        title="Ruhig nachjustieren & Entscheidungen festhalten"
+        description="Ohne schriftliches Protokoll vergisst man schnell, warum man etwas gekauft oder gehalten hat. Hier verteilst du deine Sparrate steuerschonend, gehst acht feste Prüfpunkte durch und führst dein eigenes Tagebuch."
         onOpenAudit={onOpenAudit}
         onOpenCodeModal={onOpenCodeModal}
         className="space-y-6"
@@ -1662,7 +1664,7 @@ export const AuditChecklistsAndLog: React.FC<AuditChecklistsAndLogProps> = ({
                     summary={`Starke Abweichung: ${parts.join(', ')}`}
                   >
                     Prüfe, ob das schrittweise Nachführen über die nächste Sparrate ausreicht oder
-                    ob eine bewusste Umschichtung (Steuerwirkung in Tab 10 beachten)
+                    ob eine bewusste Umschichtung (Steuerwirkung in Tab 11 beachten)
                     sinnvoll ist.
                   </CompactWarningBanner>
                 );
@@ -1685,7 +1687,7 @@ export const AuditChecklistsAndLog: React.FC<AuditChecklistsAndLogProps> = ({
                 className="group inline-flex min-h-[42px] lg:min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#e0937a]/40 bg-[#e0937a]/10 px-3 lg:px-4 py-2 text-xs font-semibold text-[#e0937a] hover:bg-[#e0937a]/20 hover:text-[#efe7dd] transition cursor-pointer whitespace-nowrap"
               >
                 <span className="lg:hidden">Stellschrauben</span>
-                <span className="hidden lg:inline">Zu Tab 08 · Stellschrauben</span>
+                <span className="hidden lg:inline">Zu Tab 09 · Stellschrauben</span>
                 <ArrowRight className="h-3.5 w-3.5 shrink-0 transition-transform group-hover:translate-x-0.5" />
               </button>
             </div>
@@ -2467,7 +2469,7 @@ export const AuditChecklistsAndLog: React.FC<AuditChecklistsAndLogProps> = ({
                 </span>
               </div>
               <p className="text-xs leading-relaxed text-[#efe7dd]/75">
-                Alle Eingaben aus deinen 12 Bereichen liegen zu 100{'\u00a0'}% lokal auf
+                Alle Eingaben aus deinen 13 Bereichen liegen zu 100{'\u00a0'}% lokal auf
                 deinem Gerät – sichere deinen aktuellen Gesamtstand mit einem Klick als
                 JSON-Datei.
               </p>
@@ -2515,17 +2517,17 @@ export const AuditChecklistsAndLog: React.FC<AuditChecklistsAndLogProps> = ({
                   },
                   {
                     id: 'stresstest' as const,
-                    title: '07 · Stresstest',
+                    title: '08 · Stresstest',
                     sub: 'Crash-Notfallzettel prüfen',
                   },
                   {
                     id: 'steuern' as const,
-                    title: '10 · Steuern & FIFO',
+                    title: '11 · Steuern & FIFO',
                     sub: 'FSA & Verlust-Stichtag 15. Dez.',
                   },
                   {
                     id: 'vermaechtnis' as const,
-                    title: '11 · Vermächtnis',
+                    title: '12 · Vermächtnis',
                     sub: 'Notfall-Ordner & Familienbrief',
                   },
                 ] as const

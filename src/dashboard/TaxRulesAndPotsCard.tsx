@@ -19,6 +19,9 @@ import {
   Globe,
 } from 'lucide-react';
 import type { DashboardTabId } from './dashboardConfig';
+import type { PortfolioState } from './portfolio/types';
+import { getLocalTodayIso, formatDateDE as formatIsoDateDE } from './dateUtils';
+import { computeSection23DepotSummary } from './section23DepotEngine';
 import { InfoTooltip } from './InfoTooltip';
 import { ZoneHeader } from './ZoneHeading';
 import { CompactWarningBanner } from './CompactWarningBanner';
@@ -90,6 +93,27 @@ const formatEuro = (value: number): string => {
   }
   return `${formatIntDE(rounded)}\u00a0€`;
 };
+
+const formatEuroExact = (value: number): string => {
+  const safe = Number.isFinite(value) ? value : 0;
+  const absStr = new Intl.NumberFormat('de-DE', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Math.abs(safe));
+  return `${safe < -0.004 ? '\u2212' : ''}${absStr}\u00a0€`;
+};
+
+const formatSignedEuroExact = (value: number): string => {
+  const safe = Number.isFinite(value) ? value : 0;
+  if (safe > 0.004) return `+${formatEuroExact(safe)}`;
+  return formatEuroExact(safe);
+};
+
+const formatQtyDE = (value: number): string =>
+  new Intl.NumberFormat('de-DE', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 6,
+  }).format(Number.isFinite(value) ? value : 0);
 
 const formatPercent = (value: number, maxDec = 2, minDec = 0): string => {
   const absStr = new Intl.NumberFormat('de-DE', {
@@ -300,6 +324,11 @@ export interface TaxRulesAndPotsCardProps {
   rulesState: TaxRulesExtraState;
   onPatchRulesState: (patch: Partial<TaxRulesExtraState>) => void;
   onNavigateTab?: (tab: DashboardTabId) => void;
+  portfolioState?: PortfolioState;
+  section23InputMode?: 'manual' | 'depot';
+  onChangeSection23InputMode?: (next: 'manual' | 'depot') => void;
+  section23TaxYear?: number;
+  onChangeSection23TaxYear?: (next: number) => void;
 }
 
 export const TaxRulesAndPotsCard: React.FC<TaxRulesAndPotsCardProps> = ({
@@ -313,7 +342,32 @@ export const TaxRulesAndPotsCard: React.FC<TaxRulesAndPotsCardProps> = ({
   rulesState,
   onPatchRulesState,
   onNavigateTab,
+  portfolioState,
+  section23InputMode = 'manual',
+  onChangeSection23InputMode,
+  section23TaxYear,
+  onChangeSection23TaxYear,
 }) => {
+  const [localSection23Mode, setLocalSection23Mode] = useState<'manual' | 'depot'>('manual');
+  const [localSection23Year, setLocalSection23Year] = useState<number>(
+    Number(getLocalTodayIso().slice(0, 4)) || new Date().getFullYear()
+  );
+  const effSection23Mode = onChangeSection23InputMode ? section23InputMode : localSection23Mode;
+  const setEffSection23Mode = onChangeSection23InputMode ?? setLocalSection23Mode;
+  const effSection23Year =
+    onChangeSection23TaxYear && typeof section23TaxYear === 'number'
+      ? section23TaxYear
+      : localSection23Year;
+  const setEffSection23Year = onChangeSection23TaxYear ?? setLocalSection23Year;
+  const section23Depot = useMemo(
+    () =>
+      computeSection23DepotSummary(
+        portfolioState,
+        effSection23Year,
+        getLocalTodayIso()
+      ),
+    [portfolioState, effSection23Year]
+  );
   const [isKapOpen, setIsKapOpen] = useState<boolean>(true);
   // Mobile Hub-Accordion-Zustände (< lg; Desktop lg+ & Print bleiben immer offen!)
   const [mobilePotsOpen, setMobilePotsOpen] = useState(false);
@@ -1913,20 +1967,30 @@ export const TaxRulesAndPotsCard: React.FC<TaxRulesAndPotsCardProps> = ({
           >
             <div className="min-w-0 space-y-0.5">
               <span className="block text-sm font-semibold text-[#efe7dd] leading-snug">
-                Krypto-1-Jahr &amp; Freigrenze
+                Krypto, Gold &amp; § 23 EStG
               </span>
               <span
-                className={`block text-[11.5px] tabular-nums leading-snug ${
-                  cryptoSim.isTaxFreeByHolding
-                    ? STATUS_POSITIVE.text
-                    : cryptoSim.exceedsFreigrenze
+                className={`block text-[11.5px] tabular-nums leading-snug yc-privacy-masked ${
+                  effSection23Mode === 'depot'
+                    ? section23Depot.exceedsFreigrenze
                       ? STATUS_CAUTION.text
-                      : STATUS_HINT.text
+                      : section23Depot.hasRelevantPositions
+                        ? STATUS_POSITIVE.text
+                        : STATUS_HINT.text
+                    : cryptoSim.isTaxFreeByHolding
+                      ? STATUS_POSITIVE.text
+                      : cryptoSim.exceedsFreigrenze
+                        ? STATUS_CAUTION.text
+                        : STATUS_HINT.text
                 }`}
               >
-                {cryptoSim.isTaxFreeByHolding
-                  ? 'steuerfrei (> 1\u00a0J.)'
-                  : `noch ${cryptoSim.daysUntilTaxFree} ${cryptoSim.daysUntilTaxFree === 1 ? 'Tag' : 'Tage'} · ${cryptoSim.exceedsFreigrenze ? 'ab 1.000\u00a0€ steuerpfl.' : 'unter 1.000\u00a0€'}`}
+                {effSection23Mode === 'depot'
+                  ? section23Depot.hasRelevantPositions
+                    ? `Depot ${section23Depot.taxYear}: ${formatEuroExact(section23Depot.realizedShortTermNetEur)} realisiert · ${section23Depot.openLots.length} Tranchen`
+                    : 'Aus Depot (live): 0 relevante Tranchen'
+                  : cryptoSim.isTaxFreeByHolding
+                    ? 'steuerfrei (> 1\u00a0J.)'
+                    : `noch ${cryptoSim.daysUntilTaxFree} ${cryptoSim.daysUntilTaxFree === 1 ? 'Tag' : 'Tage'} · ${cryptoSim.exceedsFreigrenze ? 'ab 1.000\u00a0€ steuerpfl.' : 'unter 1.000\u00a0€'}`}
               </span>
             </div>
             <ChevronDown
@@ -1938,24 +2002,441 @@ export const TaxRulesAndPotsCard: React.FC<TaxRulesAndPotsCardProps> = ({
 
           <div className={`${mobileCryptoOpen ? 'flex flex-col flex-1 justify-between space-y-4' : 'hidden lg:flex lg:flex-col lg:flex-1 lg:justify-between lg:space-y-4'} print:flex print:flex-col print:space-y-4`}>
           <div className="space-y-4">
-            <div className="space-y-1 lg:border-b lg:border-white/[0.09] lg:pb-3.5">
-              <p className="wb-print-accent hidden lg:block print:block text-[10px] font-bold uppercase tracking-[0.2em] text-[#e0937a]">
-                § 23 EStG · Privates Veräußerungsgeschäft (Direktbesitz)
-              </p>
+            <div className="space-y-2.5 lg:border-b lg:border-white/[0.09] lg:pb-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="wb-print-accent hidden lg:block print:block text-[10px] font-bold uppercase tracking-[0.2em] text-[#e0937a]">
+                  § 23 EStG · Krypto &amp; physisches Edelmetall
+                </p>
+                <div className="wb-no-print inline-flex rounded-xl border border-white/10 bg-[#0b0b0b] p-0.5 text-[11px]">
+                  <button
+                    type="button"
+                    aria-pressed={effSection23Mode === 'manual'}
+                    onClick={() => setEffSection23Mode('manual')}
+                    className={`min-h-[36px] rounded-lg px-2.5 font-semibold transition cursor-pointer whitespace-nowrap ${
+                      effSection23Mode === 'manual'
+                        ? 'bg-[#e0937a]/20 text-[#efe7dd]'
+                        : 'text-[#efe7dd]/60 hover:text-[#efe7dd]'
+                    }`}
+                  >
+                    Manuell
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={effSection23Mode === 'depot'}
+                    onClick={() => setEffSection23Mode('depot')}
+                    className={`min-h-[36px] rounded-lg px-2.5 font-semibold transition cursor-pointer whitespace-nowrap ${
+                      effSection23Mode === 'depot'
+                        ? 'bg-[#e0937a]/20 text-[#efe7dd]'
+                        : 'text-[#efe7dd]/60 hover:text-[#efe7dd]'
+                    }`}
+                  >
+                    Aus Depot (live)
+                  </button>
+                </div>
+              </div>
               <h3 className="wb-print-ink font-serif-elegant text-[15px] lg:text-xl font-semibold text-[#efe7dd] leading-snug">
                 Krypto-1-Jahr-Rechner &amp;{' '}
                 <span className="whitespace-nowrap">
                   1.000-€-Freigrenze
                   <span className="inline-flex align-middle ml-1.5">
                     <InfoTooltip
-                      title="Krypto im Privatvermögen (§ 23 EStG)"
-                      text="Echte Kryptowährungen (z. B. Bitcoin im Direktbesitz) fallen nicht unter die 25 % Abgeltungsteuer, sondern unter § 23 EStG: Nach über 1 vollem Kalenderjahr Haltedauer ist der Verkauf komplett steuerfrei – davor gilt eine strenge 1.000-€-Freigrenze!"
+                      title="Krypto & Edelmetalle im Privatvermögen (§ 23 EStG)"
+                      text="Direkt gehaltene Kryptowährungen und physisches Edelmetall ohne ISIN fallen unter § 23 EStG: Nach über 1 vollem Kalenderjahr Haltedauer steuerfrei — davor gilt gemeinsam eine strenge 1.000-€-Freigrenze (kein Freibetrag!). ETFs, Aktien & Tagesgeld sind strikt ausgeschlossen."
                     />
                   </span>
                 </span>
               </h3>
             </div>
 
+            {effSection23Mode === 'depot' ? (
+              <div className="space-y-3.5 text-xs">
+                {/* Steuerjahr-Auswahl */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-medium text-[#efe7dd]/70">
+                    Steuerjahr (realisierte §-23-Verkäufe):
+                  </span>
+                  <div className="flex flex-wrap gap-1">
+                    {section23Depot.availableTaxYears.map((yr) => (
+                      <button
+                        key={yr}
+                        type="button"
+                        onClick={() => setEffSection23Year(yr)}
+                        className={`min-h-[34px] rounded-lg border px-2.5 text-[11px] font-semibold tabular-nums transition cursor-pointer ${
+                          section23Depot.taxYear === yr
+                            ? 'border-[#e0937a] bg-[#e0937a]/20 text-[#efe7dd]'
+                            : 'border-white/10 bg-[#0b0b0b] text-[#efe7dd]/65 hover:border-[#e0937a]/45'
+                        }`}
+                      >
+                        {yr}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {!section23Depot.hasRelevantPositions && !section23Depot.hasEtcReviewItems ? (
+                  <div className={`${SURFACE_LEDGER} p-4 text-center space-y-2.5`}>
+                    <p className="text-xs font-semibold text-[#efe7dd]">
+                      Keine Krypto- oder physischen Edelmetall-Positionen in 02 Depot
+                    </p>
+                    <p className="text-[11px] text-[#efe7dd]/60 leading-relaxed">
+                      ETFs, Einzelaktien und Tagesgeld werden hier bewusst nicht eingerechnet (und Krypto/Gold fließen niemals in die Vorabpauschale).
+                    </p>
+                    {onNavigateTab && (
+                      <button
+                        type="button"
+                        onClick={() => onNavigateTab('depot')}
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#e0937a]/45 bg-[#e0937a]/15 px-3 text-[11.5px] font-semibold text-[#e0937a] hover:bg-[#e0937a] hover:text-[#141414] transition cursor-pointer"
+                      >
+                        <span>Zu 02 Depot</span>
+                        <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {/* 1. Realisierter §-23-Jahrestopf (1.000-€-Freigrenze!) */}
+                    <div className={`${SURFACE_DATA} p-3.5 space-y-2.5 tabular-nums`}>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#e0937a]">
+                          Realisiert {section23Depot.taxYear} (≤ 1 J. · Krypto + Gold)
+                        </span>
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap ${
+                            section23Depot.exceedsFreigrenze
+                              ? STATUS_CAUTION.pill
+                              : STATUS_POSITIVE.pill
+                          }`}
+                        >
+                          {section23Depot.exceedsFreigrenze
+                            ? 'Freigrenze erreicht (voll steuerpfl.)'
+                            : 'Unter 1.000,00 € (0,00 € steuerpfl.)'}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        <div className="rounded-lg border border-white/[0.07] bg-[#111010] p-2.5">
+                          <span className="block text-[10px] text-[#efe7dd]/55">
+                            Gewinne / Verluste ≤ 1 J.
+                          </span>
+                          <span className="yc-privacy-masked block mt-0.5 text-xs font-semibold text-[#efe7dd]">
+                            {formatSignedEuroExact(section23Depot.realizedShortTermGainsEur)}
+                          </span>
+                          <span className={`yc-privacy-masked block text-[10.5px] ${STATUS_CAUTION.text}`}>
+                            {formatEuroExact(section23Depot.realizedShortTermLossesEur)}
+                          </span>
+                        </div>
+                        <div className="rounded-lg border border-white/[0.07] bg-[#111010] p-2.5">
+                          <span className="block text-[10px] text-[#efe7dd]/55">
+                            Netto-Ergebnis {section23Depot.taxYear}
+                          </span>
+                          <strong
+                            className={`yc-privacy-masked block mt-0.5 text-sm font-bold ${
+                              section23Depot.exceedsFreigrenze
+                                ? STATUS_CAUTION.text
+                                : 'text-[#efe7dd]'
+                            }`}
+                          >
+                            {formatSignedEuroExact(section23Depot.realizedShortTermNetEur)}
+                          </strong>
+                          <span className="block text-[10px] text-[#efe7dd]/50">
+                            getrennt von Aktien-Topf
+                          </span>
+                        </div>
+                        <div className="col-span-2 sm:col-span-1 rounded-lg border border-white/[0.07] bg-[#111010] p-2.5">
+                          <span className="block text-[10px] text-[#efe7dd]/55">
+                            Steuerpflichtig (§ 23 EStG)
+                          </span>
+                          <strong
+                            className={`yc-privacy-masked block mt-0.5 text-sm font-bold ${
+                              section23Depot.exceedsFreigrenze
+                                ? STATUS_CAUTION.text
+                                : STATUS_POSITIVE.text
+                            }`}
+                          >
+                            {formatEuroExact(section23Depot.taxableShortTermEur)}
+                          </strong>
+                          <span className="yc-privacy-masked block text-[10px] text-[#efe7dd]/50">
+                            {section23Depot.exceedsFreigrenze
+                              ? 'ab dem 1. Euro (ESt-Tarif)'
+                              : `Rest: ${formatEuroExact(section23Depot.remainingHeadroomEur)}`}
+                          </span>
+                        </div>
+                      </div>
+
+                      {section23Depot.realizedLongTermNetEur !== 0 && (
+                        <p className="text-[10.5px] text-[#efe7dd]/65">
+                          Zusätzlich realisiert (&gt; 1 J. · steuerfrei):{' '}
+                          <strong className={`yc-privacy-masked ${STATUS_POSITIVE.text}`}>
+                            {formatSignedEuroExact(section23Depot.realizedLongTermNetEur)}
+                          </strong>{' '}
+                          (belastet die 1.000-€-Freigrenze nicht).
+                        </p>
+                      )}
+
+                      {section23Depot.missingCostBasisRealizedCount > 0 && (
+                        <p className="text-[10.5px] text-[#d8a47f]">
+                          {section23Depot.missingCostBasisRealizedCount} realisierte{' '}
+                          {section23Depot.missingCostBasisRealizedCount === 1 ? 'Buchung' : 'Buchungen'}{' '}
+                          ohne bekannten Einstand (kein Scheingewinn berechnet).
+                        </p>
+                      )}
+
+                      {section23Depot.realizedSlices.length > 0 && (
+                        <div className="border-t border-white/[0.06] pt-2 space-y-1.5">
+                          <p className="text-[10px] font-semibold uppercase tracking-wider text-[#efe7dd]/50">
+                            Realisierte Tranchen {section23Depot.taxYear} ({section23Depot.realizedSlices.length})
+                          </p>
+                          {section23Depot.realizedSlices.map((sl, i) => (
+                            <div
+                              key={`${sl.txId}-${i}`}
+                              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-[#111010] px-2.5 py-1.5 text-[11px]"
+                            >
+                              <div className="min-w-0">
+                                <span className="font-semibold text-[#efe7dd]">
+                                  {sl.ticker}
+                                </span>{' '}
+                                <span className="text-[#efe7dd]/55">
+                                  ({formatIsoDateDE(sl.purchaseDate)} → {formatIsoDateDE(sl.saleDate)})
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <span
+                                  className={`rounded-full border px-1.5 py-0.2 text-[9.5px] font-semibold ${
+                                    sl.isOverOneYear ? STATUS_POSITIVE.pill : STATUS_HINT.pill
+                                  }`}
+                                >
+                                  {sl.isOverOneYear ? '> 1 J. frei' : `≤ 1 J. (${sl.holdingDays} T.)`}
+                                </span>
+                                <strong
+                                  className={`yc-privacy-masked ${
+                                    sl.missingCostBasis
+                                      ? 'text-[#d8a47f]'
+                                      : sl.realizedGainPreTaxEur >= 0
+                                        ? STATUS_POSITIVE.text
+                                        : STATUS_CAUTION.text
+                                  }`}
+                                >
+                                  {sl.missingCostBasis
+                                    ? 'Einstand fehlt'
+                                    : formatSignedEuroExact(sl.realizedGainPreTaxEur)}
+                                </strong>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* 2. Offene (noch nicht verkaufte / latente) FIFO-Tranchen */}
+                    <div className={`${SURFACE_LEDGER} p-3.5 space-y-2.5 tabular-nums`}>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#efe7dd]/75">
+                          Offene Tranchen ({section23Depot.openLots.length})
+                        </span>
+                        <span className="text-[10.5px] text-[#efe7dd]/55">
+                          Latent ≤ 1 J.:{' '}
+                          <strong className="yc-privacy-masked text-[#efe7dd]/80">
+                            {formatSignedEuroExact(section23Depot.openShortTermUnrealizedNetEur)}
+                          </strong>
+                        </span>
+                      </div>
+                      <p className="text-[10.5px] text-[#efe7dd]/55 leading-relaxed">
+                        Noch nicht verkauft — erst bei Verkauf innerhalb der Frist steuerrelevant. Offene Gewinne belasten die realisierte 1.000-€-Freigrenze oben <strong>nicht</strong>.
+                      </p>
+
+                      {section23Depot.openLots.length === 0 ? (
+                        <p className="text-[11px] text-[#efe7dd]/55">
+                          Aktuell keine offenen Krypto- oder physischen Edelmetall-Tranchen.
+                        </p>
+                      ) : (
+                        <>
+                          {/* Mobil (< lg): gestapelte Karten */}
+                          <div className="space-y-2 lg:hidden">
+                            {section23Depot.openLots.map((lot) => (
+                              <div
+                                key={lot.lotId}
+                                className="rounded-xl border border-white/[0.08] bg-[#121110] p-3 space-y-1.5"
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="font-semibold text-[#efe7dd]">
+                                      {lot.ticker}
+                                    </span>
+                                    <span className="text-[10.5px] text-[#efe7dd]/55">
+                                      {formatIsoDateDE(lot.purchaseDate)} · {formatQtyDE(lot.remainingQty)} Stk.
+                                    </span>
+                                  </div>
+                                  <span
+                                    className={`rounded-full border px-2 py-0.5 text-[9.5px] font-semibold whitespace-nowrap ${
+                                      lot.holding.isOverOneYear
+                                        ? STATUS_POSITIVE.pill
+                                        : STATUS_HINT.pill
+                                    }`}
+                                  >
+                                    {lot.holding.isOverOneYear
+                                      ? '> 1 J. · steuerfrei (§ 23 EStG)'
+                                      : `≤ 1 J. · noch ${lot.holding.daysRemaining} ${lot.holding.daysRemaining === 1 ? 'Tag' : 'Tage'}`}
+                                  </span>
+                                </div>
+                                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                                  <span className="yc-privacy-masked text-[#efe7dd]/60">
+                                    {lot.missingCostBasis || lot.costBasisEur === null
+                                      ? 'Einstand fehlt'
+                                      : `Einstand ${formatEuroExact(lot.costBasisEur)}`}
+                                  </span>
+                                  <strong
+                                    className={`yc-privacy-masked ${
+                                      lot.unrealizedGainEur === null
+                                        ? 'text-[#d8a47f]'
+                                        : lot.unrealizedGainEur >= 0
+                                          ? STATUS_POSITIVE.text
+                                          : STATUS_CAUTION.text
+                                    }`}
+                                  >
+                                    {lot.unrealizedGainEur === null
+                                      ? 'Kein Scheingewinn'
+                                      : `G/V ${formatSignedEuroExact(lot.unrealizedGainEur)}`}
+                                  </strong>
+                                </div>
+                                {(lot.migrated || lot.transferredFromAccountId) && (
+                                  <div className="flex flex-wrap gap-1.5 pt-0.5">
+                                    {lot.transferredFromAccountId && (
+                                      <span className="rounded-full border border-white/15 px-1.5 py-0.2 text-[9.5px] text-[#efe7dd]/65">
+                                        Übertragen (altes Kaufdatum)
+                                      </span>
+                                    )}
+                                    {lot.migrated && (
+                                      <span className="rounded-full border border-[#d8a47f]/35 px-1.5 py-0.2 text-[9.5px] text-[#d8a47f]">
+                                        Kaufdatum prüfen
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+
+                          {/* Desktop (lg+): ruhige kompakte Zeilen */}
+                          <div className="hidden lg:block divide-y divide-white/[0.06]">
+                            {section23Depot.openLots.map((lot) => (
+                              <div
+                                key={lot.lotId}
+                                className="flex items-center justify-between gap-2 py-2"
+                              >
+                                <div className="min-w-0">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="font-semibold text-[#efe7dd]">
+                                      {lot.ticker}
+                                    </span>
+                                    <span className="text-[11px] text-[#efe7dd]/60">
+                                      {formatIsoDateDE(lot.purchaseDate)} · {formatQtyDE(lot.remainingQty)} Stk.
+                                    </span>
+                                    <span
+                                      className={`rounded-full border px-2 py-0.5 text-[9.5px] font-semibold whitespace-nowrap ${
+                                        lot.holding.isOverOneYear
+                                          ? STATUS_POSITIVE.pill
+                                          : STATUS_HINT.pill
+                                      }`}
+                                    >
+                                      {lot.holding.isOverOneYear
+                                        ? '> 1 J. · steuerfrei (§ 23 EStG)'
+                                        : `≤ 1 J. · noch ${lot.holding.daysRemaining} ${lot.holding.daysRemaining === 1 ? 'Tag' : 'Tage'}`}
+                                    </span>
+                                    {lot.transferredFromAccountId && (
+                                      <span className="rounded-full border border-white/15 px-1.5 py-0.2 text-[9.5px] text-[#efe7dd]/60">
+                                        Übertragen
+                                      </span>
+                                    )}
+                                    {lot.migrated && (
+                                      <span className="rounded-full border border-[#d8a47f]/35 px-1.5 py-0.2 text-[9.5px] text-[#d8a47f]">
+                                        Kaufdatum prüfen
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="yc-privacy-masked text-[10.5px] text-[#efe7dd]/50">
+                                    {lot.missingCostBasis || lot.costBasisEur === null
+                                      ? 'Einstand fehlt (kein Scheingewinn)'
+                                      : `Einstand ${formatEuroExact(lot.costBasisEur)} · Wert ${formatEuroExact(lot.marketValueEur)}`}
+                                    {' · '}
+                                    {lot.accountName}
+                                  </p>
+                                </div>
+                                <strong
+                                  className={`yc-privacy-masked shrink-0 text-xs ${
+                                    lot.unrealizedGainEur === null
+                                      ? 'text-[#d8a47f]'
+                                      : lot.unrealizedGainEur >= 0
+                                        ? STATUS_POSITIVE.text
+                                        : STATUS_CAUTION.text
+                                  }`}
+                                >
+                                  {lot.unrealizedGainEur === null
+                                    ? '–'
+                                    : formatSignedEuroExact(lot.unrealizedGainEur)}
+                                </strong>
+                              </div>
+                            ))}
+                          </div>
+                        </>
+                      )}
+                    </div>
+
+                    {/* 3. Separat: Edelmetall-ETCs / Krypto-ETPs mit ISIN */}
+                    {section23Depot.hasEtcReviewItems && (
+                      <div className="rounded-xl border border-[#d8a47f]/35 bg-[#d8a47f]/[0.06] p-3 space-y-2">
+                        <p className="text-[11px] font-semibold text-[#e5be9d]">
+                          Separater Einzelfall-Hinweis (mit ISIN · nicht im §-23-Topf addiert)
+                        </p>
+                        <p className="text-[10.5px] text-[#efe7dd]/70 leading-relaxed">
+                          Einzelfall / Auslieferungsanspruch prüfen — §&nbsp;23 EStG, keine Steuerberatung.
+                        </p>
+                        {section23Depot.etcReviewOpenLots.map((etc) => (
+                          <div
+                            key={etc.lotId}
+                            className="flex flex-wrap items-center justify-between gap-2 text-[11px] border-t border-white/[0.06] pt-1.5"
+                          >
+                            <span className="text-[#efe7dd]">
+                              <strong>{etc.assetName}</strong>{' '}
+                              <span className="text-[#efe7dd]/55">
+                                ({etc.isin}) · {formatIsoDateDE(etc.purchaseDate)}
+                              </span>
+                            </span>
+                            <span className="yc-privacy-masked text-[#efe7dd]/80 tabular-nums">
+                              {etc.unrealizedGainEur === null
+                                ? 'Einstand fehlt'
+                                : `G/V ${formatSignedEuroExact(etc.unrealizedGainEur)}`}
+                            </span>
+                          </div>
+                        ))}
+                        {section23Depot.etcReviewRealizedSlices.map((sl, i) => (
+                          <div
+                            key={`${sl.txId}-etc-${i}`}
+                            className="flex flex-wrap items-center justify-between gap-2 text-[11px] border-t border-white/[0.06] pt-1.5"
+                          >
+                            <span className="text-[#efe7dd]">
+                              <strong>{sl.assetName}</strong>{' '}
+                              <span className="text-[#efe7dd]/55">
+                                Verkauf {formatIsoDateDE(sl.saleDate)} ({sl.isin})
+                              </span>
+                            </span>
+                            <span className="yc-privacy-masked text-[#efe7dd]/80 tabular-nums">
+                              {sl.missingCostBasis
+                                ? 'Einstand fehlt'
+                                : `real. ${formatSignedEuroExact(sl.realizedGainPreTaxEur)}`}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <p className="text-[10.5px] leading-relaxed text-[#efe7dd]/55 border-t border-white/[0.06] pt-2">
+                      Unverbindliche Modellrechnung — keine Steuerberatung (sonstige private Veräußerungsgeschäfte, Staking-/Lending-Fristverlängerungen, Kirchensteuer und individueller Steuersatz bleiben unberücksichtigt).
+                    </p>
+                  </div>
+                )}
+              </div>
+            ) : (
+            <>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
               {/* Kaufdatum */}
               <div className="space-y-1.5">
@@ -2050,7 +2531,6 @@ export const TaxRulesAndPotsCard: React.FC<TaxRulesAndPotsCardProps> = ({
                 </div>
               </div>
             </div>
-          </div>
 
           {/* Krypto-Ergebnis & Freigrenze-Warnung */}
           <div className={`${SURFACE_DATA} p-4 space-y-3 tabular-nums`}>
@@ -2151,8 +2631,11 @@ export const TaxRulesAndPotsCard: React.FC<TaxRulesAndPotsCardProps> = ({
               Staking-Rewards: <strong>unter 256&nbsp;€ steuerfrei · ab genau 256&nbsp;€ voll steuerpflichtig</strong> (Haltefrist für Zahlungs-Token bleibt 1&nbsp;Jahr laut BMF-Schreiben 06.03.2025). Hinweis: <strong>Krypto-Plattformen erfassen Daten ab 2026 (erste automatische DAC8-Meldung ans BZSt bis 31.07.2027)</strong>; mögliche Gesetzesänderungen zur Haltefrist bitte beobachten. Verluste nach &gt;&nbsp;1&nbsp;Jahr sind <strong>nicht</strong> steuerlich verrechenbar!
             </p>
           </div>
+            </>
+            )}
           </div>
         </div>
+      </div>
       </div>
 
       {/* ======================== 3C. NEUE KARTE: AUSLANDS-DIVIDENDEN & QUELLENSTEUER ======================== */}

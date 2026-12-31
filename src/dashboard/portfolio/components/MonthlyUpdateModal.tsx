@@ -31,7 +31,8 @@ export interface MonthlyUpdateModalProps {
   onClose: () => void;
   onApplyUpdates: (
     updatedPositions: PortfolioPosition[],
-    recordSnapshot: boolean
+    recordSnapshot: boolean,
+    adoptedBuyInIds?: string[]
   ) => void;
 }
 
@@ -176,6 +177,10 @@ export const MonthlyUpdateModal: React.FC<MonthlyUpdateModalProps> = ({
           ...nextBuyPatch,
           currentPrice: parsed,
           previousPrice: priceChanged ? oldPrice : pos.previousPrice,
+          previousPriceCurrency: priceChanged
+            ? pos.priceCurrency
+            : pos.previousPriceCurrency,
+          previousUnits: priceChanged ? pos.units : pos.previousUnits,
           previousUpdatedAt: priceChanged
             ? pos.lastUpdatedAt
             : pos.previousUpdatedAt,
@@ -235,7 +240,10 @@ export const MonthlyUpdateModal: React.FC<MonthlyUpdateModalProps> = ({
   }, [positions, previewPositions, fxUsdToEur]);
 
   const handleApply = () => {
-    onApplyUpdates(previewPositions, recordSnapshot);
+    const adoptedBuyInIds = positions
+      .filter((p) => !positionHasBuyIn(p) && Boolean(adoptOldAsBuyIn[p.id]))
+      .map((p) => p.id);
+    onApplyUpdates(previewPositions, recordSnapshot, adoptedBuyInIds);
     onClose();
   };
 

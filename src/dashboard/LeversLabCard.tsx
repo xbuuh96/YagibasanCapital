@@ -233,7 +233,7 @@ const buildBucketBaselines = (
   };
 
   for (const it of wealthItems) {
-    if (it.group === 'schuld') continue;
+    if (it.group === 'schuld' || it.group === 'immobilie') continue;
     const grp = migrateLegacyWealthGroup(it.group) as PositiveWealthGroup;
     const amt = Math.max(0, it.amount || 0);
     const rate = Number.isFinite(it.expectedReturn) ? it.expectedReturn : 0;
@@ -1507,10 +1507,17 @@ export const LeversLabCard: React.FC<LeversLabCardProps> = ({
                 key={`m-${row.id}`}
                 className={isWinner ? 'bg-[#7ab093]/[0.07]' : isOpen ? 'bg-[#151211]' : ''}
               >
-                <button
-                  type="button"
+                <div
+                  role="button"
+                  tabIndex={0}
                   aria-expanded={isOpen}
                   onClick={() => setOpenLeverId(isOpen ? null : row.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setOpenLeverId(isOpen ? null : row.id);
+                    }
+                  }}
                   className="w-full px-2.5 sm:px-3 py-2.5 text-left cursor-pointer space-y-1.5"
                 >
                   <div className="flex items-center justify-between gap-1.5 sm:gap-2">
@@ -1527,7 +1534,11 @@ export const LeversLabCard: React.FC<LeversLabCardProps> = ({
                       <span className="truncate text-[11.5px] sm:text-[12px] font-semibold text-[#efe7dd]">
                         {row.shortLabel}
                       </span>
-                      <span className="shrink-0" onClick={(e) => e.stopPropagation()}>
+                      <span
+                        className="shrink-0"
+                        onClick={(e) => e.stopPropagation()}
+                        onKeyDown={(e) => e.stopPropagation()}
+                      >
                         <InfoTooltip title={row.tooltipTitle} text={row.tooltipText} />
                       </span>
                     </div>
@@ -1561,7 +1572,7 @@ export const LeversLabCard: React.FC<LeversLabCardProps> = ({
                       style={{ width: `${barWidthPct}%` }}
                     />
                   </div>
-                </button>
+                </div>
 
                 {isOpen && (
                   <div className="border-t border-white/[0.07] bg-[#0c0b0b]/80 px-3 py-2.5 text-[11.5px] space-y-2">
@@ -1620,10 +1631,17 @@ export const LeversLabCard: React.FC<LeversLabCardProps> = ({
                       : 'border-white/[0.08] bg-[#100f0f] hover:border-[#e0937a]/30'
                 }`}
               >
-                <button
-                  type="button"
+                <div
+                  role="button"
+                  tabIndex={0}
                   aria-expanded={isOpen}
                   onClick={() => setOpenLeverId(isOpen ? null : row.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setOpenLeverId(isOpen ? null : row.id);
+                    }
+                  }}
                   className="w-full p-3 sm:p-3.5 text-left cursor-pointer"
                 >
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
@@ -1640,7 +1658,13 @@ export const LeversLabCard: React.FC<LeversLabCardProps> = ({
                       <span className="wb-print-ink text-xs sm:text-sm font-semibold text-[#efe7dd]">
                         {row.label}
                       </span>
-                      <InfoTooltip title={row.tooltipTitle} text={row.tooltipText} />
+                      <span
+                        className="shrink-0"
+                        onClick={(e) => e.stopPropagation()}
+                        onKeyDown={(e) => e.stopPropagation()}
+                      >
+                        <InfoTooltip title={row.tooltipTitle} text={row.tooltipText} />
+                      </span>
                       {isWinner && (
                         <span
                           className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider whitespace-nowrap ${STATUS_POSITIVE.pill}`}
@@ -1693,7 +1717,7 @@ export const LeversLabCard: React.FC<LeversLabCardProps> = ({
                   <p className="mt-1.5 text-[11px] text-[#efe7dd]/60 leading-snug">
                     {row.subtitle}
                   </p>
-                </button>
+                </div>
 
                 {/* Aufklappbarer Detail-Drawer */}
                 {isOpen && (

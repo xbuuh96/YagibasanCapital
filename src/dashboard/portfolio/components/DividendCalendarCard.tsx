@@ -18,6 +18,7 @@ import {
   SURFACE_RULE,
 } from '../../dashboardTheme';
 import { getCatalogAssetById } from '../catalog';
+import { collectActualDividendsByYearMonth } from '../portfolioLedger';
 import { aggregatePortfolio, calcPositionMetrics } from '../portfolioMath';
 import type { CatalogAsset, PortfolioPosition, PortfolioState } from '../types';
 import { AssetLogoBadge, buildPositionLogoInput } from './AssetLogoBadge';
@@ -141,6 +142,10 @@ interface MonthPayerItem {
   yieldPct: number;
   color: string;
   orderIdx: number;
+  isActual?: boolean;
+  withholdingTaxEur?: number;
+  domesticTaxEur?: number;
+  netAmountEuro?: number;
 }
 
 export const DividendCalendarCard: React.FC<DividendCalendarCardProps> = ({
@@ -179,7 +184,31 @@ export const DividendCalendarCard: React.FC<DividendCalendarCardProps> = ({
   const viewAgg = useMemo(() => aggregatePortfolio(viewState), [viewState]);
 
   const calendarData = useMemo(() => {
+    const currentYear = new Date().getFullYear();
+    const accountPosIds = new Set(activePositions.map((p) => p.id));
+    // Strikter YYYY-MM-Abgleich — keine jahresübergreifende Überschreibung!
+    const actualByKey = collectActualDividendsByYearMonth(
+      portfolioState.transactions ?? [],
+      accountPosIds,
+      currentYear
+    );
+
     const monthlyTotals = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    const monthlyHasActual = Array.from({ length: 12 }, () => false);
+    let ytdActualGrossEur = 0;
+    let ytdActualWithholdingEur = 0;
+    let ytdActualDomesticTaxEur = 0;
+    let ytdActualNetEur = 0;
+    let ytdActualCount = 0;
+
+    for (const entry of Array.from(actualByKey.values())) {
+      ytdActualGrossEur += entry.grossEur;
+      ytdActualWithholdingEur += entry.withholdingTaxEur;
+      ytdActualDomesticTaxEur += entry.domesticTaxEur;
+      ytdActualNetEur += entry.netEur;
+      ytdActualCount += entry.count;
+    }
+
     const rawPayingEntries: {
       pos: PortfolioPosition;
       asset?: CatalogAsset;
@@ -195,11 +224,40 @@ export const DividendCalendarCard: React.FC<DividendCalendarCardProps> = ({
 
     for (const pos of activePositions) {
       const asset = getCatalogAssetById(pos.catalogId);
-      const m = calcPositionMetrics(pos, asset, portfolioState.fxUsdToEur);
+      const m = calcPositionMetrics(
+        pos,
+        asset,
+        portfolioState.fxUsdToEur,
+        portfolioState.transactions
+      );
       if (m.hasKnownCostBasis) {
         hasKnownCostInView = true;
       }
-      if (m.marketValueEuro <= 0 || m.expectedAnnualDividendEuro <= 0) continue;
+
+      // Prüfe, ob diese (ggf. bereits geschlossene!) Position im laufenden Jahr echte Ist-Dividenden hat
+      let actualSumForPos = 0;
+      const mergedSchedule = [...m.dividendMonthlySchedule];
+      let posHasActual = false;
+      for (let idx = 0; idx < 12; idx += 1) {
+        const ym = `${currentYear}-${String(idx + 1).padStart(2, '0')}`;
+        const act = actualByKey.get(`${pos.id}|${ym}`);
+        if (act) {
+          mergedSchedule[idx] = act.grossEur;
+          actualSumForPos += act.grossEur;
+          posHasActual = true;
+          monthlyHasActual[idx] = true;
+        } else if (pos.isClosed) {
+          mergedSchedule[idx] = 0;
+        }
+      }
+
+      const annualEuro = posHasActual
+        ? mergedSchedule.reduce((s, v) => s + v, 0)
+        : m.expectedAnnualDividendEuro;
+
+      if (annualEuro <= 0.01 && (m.marketValueEuro <= 0 || m.expectedAnnualDividendEuro <= 0)) {
+        continue;
+      }
 
       const title =
         asset?.shortName ?? pos.customName ?? asset?.name ?? 'Position';
@@ -216,9 +274,9 @@ export const DividendCalendarCard: React.FC<DividendCalendarCardProps> = ({
         asset,
         title,
         ticker,
-        annualEuro: m.expectedAnnualDividendEuro,
+        annualEuro: annualEuro > 0 ? annualEuro : actualSumForPos,
         yieldPct: m.effectiveDividendYieldPct,
-        schedule: m.dividendMonthlySchedule,
+        schedule: mergedSchedule,
         isUsWithholding,
       });
     }
@@ -256,6 +314,8 @@ export const DividendCalendarCard: React.FC<DividendCalendarCardProps> = ({
       for (let idx = 0; idx < 12; idx += 1) {
         const amt = entry.schedule[idx];
         if (amt > 0.01) {
+          const ym = `${currentYear}-${String(idx + 1).padStart(2, '0')}`;
+          const act = actualByKey.get(`${entry.pos.id}|${ym}`);
           monthlyTotals[idx] += amt;
           payersByMonth[idx].push({
             position: entry.pos,
@@ -266,6 +326,14 @@ export const DividendCalendarCard: React.FC<DividendCalendarCardProps> = ({
             yieldPct: entry.yieldPct,
             color,
             orderIdx,
+            ...(act
+              ? {
+                  isActual: true,
+                  withholdingTaxEur: act.withholdingTaxEur,
+                  domesticTaxEur: act.domesticTaxEur,
+                  netAmountEuro: act.netEur,
+                }
+              : {}),
           });
         }
       }
@@ -293,7 +361,9 @@ export const DividendCalendarCard: React.FC<DividendCalendarCardProps> = ({
     );
 
     return {
+      currentYear,
       monthlyTotals,
+      monthlyHasActual,
       payersByMonth,
       allPayers,
       annualTotal,
@@ -301,8 +371,13 @@ export const DividendCalendarCard: React.FC<DividendCalendarCardProps> = ({
       nowMonthIdx,
       hasUsDividendPayer,
       hasKnownCostInView,
+      ytdActualGrossEur,
+      ytdActualWithholdingEur,
+      ytdActualDomesticTaxEur,
+      ytdActualNetEur,
+      ytdActualCount,
     };
-  }, [activePositions, portfolioState.fxUsdToEur]);
+  }, [activePositions, portfolioState.fxUsdToEur, portfolioState.transactions]);
 
   // Getrennte Pin- & Hover-Zustände, damit der nächste Zahlungs-Monat (z. B. Dez) stabil vorselektiert bleibt
   const [pinnedMonthIdx, setPinnedMonthIdx] = useState<number | null>(null);
@@ -388,6 +463,10 @@ export const DividendCalendarCard: React.FC<DividendCalendarCardProps> = ({
               12-Monats-Ausschüttungskalender
               {accountLabel ? ` · ${accountLabel}` : ''}
             </h3>
+            <InfoTooltip
+              title="12-Monats-Dividendenkalender"
+              text="Schätzt deine monatlichen Brutto-Ausschüttungen anhand der typischen Zahlungsmonate und prüft, wie viel deines Freistellungsauftrags bereits genutzt wird."
+            />
             <span className="hidden lg:inline-flex rounded-full border border-[#e0937a]/30 bg-[#e0937a]/10 px-2.5 py-0.5 text-[10px] font-semibold text-[#e0937a]">
               ca.-Richtwerte (editierbar, vor Steuern &amp; Teilfreistellung)
             </span>
@@ -396,12 +475,8 @@ export const DividendCalendarCard: React.FC<DividendCalendarCardProps> = ({
             ca.-Richtwerte · vor Steuern
           </span>
           <p className="text-xs text-[#efe7dd]/65">
-            Gestapelte Verteilung deiner Brutto-Ausschüttungen nach Zahlern und
-            typischen Kalendermonaten – tippe auf einen Monat oder eine Legende
-            für Details.{' '}
-            <span className="lg:hidden text-[#efe7dd]/50">
-              (Editierbar, vor Teilfreistellung.)
-            </span>
+            Voraussichtliche Brutto-Ausschüttungen nach Zahlern und typischen
+            Monaten.
           </p>
         </div>
       </div>
@@ -417,7 +492,7 @@ export const DividendCalendarCard: React.FC<DividendCalendarCardProps> = ({
               text="Summe aller geschätzten Brutto-Dividenden und ETF-Ausschüttungen im gewählten Depot (unverbindlicher Richtwert vor Abgeltungsteuer, Quellensteuer und 30 % Aktien-ETF-Teilfreistellung)."
             />
           </span>
-          <p className="mt-1 font-serif-elegant text-[17px] sm:text-2xl font-bold text-[#e0937a] whitespace-nowrap">
+          <p className="yc-privacy-masked mt-1 font-serif-elegant text-[17px] sm:text-2xl font-bold text-[#e0937a] whitespace-nowrap">
             ca. {formatEuroDe(calendarData.annualTotal)}
           </p>
           <span className="text-[10.5px] sm:text-[11px] text-[#efe7dd]/55">
@@ -454,7 +529,7 @@ export const DividendCalendarCard: React.FC<DividendCalendarCardProps> = ({
           <span className="block text-[10px] sm:text-[10.5px] uppercase tracking-wider text-[#efe7dd]/55 leading-tight">
             Ø pro Monat
           </span>
-          <p className="mt-1 font-serif-elegant text-[17px] sm:text-2xl font-bold text-[#efe7dd] whitespace-nowrap">
+          <p className="yc-privacy-masked mt-1 font-serif-elegant text-[17px] sm:text-2xl font-bold text-[#efe7dd] whitespace-nowrap">
             ca. {formatEuroDe(monthlyAvgEuro)}
           </p>
           <span className="text-[10.5px] sm:text-[11px] text-[#efe7dd]/55">
@@ -464,14 +539,16 @@ export const DividendCalendarCard: React.FC<DividendCalendarCardProps> = ({
 
         <div className={`${SURFACE_DATA} p-3 sm:p-3.5`}>
           <span className="block text-[10px] sm:text-[10.5px] uppercase tracking-wider text-[#efe7dd]/55 leading-tight">
-            Nächster Monat
+            {calendarData.nextPayoutMonthIdx === calendarData.nowMonthIdx
+              ? 'Aktueller Monat'
+              : 'Nächster Monat'}
           </span>
           <p className="mt-1 font-serif-elegant text-[17px] sm:text-2xl font-bold text-[#efe7dd] truncate">
             {calendarData.nextPayoutMonthIdx !== null
               ? MONTH_FULL_NAMES_DE[calendarData.nextPayoutMonthIdx]
               : '– (nur Acc)'}
           </p>
-          <span className="text-[10.5px] sm:text-[11px] text-[#e0937a] whitespace-nowrap">
+          <span className="yc-privacy-masked text-[10.5px] sm:text-[11px] text-[#e0937a] whitespace-nowrap">
             {calendarData.nextPayoutMonthIdx !== null
               ? `ca. ${formatEuroDe(
                   calendarData.monthlyTotals[calendarData.nextPayoutMonthIdx]
@@ -732,12 +809,19 @@ export const DividendCalendarCard: React.FC<DividendCalendarCardProps> = ({
         {/* Monats-Detailbox */}
         <div className={`${SURFACE_RULE} p-3 sm:p-3.5 space-y-2.5`}>
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <strong className="text-[#efe7dd]">
-              {MONTH_FULL_NAMES_DE[effectiveSelectedMonth]} ·
-              Einzel-Ausschüttungen
-            </strong>
-            <span className="font-bold text-[#e0937a] whitespace-nowrap tabular-nums">
-              Gesamt: ca. {formatEuroDe(selectedMonthTotal)}
+            <div className="flex flex-wrap items-center gap-2">
+              <strong className="text-[#efe7dd]">
+                {MONTH_FULL_NAMES_DE[effectiveSelectedMonth]} {calendarData.currentYear} ·
+                Einzel-Ausschüttungen
+              </strong>
+              {calendarData.ytdActualCount > 0 && (
+                <span className="yc-privacy-masked text-[10.5px] text-[#6fb896] tabular-nums">
+                  Ist {calendarData.currentYear}: Brutto {formatEuroDe(calendarData.ytdActualGrossEur, 2)} · Netto {formatEuroDe(calendarData.ytdActualNetEur, 2)}
+                </span>
+              )}
+            </div>
+            <span className="yc-privacy-masked font-bold text-[#e0937a] whitespace-nowrap tabular-nums">
+              Gesamt: {calendarData.monthlyHasActual[effectiveSelectedMonth] ? '' : 'ca. '}{formatEuroDe(selectedMonthTotal, calendarData.monthlyHasActual[effectiveSelectedMonth] ? 2 : 0)}
             </span>
           </div>
 
@@ -780,19 +864,55 @@ export const DividendCalendarCard: React.FC<DividendCalendarCardProps> = ({
                           · {payer.title}
                         </span>
                       </div>
-                      <strong className="shrink-0 whitespace-nowrap text-[#e0937a] tabular-nums">
-                        ca. {formatEuroDe(payer.amountEuro)}
+                      <strong className="yc-privacy-masked shrink-0 whitespace-nowrap text-[#e0937a] tabular-nums">
+                        {payer.isActual ? '' : 'ca. '}
+                        {formatEuroDe(payer.amountEuro, payer.isActual ? 2 : 0)}
                       </strong>
                     </div>
-                    <p className="lg:hidden pl-11 text-[11px] text-[#efe7dd]/55 leading-snug tabular-nums">
-                      <span className="text-[#efe7dd]/65">{payer.title}</span>{' '}
-                      · ca. {formatPctDe(payer.yieldPct, 2, 2)} ·{' '}
-                      {formatPctDe(shareOfMonthPct, 0, 0)} vom Monat
-                    </p>
-                    <p className="hidden lg:block pl-11 text-[10.5px] text-[#efe7dd]/55 whitespace-nowrap truncate tabular-nums">
-                      ca. {formatPctDe(payer.yieldPct, 2, 2)} ·{' '}
-                      {formatPctDe(shareOfMonthPct, 0, 0)} vom Monat
-                    </p>
+                    <div className="lg:hidden pl-11 flex flex-wrap items-center gap-1.5 text-[11px] text-[#efe7dd]/55 leading-snug tabular-nums">
+                      <span
+                        className={`rounded-full border px-1.5 py-0.2 text-[9px] font-semibold ${
+                          payer.isActual ? STATUS_POSITIVE.pill : STATUS_HINT.pill
+                        }`}
+                      >
+                        {payer.isActual ? 'Ist' : 'Prognose'}
+                      </span>
+                      <span className="text-[#efe7dd]/65">{payer.title}</span>
+                      {payer.isActual && typeof payer.netAmountEuro === 'number' ? (
+                        <span className="yc-privacy-masked">
+                          · Netto {formatEuroDe(payer.netAmountEuro, 2)}
+                        </span>
+                      ) : (
+                        <span>
+                          · ca. {formatPctDe(payer.yieldPct, 2, 2)} · {formatPctDe(shareOfMonthPct, 0, 0)}
+                        </span>
+                      )}
+                    </div>
+                    <div className="hidden lg:flex items-center gap-1.5 pl-11 text-[10.5px] text-[#efe7dd]/55 whitespace-nowrap truncate tabular-nums">
+                      <span
+                        className={`rounded-full border px-1.5 py-0.2 text-[9px] font-semibold ${
+                          payer.isActual ? STATUS_POSITIVE.pill : STATUS_HINT.pill
+                        }`}
+                      >
+                        {payer.isActual ? 'Ist' : 'Prognose'}
+                      </span>
+                      {payer.isActual && typeof payer.netAmountEuro === 'number' ? (
+                        <span className="yc-privacy-masked">
+                          Netto {formatEuroDe(payer.netAmountEuro, 2)}
+                          {(payer.withholdingTaxEur ?? 0) > 0
+                            ? ` · QSt ${formatEuroDe(payer.withholdingTaxEur!, 2)}`
+                            : ''}
+                          {(payer.domesticTaxEur ?? 0) > 0
+                            ? ` · KapESt ${formatEuroDe(payer.domesticTaxEur!, 2)}`
+                            : ''}
+                        </span>
+                      ) : (
+                        <span>
+                          ca. {formatPctDe(payer.yieldPct, 2, 2)} ·{' '}
+                          {formatPctDe(shareOfMonthPct, 0, 0)} vom Monat
+                        </span>
+                      )}
+                    </div>
                   </div>
                 );
               })}
@@ -929,7 +1049,7 @@ export const DividendCalendarCard: React.FC<DividendCalendarCardProps> = ({
         </div>
       )}
 
-      {/* 5) Sparer-Pauschbetrag-Check (live mit Basisdaten & Tab 10) */}
+      {/* 5) Sparer-Pauschbetrag-Check (live mit Basisdaten & Tab 11) */}
       <div
         className={`rounded-xl border p-4 space-y-2.5 tabular-nums ${
           fsaRemainingEuro < 0
@@ -945,7 +1065,7 @@ export const DividendCalendarCard: React.FC<DividendCalendarCardProps> = ({
             </span>
             <InfoTooltip
               title="Sparer-Pauschbetrag-Auslastung (vor Teilfreistellung)"
-              text="Vergleicht deine geschätzten Jahres-Ausschüttungen (Gesamtdepot) plus deine geschätzten Tagesgeld-/Reservezinsen (exakt nach hinterlegtem Zinssatz je Position) mit deinem Freistellungsauftrag (1.000 € ledig / 2.000 € verheiratet). Bei Aktien-ETFs bleiben 30 % steuerfrei (Teilfreistellung, Details in Tab 10)."
+              text="Vergleicht deine geschätzten Jahres-Ausschüttungen (Gesamtdepot) plus deine geschätzten Tagesgeld-/Reservezinsen (exakt nach hinterlegtem Zinssatz je Position) mit deinem Freistellungsauftrag (1.000 € ledig / 2.000 € verheiratet). Bei Aktien-ETFs bleiben 30 % steuerfrei (Teilfreistellung, Details in Tab 11)."
             />
           </span>
 
@@ -1002,7 +1122,7 @@ export const DividendCalendarCard: React.FC<DividendCalendarCardProps> = ({
               onClick={onNavigateToSteuern}
               className="wb-no-print inline-flex min-h-[44px] sm:min-h-[32px] items-center gap-1 text-xs font-semibold text-[#e0937a] hover:text-[#efe7dd] transition cursor-pointer bg-transparent border-0"
             >
-              <span>Vorabpauschale &amp; FSA in Tab 10 planen</span>
+              <span>Vorabpauschale &amp; FSA in Tab 11 planen</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           )}

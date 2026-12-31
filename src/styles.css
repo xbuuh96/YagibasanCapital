@@ -1,6 +1,9 @@
 /* Globale Quiet-Luxury-Scrollbars (dunkles Espresso & gebürstetes Kupfer) */
-html {
-  scrollbar-gutter: stable;
+html,
+body {
+  background-color: #0e0c0b;
+  color-scheme: dark;
+  scrollbar-gutter: auto;
 }
 
 @media screen {
@@ -8,20 +11,20 @@ html {
   body,
   * {
     scrollbar-width: thin;
-    scrollbar-color: #6b4c3f #14110f;
+    scrollbar-color: #3b2f2a #110e0d;
   }
 
   *::-webkit-scrollbar {
-    width: 5px;
-    height: 5px;
+    width: 6px;
+    height: 6px;
   }
 
   *::-webkit-scrollbar-track {
-    background: #14110f;
+    background: #110e0d;
   }
 
   *::-webkit-scrollbar-thumb {
-    background: #5a4238;
+    background: #3b2f2a;
     border-radius: 9999px;
   }
 
@@ -36,11 +39,90 @@ html {
   }
 
   *::-webkit-scrollbar-corner {
-    background: transparent;
+    background: #0e0c0b;
   }
+}
+
+.yc-no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.yc-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Native number-input spinner arrows ausblenden (z. B. schmale mobile Felder) */
+.yc-no-spinner {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.yc-no-spinner::-webkit-outer-spin-button,
+.yc-no-spinner::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 /* Native select Fallback: dunkle System-Popups, falls je ein Sonder-Select verbleibt */
 select {
   color-scheme: dark;
+}
+
+/* Privatsphäre-Modus: maskiert persönliche Euro-Beträge & Vermögenssummen */
+html[data-privacy='true'] .yc-privacy-masked {
+  filter: blur(7px);
+  user-select: none;
+  pointer-events: none;
+  transition: filter 160ms ease;
+}
+
+.yc-privacy-masked {
+  transition: filter 160ms ease;
+}
+
+/* Ruhige Bereichs- & Sub-Tab-Übergänge */
+@keyframes ycTabFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.yc-tab-enter {
+  animation: ycTabFadeIn 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes ycSkeletonPulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+.yc-skeleton {
+  background-color: rgba(255, 255, 255, 0.06);
+  animation: ycSkeletonPulse 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yc-privacy-masked,
+  html[data-privacy='true'] .yc-privacy-masked {
+    transition: none !important;
+  }
+
+  .yc-tab-enter {
+    animation: none !important;
+  }
+
+  .yc-skeleton {
+    animation: none !important;
+  }
 }

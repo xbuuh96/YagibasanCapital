@@ -67,10 +67,17 @@ export function formatSignedPctDe(value: number, decimals = 1): string {
 
 export function formatPriceWithCurrency(
   value: number | undefined,
-  currency: 'EUR' | 'USD' | 'CHF'
+  currency: 'EUR' | 'USD' | 'CHF' | 'GBP'
 ): string {
   if (typeof value !== 'number' || !Number.isFinite(value)) return '–';
-  const symbol = currency === 'USD' ? '$' : currency === 'CHF' ? 'CHF' : '€';
+  const symbol =
+    currency === 'USD'
+      ? '$'
+      : currency === 'CHF'
+        ? 'CHF'
+        : currency === 'GBP'
+          ? '£'
+          : '€';
   const formatted = new Intl.NumberFormat('de-DE', {
     minimumFractionDigits: 2,
     maximumFractionDigits: value < 1 && value > 0 ? 4 : 2,
@@ -94,13 +101,18 @@ export function formatIsoDateDe(iso: string | null | undefined): string {
 }
 
 /**
- * Parst deutsche und internationale Dezimalzahlen flexibel ("68,92", "68.92", "1.250,50").
+ * Parst deutsche und internationale Dezimalzahlen flexibel:
+ * "68,92" -> 68.92, "68.92" -> 68.92, "1.250" -> 1250,
+ * "1.250,50" -> 1250.5, "1.250.000" -> 1250000, "12.5" -> 12.5, "0.125" -> 0.125.
  */
 export function parseFlexibleDecimal(raw: string): number | undefined {
-  const trimmed = raw.trim().replace(/\s+/g, '');
-  if (!trimmed) return undefined;
-  const sign = trimmed.startsWith('-') || trimmed.startsWith(MINUS) ? -1 : 1;
-  const unsigned = trimmed.replace(/^[-+\u2212]/, '');
+  const cleaned = raw
+    .trim()
+    .replace(/[\s\u00a0]+/g, '')
+    .replace(/(?:€|\$|£|%|CHF|EUR|USD|GBP)$/i, '');
+  if (!cleaned) return undefined;
+  const sign = cleaned.startsWith('-') || cleaned.startsWith(MINUS) ? -1 : 1;
+  const unsigned = cleaned.replace(/^[-+\u2212]/, '');
   if (!unsigned) return undefined;
 
   let normalized = unsigned;
@@ -109,14 +121,28 @@ export function parseFlexibleDecimal(raw: string): number | undefined {
 
   if (lastComma >= 0 && lastDot >= 0) {
     if (lastComma > lastDot) {
+      // Deutsches Format: 1.250,50 / 1.250.000,75
       normalized = unsigned.replace(/\./g, '').replace(',', '.');
     } else {
+      // Englisches Format: 1,250.50 / 1,250,000.75
       normalized = unsigned.replace(/,/g, '');
     }
   } else if (lastComma >= 0) {
-    normalized = unsigned.replace(/\./g, '').replace(',', '.');
-  } else {
-    normalized = unsigned;
+    if (/^\d{1,3}(,\d{3}){2,}$/.test(unsigned)) {
+      normalized = unsigned.replace(/,/g, '');
+    } else {
+      normalized = unsigned.replace(',', '.');
+    }
+  } else if (lastDot >= 0) {
+    // Mehrfache deutsche Tausendertrennzeichen: 1.250.000 -> 1250000
+    if (/^\d{1,3}(\.\d{3}){2,}$/.test(unsigned)) {
+      normalized = unsigned.replace(/\./g, '');
+    } else if (/^[1-9]\d{0,2}\.\d{3}$/.test(unsigned)) {
+      // Einzelner deutscher Tausenderpunkt ohne Komma: 1.250 -> 1250 (nicht 0.125 / 12.5!)
+      normalized = unsigned.replace(/\./g, '');
+    } else {
+      normalized = unsigned;
+    }
   }
 
   const parsed = Number(normalized);

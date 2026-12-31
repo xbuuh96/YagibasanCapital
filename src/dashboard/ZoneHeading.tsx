@@ -14,7 +14,7 @@ export interface ZoneHeaderProps {
 }
 
 /**
- * Einheitliche Quiet-Luxury-Zonen-Überschrift über alle 12 Tabs (Desktop & Mobile):
+ * Einheitliche Quiet-Luxury-Zonen-Überschrift über alle 13 Tabs (Desktop & Mobile):
  * Kupfer-Nummer (`#e0937a`) + dezenter Trenner + Champagner-Creme-Titel + auslaufende Kupfer-Haarlinie.
  */
 export const ZoneHeader: React.FC<ZoneHeaderProps> = ({

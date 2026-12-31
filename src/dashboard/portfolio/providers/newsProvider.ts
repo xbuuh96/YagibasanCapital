@@ -147,12 +147,22 @@ export function getAssetNewsAndEvents(
   const isEtf = asset.kind === 'etf_ucits' || asset.kind === 'etf_us';
   const isStock = asset.kind === 'stock_us' || asset.kind === 'stock_eu';
 
-  if (isEtf && asset.isin) {
-    links.push({
-      label: 'justETF-Profil',
-      url: `https://www.justetf.com/de/etf-profile.html?isin=${encodeURIComponent(asset.isin)}`,
-      category: 'etf',
-    });
+  if (isEtf) {
+    if (asset.isin) {
+      links.push({
+        label: 'extraETF-Profil',
+        url: `https://extraetf.com/de/etf-profile/${encodeURIComponent(asset.isin)}`,
+        category: 'etf',
+      });
+    } else if (asset.ticker || asset.shortName || asset.name) {
+      links.push({
+        label: 'extraETF-Suche',
+        url: `https://extraetf.com/de/etf-search?query=${encodeURIComponent(
+          (asset.ticker || asset.shortName || asset.name).trim()
+        )}`,
+        category: 'etf',
+      });
+    }
   }
 
   const finanzenQuery = (asset.isin || asset.ticker || asset.shortName).trim();

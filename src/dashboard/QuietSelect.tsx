@@ -8,6 +8,8 @@ export interface QuietSelectOption {
   label: string;
   sublabel?: string;
   disabled?: boolean;
+  separatorBefore?: boolean;
+  accent?: boolean;
 }
 
 export interface QuietSelectProps {
@@ -275,42 +277,51 @@ export const QuietSelect: React.FC<QuietSelectProps> = ({
           const isSelected = opt.value === value;
           const isHighlighted = !mobileLayout && idx === highlightedIdx;
           return (
-            <button
-              key={opt.value}
-              type="button"
-              role="option"
-              aria-selected={isSelected}
-              data-selected={isSelected ? 'true' : 'false'}
-              data-idx={idx}
-              disabled={opt.disabled}
-              onMouseEnter={() => {
-                if (!mobileLayout) setHighlightedIdx(idx);
-              }}
-              onClick={() => handleSelect(opt)}
-              className={`w-full rounded-xl px-3 flex items-center justify-between gap-3 text-left transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
-                mobileLayout ? 'min-h-[48px] py-2.5 text-[14px]' : 'min-h-[38px] py-2 text-[13px]'
-              } ${
-                isSelected
-                  ? 'bg-[#e0937a]/[0.14] text-[#e0937a] font-semibold'
-                  : isHighlighted
-                    ? 'bg-white/[0.06] text-[#f4ede3]'
-                    : 'text-[#f4ede3]/90 hover:bg-white/[0.05]'
-              }`}
-            >
-              <span className="min-w-0 flex-1">
-                <span className="block truncate leading-snug">{opt.label}</span>
-                {opt.sublabel && (
-                  <span
-                    className={`mt-0.5 block truncate text-[11px] leading-tight ${
-                      isSelected ? 'text-[#e0937a]/80 font-normal' : 'text-[#efe7dd]/50'
-                    }`}
-                  >
-                    {opt.sublabel}
-                  </span>
-                )}
-              </span>
-              {isSelected && <Check className="h-4 w-4 shrink-0 text-[#e0937a]" />}
-            </button>
+            <React.Fragment key={opt.value}>
+              {opt.separatorBefore && (
+                <div
+                  aria-hidden="true"
+                  className="my-1 border-t border-white/[0.08]"
+                />
+              )}
+              <button
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                data-selected={isSelected ? 'true' : 'false'}
+                data-idx={idx}
+                disabled={opt.disabled}
+                onMouseEnter={() => {
+                  if (!mobileLayout) setHighlightedIdx(idx);
+                }}
+                onClick={() => handleSelect(opt)}
+                className={`w-full rounded-xl px-3 flex items-center justify-between gap-3 text-left transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
+                  mobileLayout ? 'min-h-[48px] py-2.5 text-[14px]' : 'min-h-[38px] py-2 text-[13px]'
+                } ${
+                  opt.accent
+                    ? 'text-[#e0937a] font-semibold hover:bg-[#e0937a]/[0.10]'
+                    : isSelected
+                      ? 'bg-[#e0937a]/[0.14] text-[#e0937a] font-semibold'
+                      : isHighlighted
+                        ? 'bg-white/[0.06] text-[#f4ede3]'
+                        : 'text-[#f4ede3]/90 hover:bg-white/[0.05]'
+                }`}
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate leading-snug">{opt.label}</span>
+                  {opt.sublabel && (
+                    <span
+                      className={`mt-0.5 block truncate text-[11px] leading-tight ${
+                        isSelected ? 'text-[#e0937a]/80 font-normal' : 'text-[#efe7dd]/50'
+                      }`}
+                    >
+                      {opt.sublabel}
+                    </span>
+                  )}
+                </span>
+                {isSelected && !opt.accent && <Check className="h-4 w-4 shrink-0 text-[#e0937a]" />}
+              </button>
+            </React.Fragment>
           );
         })
       )}

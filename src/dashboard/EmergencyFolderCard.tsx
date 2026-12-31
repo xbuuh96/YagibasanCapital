@@ -776,7 +776,11 @@ export const EmergencyFolderCard: React.FC<EmergencyFolderCardProps> = ({
                       </span>
                     </div>
                     {!isExpanded && (
-                      <p className="mt-0.5 text-[11.5px] leading-snug text-[#efe7dd]/55 tabular-nums">
+                      <p
+                        className={`mt-0.5 text-[11.5px] leading-snug text-[#efe7dd]/55 tabular-nums ${
+                          !summaryPreview && /€/.test(mobileContext) ? 'yc-privacy-masked' : ''
+                        }`}
+                      >
                         {summaryPreview || mobileContext}
                       </p>
                     )}
@@ -828,7 +832,7 @@ export const EmergencyFolderCard: React.FC<EmergencyFolderCardProps> = ({
                           {meta.label}
                         </span>
                         {fundamentBadge && (
-                          <span className="rounded-full border border-[#e0937a]/30 bg-[#e0937a]/10 px-2 py-0.5 text-[10px] font-semibold text-[#e0937a] tabular-nums">
+                          <span className="yc-privacy-masked rounded-full border border-[#e0937a]/30 bg-[#e0937a]/10 px-2 py-0.5 text-[10px] font-semibold text-[#e0937a] tabular-nums">
                             {fundamentBadge}
                           </span>
                         )}

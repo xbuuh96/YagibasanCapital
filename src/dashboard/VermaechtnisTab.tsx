@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronDown, ShieldCheck } from 'lucide-react';
 import { ZoneHeader } from './ZoneHeading';
+import type { PortfolioLatentTaxSummary } from './portfolio/portfolioLedger';
 import type { DashboardTabId } from './dashboardConfig';
 import {
   SURFACE_TOOL,
@@ -158,6 +159,9 @@ export interface VermaechtnisTabProps {
   fundamentAge?: number;
   fundamentTargetAge?: number;
   fundamentStartCapital: number;
+  fundamentTotalDebtsEuro?: number;
+  fundamentNonMortgageDebtsEuro?: number;
+  fundamentImmobilieEuro?: number;
   fundamentMonthlySavings: number;
   fundamentReturnPct: number;
   fundamentLiquidEuro: number;
@@ -165,6 +169,7 @@ export interface VermaechtnisTabProps {
   fundamentCryptoEuro: number;
   fundamentDebtsEuro: number;
   trackerRealGainSharePct?: number | null;
+  trackerLatentTaxSummary?: PortfolioLatentTaxSummary | null;
   onNavigateTab?: (tab: DashboardTabId) => void;
   onJumpToRegeln?: () => void;
 }
@@ -213,6 +218,9 @@ export const VermaechtnisTab: React.FC<VermaechtnisTabProps> = ({
   fundamentAge,
   fundamentTargetAge,
   fundamentStartCapital,
+  fundamentTotalDebtsEuro = 0,
+  fundamentNonMortgageDebtsEuro = 0,
+  fundamentImmobilieEuro = 0,
   fundamentMonthlySavings,
   fundamentReturnPct,
   fundamentLiquidEuro,
@@ -220,6 +228,7 @@ export const VermaechtnisTab: React.FC<VermaechtnisTabProps> = ({
   fundamentCryptoEuro,
   fundamentDebtsEuro,
   trackerRealGainSharePct = null,
+  trackerLatentTaxSummary = null,
   onNavigateTab,
   onJumpToRegeln,
 }) => {
@@ -521,7 +530,7 @@ export const VermaechtnisTab: React.FC<VermaechtnisTabProps> = ({
 
       <div className="hidden wb-print-section-title border-b border-[#d4ccc3] pb-2 mb-4">
         <h2 className="font-serif-elegant text-2xl font-bold text-[#1a1a1a]">
-          11 · Vermächtnis &amp; Werte
+          12 · Vermächtnis &amp; Werte
         </h2>
       </div>
 
@@ -604,13 +613,13 @@ export const VermaechtnisTab: React.FC<VermaechtnisTabProps> = ({
                       }`}
                     />
                   </div>
-                  <p className={`text-xs font-bold leading-snug tabular-nums ${tokens.text}`}>
+                  <p className={`yc-privacy-masked text-xs font-bold leading-snug tabular-nums ${tokens.text}`}>
                     {item.value}
                   </p>
                 </button>
 
                 {isOpen && (
-                  <div className="border-t border-white/[0.08] px-3 pb-3 pt-2.5 space-y-2 text-[11.5px] leading-relaxed text-[#efe7dd]/80">
+                  <div className="yc-privacy-masked border-t border-white/[0.08] px-3 pb-3 pt-2.5 space-y-2 text-[11.5px] leading-relaxed text-[#efe7dd]/80">
                     <p>{item.detail}</p>
                     {item.actionLabel && item.onAction && (
                       <button
@@ -659,6 +668,9 @@ export const VermaechtnisTab: React.FC<VermaechtnisTabProps> = ({
             onPatchExtraState({ legacyJuniorReturnMode: next })
           }
           fundamentStartCapital={fundamentStartCapital}
+          fundamentTotalDebtsEuro={fundamentTotalDebtsEuro}
+          fundamentNonMortgageDebtsEuro={fundamentNonMortgageDebtsEuro}
+          fundamentImmobilieEuro={fundamentImmobilieEuro}
           fundamentMonthlySavings={fundamentMonthlySavings}
           fundamentReturnPct={fundamentReturnPct}
           fundamentAge={fundamentAge}
@@ -729,6 +741,7 @@ export const VermaechtnisTab: React.FC<VermaechtnisTabProps> = ({
             assetGainSharePct={extraState.erbAssetGainSharePct}
             stage1EndNominal={stage1EndNominal}
             trackerRealGainSharePct={trackerRealGainSharePct}
+            trackerLatentTaxSummary={trackerLatentTaxSummary}
             onPatch={onPatchExtraState}
             onNavigateTab={onNavigateTab}
           />

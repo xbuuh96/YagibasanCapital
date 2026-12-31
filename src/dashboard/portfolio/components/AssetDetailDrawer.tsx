@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
+  BookOpen,
   Calendar,
   FileText,
   Layers,
@@ -28,9 +29,12 @@ import type {
   CatalogAsset,
   PortfolioAccount,
   PortfolioPosition,
+  PortfolioSavingsPlanTemplate,
   PortfolioState,
+  PortfolioTransaction,
 } from '../types';
 import { computePortfolioXRay } from '../xrayEngine';
+import { AssetLedgerTab } from './AssetLedgerTab';
 import { AssetLogoBadge, buildPositionLogoInput } from './AssetLogoBadge';
 import { SinglePositionNewsSection } from './PortfolioNewsCard';
 import {
@@ -45,7 +49,7 @@ import {
   formatUnitsDe,
 } from './portfolioFormatters';
 
-export type AssetDetailTabId = 'stammdaten' | 'xray' | 'news';
+export type AssetDetailTabId = 'stammdaten' | 'buchungen' | 'xray' | 'news';
 
 export interface AssetDetailDrawerProps {
   isOpen: boolean;
@@ -56,6 +60,12 @@ export interface AssetDetailDrawerProps {
   portfolioState?: PortfolioState;
   initialTab?: AssetDetailTabId;
   onUpdatePositionNote?: (positionId: string, nextNote: string) => void;
+  onApplyLedgerChange?: (nextState: {
+    transactions: PortfolioTransaction[];
+    positions?: PortfolioPosition[];
+    savingsPlans?: PortfolioSavingsPlanTemplate[];
+    toastMessage: string;
+  }) => void;
   onClose: () => void;
   onEditPosition: (position: PortfolioPosition) => void;
   onDeletePosition?: (position: PortfolioPosition) => void;
@@ -99,6 +109,7 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
   portfolioState,
   initialTab = 'stammdaten',
   onUpdatePositionNote,
+  onApplyLedgerChange,
   onClose,
   onEditPosition,
   onDeletePosition,
@@ -127,8 +138,13 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
 
   const metrics = useMemo(() => {
     if (!position) return null;
-    return calcPositionMetrics(position, asset, fxUsdToEur);
-  }, [position, asset, fxUsdToEur]);
+    return calcPositionMetrics(
+      position,
+      asset,
+      fxUsdToEur,
+      portfolioState?.transactions
+    );
+  }, [position, asset, fxUsdToEur, portfolioState?.transactions]);
 
   const newsAndEvents = useMemo(() => {
     if (!position) return null;
@@ -343,7 +359,7 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
           </button>
         </div>
 
-        {/* 3 klare interne Tabs */}
+        {/* 4 klare interne Tabs */}
         <div className="flex flex-wrap items-center gap-1.5 border-b border-white/10 bg-[#151312] px-4 py-2.5 sm:px-6">
           {(
             [
@@ -352,6 +368,15 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
                 label: 'Stammdaten',
                 Icon: FileText,
               },
+              ...(portfolioState && onApplyLedgerChange
+                ? [
+                    {
+                      id: 'buchungen' as const,
+                      label: 'Buchungen & Tranchen',
+                      Icon: BookOpen,
+                    },
+                  ]
+                : []),
               {
                 id: 'xray' as const,
                 label: 'Top-10 & X-Ray',
@@ -415,7 +440,7 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
                     <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#efe7dd]/55">
                       Deine Position {account ? `· ${account.name}` : ''}
                     </p>
-                    <p className="mt-1 font-serif-elegant text-2xl sm:text-3xl font-bold text-[#efe7dd] tabular-nums">
+                    <p className="yc-privacy-masked mt-1 font-serif-elegant text-2xl sm:text-3xl font-bold text-[#efe7dd] tabular-nums">
                       {formatEuroDe(metrics.marketValueEuro)}
                     </p>
                   </div>
@@ -423,7 +448,7 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
                     metrics.unrealizedGainEuro !== null &&
                     metrics.unrealizedGainPct !== null && (
                       <span
-                        className={`rounded-full border px-2.5 py-1 text-xs font-semibold tabular-nums ${
+                        className={`yc-privacy-masked rounded-full border px-2.5 py-1 text-xs font-semibold tabular-nums ${
                           metrics.unrealizedGainEuro >= 0
                             ? STATUS_POSITIVE.pill
                             : STATUS_CAUTION.pill
@@ -440,7 +465,7 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
                     <span className="block text-[10.5px] text-[#efe7dd]/55">
                       Bestand / Kurs
                     </span>
-                    <strong className="mt-0.5 block text-[#efe7dd]">
+                    <strong className="yc-privacy-masked mt-0.5 block text-[#efe7dd]">
                       {position.inputMode === 'units'
                         ? `${formatUnitsDe(
                             position.units
@@ -455,7 +480,7 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
                     <span className="block text-[10.5px] text-[#efe7dd]/55">
                       Einstand gesamt
                     </span>
-                    <strong className="mt-0.5 block text-[#efe7dd]">
+                    <strong className="yc-privacy-masked mt-0.5 block text-[#efe7dd]">
                       {metrics.costBasisEuro !== null
                         ? formatEuroDe(metrics.costBasisEuro)
                         : '–'}
@@ -470,7 +495,7 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
                     <span className="block text-[10.5px] text-[#efe7dd]/55">
                       Erw. Ausschüttung
                     </span>
-                    <strong className="mt-0.5 block text-[#e0937a]">
+                    <strong className="yc-privacy-masked mt-0.5 block text-[#e0937a]">
                       {metrics.expectedAnnualDividendEuro > 0
                         ? `ca. ${formatEuroDe(
                             metrics.expectedAnnualDividendEuro
@@ -617,7 +642,7 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
                       </strong>
                     </div>
                     <p className="mt-1 text-[11px] text-[#efe7dd]/60 leading-relaxed">
-                      Vorsichtige Langfrist-Annahme für Tab 06 (Projektion) —
+                      Vorsichtige Langfrist-Annahme für Tab 07 (Projektion) —
                       historische 1J-/5J-/10J-Kursrallyes werden bewusst niemals
                       automatisch fortgeschrieben.
                     </p>
@@ -656,9 +681,11 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
                             2
                           )}{' '}
                           (
-                          {formatEuroDe(
-                            depotLookThrough.matchedHolding.totalEuro
-                          )}
+                          <span className="yc-privacy-masked">
+                            {formatEuroDe(
+                              depotLookThrough.matchedHolding.totalEuro
+                            )}
+                          </span>
                           )
                         </strong>{' '}
                         — davon{' '}
@@ -680,11 +707,11 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
                   ) : (
                     <p className="text-xs text-[#efe7dd]/70 leading-relaxed">
                       Diese Position macht{' '}
-                      <strong className="text-[#efe7dd]">
+                      <strong className="yc-privacy-masked text-[#efe7dd]">
                         {formatEuroDe(metrics.marketValueEuro)}
                       </strong>{' '}
                       von insgesamt{' '}
-                      <strong className="text-[#efe7dd]">
+                      <strong className="yc-privacy-masked text-[#efe7dd]">
                         {formatEuroDe(depotLookThrough.totalDepotEuro)}
                       </strong>{' '}
                       in deinem Depot-Tracker aus.
@@ -727,7 +754,7 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
                             </span>
                             <span className="shrink-0 font-semibold text-[#efe7dd]/80">
                               ca. {formatPctDe(h.weightPct, 2, 2)}{' '}
-                              <span className="font-normal text-[#efe7dd]/50">
+                              <span className="yc-privacy-masked font-normal text-[#efe7dd]/50">
                                 ({formatEuroDe(lookThroughEuro)})
                               </span>
                             </span>
@@ -840,6 +867,17 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
                 </div>
               )}
             </div>
+          )}
+
+          {/* ================= TAB: BUCHUNGEN & TRANCHEN ================= */}
+          {activeTab === 'buchungen' && portfolioState && onApplyLedgerChange && (
+            <AssetLedgerTab
+              position={position}
+              asset={asset}
+              portfolioState={portfolioState}
+              accounts={portfolioState.accounts}
+              onApplyLedgerChange={onApplyLedgerChange}
+            />
           )}
 
           {/* ================= TAB 3: TERMINE & NEWS ================= */}

@@ -531,6 +531,7 @@ export interface RentVsBuyCardProps {
   fundamentTaxMix?: RvbTaxMix;
   onOpenSteuernTab?: () => void;
   onOpenLebensplanTab?: () => void;
+  onOpenAudit?: () => void;
   ownerName?: string;
   onAddImmoEvent: (payload: {
     title: string;
@@ -554,6 +555,7 @@ export const RentVsBuyCard: React.FC<RentVsBuyCardProps> = ({
   fundamentTaxMix,
   onOpenSteuernTab,
   onOpenLebensplanTab,
+  onOpenAudit,
   ownerName,
   onAddImmoEvent,
 }) => {
@@ -3338,6 +3340,19 @@ export const RentVsBuyCard: React.FC<RentVsBuyCardProps> = ({
                 : 'Kein Break-even im Zeitraum'}
             </p>
           </div>
+          {onOpenAudit && (
+            <p className="wb-no-print px-0.5 text-[11px] leading-relaxed text-[#efe7dd]/65">
+              Ob Eigenheim oder Mieten + Investieren: Entscheidend sind Finanzierungsreserve, Steuern und langfristige Disziplin.{' '}
+              <button
+                type="button"
+                onClick={onOpenAudit}
+                className="inline-flex items-center gap-0.5 font-semibold text-[#e0937a] hover:text-[#f3c1ae] underline underline-offset-2 decoration-[#e0937a]/40 cursor-pointer bg-transparent border-0 p-0 align-baseline"
+              >
+                <span>Kostenloses Erstgespräch</span>
+                <ArrowRight className="h-3 w-3 shrink-0" />
+              </button>
+            </p>
+          )}
 
           {/* 2 kompakte Vergleichs-Karten */}
           <div className="grid grid-cols-2 gap-2.5">
@@ -3535,6 +3550,19 @@ export const RentVsBuyCard: React.FC<RentVsBuyCardProps> = ({
           </p>
         </div>
       </div>
+      {onOpenAudit && (
+        <p className="wb-no-print text-[11px] leading-relaxed text-[#efe7dd]/60">
+          Ob Eigenheim oder Mieten + Investieren: Entscheidend sind Finanzierungsreserve, Steuern und langfristige Disziplin.{' '}
+          <button
+            type="button"
+            onClick={onOpenAudit}
+            className="inline-flex items-center gap-0.5 font-semibold text-[#e0937a] hover:text-[#f3c1ae] underline underline-offset-2 decoration-[#e0937a]/40 cursor-pointer bg-transparent border-0 p-0 align-baseline"
+          >
+            <span>Kostenloses Erstgespräch</span>
+            <ArrowRight className="h-3 w-3 shrink-0" />
+          </button>
+        </p>
+      )}
         </div>
       </div>
 

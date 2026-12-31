@@ -149,8 +149,8 @@ export const PortfolioXRayCard: React.FC<PortfolioXRayCardProps> = ({
             />
           </div>
           <p className="text-xs text-[#efe7dd]/65">
-            Versteckte Überschneidungen zwischen ETFs und Einzelaktien erkennen –
-            verbunden mit Tab 12 (Regeln &amp; Audit).
+            Versteckte Doppelungen, Regionen und Klumpenrisiken – abgeglichen
+            mit deinen Regeln.
           </p>
         </div>
 
@@ -160,13 +160,13 @@ export const PortfolioXRayCard: React.FC<PortfolioXRayCardProps> = ({
             onClick={onNavigateToRegeln}
             className="wb-no-print inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 rounded-xl border border-[#e0937a]/35 bg-[#e0937a]/10 px-3 text-xs font-semibold text-[#e0937a] hover:bg-[#e0937a]/20 hover:text-[#efe7dd] transition cursor-pointer whitespace-nowrap"
           >
-            <span>IPS-Regeln in Tab 12</span>
+            <span>IPS-Regeln in Tab 13</span>
             <ArrowRight className="h-3.5 w-3.5" />
           </button>
         )}
       </div>
 
-      {/* 1) Klumpenrisiko-Ampeln (direkt editierbar & verbunden mit Tab 12) */}
+      {/* 1) Klumpenrisiko-Ampeln (direkt editierbar & verbunden mit Tab 13) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
         {/* Ampel A: Max. Einzeltitel */}
         <div

@@ -15,6 +15,7 @@ import {
   TrendingUp,
   Users,
 } from 'lucide-react';
+import type { PortfolioLatentTaxSummary } from './portfolio/portfolioLedger';
 import type { DashboardTabId } from './dashboardConfig';
 import { QuietSelect } from './QuietSelect';
 import { CompactWarningBanner } from './CompactWarningBanner';
@@ -335,6 +336,7 @@ export interface InheritanceTaxCardProps {
   assetGainSharePct: number;
   stage1EndNominal: number;
   trackerRealGainSharePct?: number | null;
+  trackerLatentTaxSummary?: PortfolioLatentTaxSummary | null;
   onPatch: (patch: {
     erbTransferMode?: ErbTransferMode;
     erbRelation?: ErbRelationId;
@@ -359,6 +361,7 @@ export const InheritanceTaxCard: React.FC<InheritanceTaxCardProps> = ({
   assetGainSharePct,
   stage1EndNominal,
   trackerRealGainSharePct = null,
+  trackerLatentTaxSummary = null,
   onPatch,
   onNavigateTab,
 }) => {
@@ -1591,7 +1594,7 @@ export const InheritanceTaxCard: React.FC<InheritanceTaxCardProps> = ({
             10-Jahres-Steuervorteil
           </p>
           <p
-            className={`font-serif-elegant text-[26px] leading-tight font-bold whitespace-nowrap ${
+            className={`yc-privacy-masked font-serif-elegant text-[26px] leading-tight font-bold whitespace-nowrap ${
               summary.savings10y > 0 ? STATUS_POSITIVE.text : 'text-[#efe7dd]'
             }`}
           >
@@ -1603,7 +1606,7 @@ export const InheritanceTaxCard: React.FC<InheritanceTaxCardProps> = ({
           </p>
           <p className="text-[11.5px] text-[#efe7dd]/75 whitespace-nowrap">
             Netto nach ErbSt ({effectiveCycles}×):{' '}
-            <strong className="text-[#efe7dd]">
+            <strong className="yc-privacy-masked text-[#efe7dd]">
               {formatEuro(Math.max(0, transferAmount - summary.cyclesTotalTax))}
             </strong>
           </p>
@@ -1614,7 +1617,7 @@ export const InheritanceTaxCard: React.FC<InheritanceTaxCardProps> = ({
             <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#efe7dd]/65 whitespace-nowrap">
               {isInheritMode ? 'Erbfall (1×)' : '1× Einmalig'}
             </p>
-            <p className="font-serif-elegant text-xl leading-tight font-bold text-[#efe7dd] whitespace-nowrap">
+            <p className="yc-privacy-masked font-serif-elegant text-xl leading-tight font-bold text-[#efe7dd] whitespace-nowrap">
               {formatEuro(summary.single.finalTax)}
             </p>
             <p className="text-[10.5px] text-[#efe7dd]/60 whitespace-nowrap">
@@ -1623,7 +1626,7 @@ export const InheritanceTaxCard: React.FC<InheritanceTaxCardProps> = ({
             </p>
             {summary.single.haerteActive && (
               <span
-                className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9.5px] font-bold whitespace-nowrap ${STATUS_POSITIVE.pill}`}
+                className={`yc-privacy-masked inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9.5px] font-bold whitespace-nowrap ${STATUS_POSITIVE.pill}`}
               >
                 §{'\u00a0'}19(3): −{formatEuro(summary.single.haerteSaved)}
               </span>
@@ -1634,7 +1637,7 @@ export const InheritanceTaxCard: React.FC<InheritanceTaxCardProps> = ({
             <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#e0937a] whitespace-nowrap">
               Mit {effectiveCycles}× FB
             </p>
-            <p className="font-serif-elegant text-xl leading-tight font-bold text-[#e0937a] whitespace-nowrap">
+            <p className="yc-privacy-masked font-serif-elegant text-xl leading-tight font-bold text-[#e0937a] whitespace-nowrap">
               {formatEuro(summary.cyclesTotalTax)}
             </p>
             <p className="text-[10.5px] text-[#efe7dd]/65 whitespace-nowrap">
@@ -1656,14 +1659,14 @@ export const InheritanceTaxCard: React.FC<InheritanceTaxCardProps> = ({
               Kl.{'\u00a0'}{summary.taxClass} · {summary.single.ratePct}{'\u00a0'}% Tarif
             </span>
           </div>
-          <p className="font-serif-elegant text-2xl font-bold text-[#efe7dd] wb-print-ink whitespace-nowrap">
+          <p className="yc-privacy-masked font-serif-elegant text-2xl font-bold text-[#efe7dd] wb-print-ink whitespace-nowrap">
             {formatEuro(summary.single.finalTax)}
           </p>
           <p className="text-[11px] text-[#efe7dd]/70">
             Über Freibetrag:{' '}
-            <strong className="whitespace-nowrap">{formatEuro(summary.single.taxableRounded)}</strong>{' '}
+            <strong className="yc-privacy-masked whitespace-nowrap">{formatEuro(summary.single.taxableRounded)}</strong>{' '}
             (frei:{' '}
-            <span className="whitespace-nowrap">{formatEuro(customAllowance)}</span>)
+            <span className="yc-privacy-masked whitespace-nowrap">{formatEuro(customAllowance)}</span>)
           </p>
           {summary.single.haerteActive ? (
             <div
@@ -1699,12 +1702,12 @@ export const InheritanceTaxCard: React.FC<InheritanceTaxCardProps> = ({
             </p>
             <Landmark className="h-4 w-4 shrink-0 text-[#e0937a]/80" />
           </div>
-          <p className="font-serif-elegant text-2xl font-bold text-[#e0937a] wb-print-accent whitespace-nowrap">
+          <p className="yc-privacy-masked font-serif-elegant text-2xl font-bold text-[#e0937a] wb-print-accent whitespace-nowrap">
             {formatEuro(summary.cyclesTotalTax)}
           </p>
           <p className="text-[11px] text-[#efe7dd]/75">
             Gesamt-Freibetrag:{' '}
-            <strong className="whitespace-nowrap">{formatEuro(summary.cyclesTotalAllowance)}</strong>
+            <strong className="yc-privacy-masked whitespace-nowrap">{formatEuro(summary.cyclesTotalAllowance)}</strong>
           </p>
           <p className="text-[10.5px] text-[#efe7dd]/60">
             Über Freibetrag gesamt:{' '}
@@ -2489,6 +2492,42 @@ export const InheritanceTaxCard: React.FC<InheritanceTaxCardProps> = ({
                     Netto nach latenter ETF-Steuer: ca.{'\u00a0'}{formatEuro(economicNetEtfEuro)}
                   </p>
                 </div>
+                {trackerLatentTaxSummary && trackerLatentTaxSummary.buckets.length > 0 && (
+                  <div className="mt-2 border-t border-white/[0.08] pt-2 space-y-1 text-[10.5px]">
+                    <p className="font-semibold text-[#efe7dd]/80">
+                      Aus 02 Depot (getrennte Steuerklassen):
+                    </p>
+                    {trackerLatentTaxSummary.buckets.map((b) => (
+                      <div key={b.bucket} className="flex items-start justify-between gap-2 text-[#efe7dd]/70">
+                        <span>{b.label}</span>
+                        <span className="text-right whitespace-nowrap">
+                          {b.isSection23 ? (
+                            <>
+                              {b.section23TaxFreeGainEur > 0.05 && (
+                                <span className="text-[#6fb896]">{formatEuro(b.section23TaxFreeGainEur)} &gt;1J. frei</span>
+                              )}
+                              {b.section23TaxFreeGainEur > 0.05 && b.section23ShortTermGainEur > 0.05 && ' · '}
+                              {b.section23ShortTermGainEur > 0.05 && (
+                                <span className="text-[#d8a47f]">{formatEuro(b.section23ShortTermGainEur)} ≤1J.</span>
+                              )}
+                              {b.section23TaxFreeGainEur <= 0.05 && b.section23ShortTermGainEur <= 0.05 && (
+                                b.unrealizedLossEur > 0.05 ? `−${formatEuro(b.unrealizedLossEur)} Verlust` : '0 €'
+                              )}
+                            </>
+                          ) : (
+                            <>
+                              {b.positiveGainEur > 0.05 ? `+${formatEuro(b.positiveGainEur)} (ca. ${formatEuro(b.modelLatentTaxEur)})` : '0 € Gewinn'}
+                              {b.unrealizedLossEur > 0.05 ? ` · −${formatEuro(b.unrealizedLossEur)} Verl.` : ''}
+                            </>
+                          )}
+                        </span>
+                      </div>
+                    ))}
+                    <p className="text-[9.5px] leading-snug text-[#efe7dd]/50 pt-0.5">
+                      Modellrechnung (keine Steuerberatung): Aktienverluste sind getrennt vom ETF-Topf zu betrachten. Physisch hinterlegte Edelmetall-ETCs mit Auslieferungsanspruch (z.&nbsp;B. Xetra-Gold / EUWAX Gold&nbsp;II) können je nach Einzelfall nach 1&nbsp;Jahr ebenfalls unter §&nbsp;23&nbsp;EStG fallen.
+                    </p>
+                  </div>
+                )}
               </div>
               <div className="flex items-center justify-between gap-2 pt-1">
                 <p className="text-[10px] text-[#efe7dd]/50 leading-snug">
@@ -2706,6 +2745,42 @@ export const InheritanceTaxCard: React.FC<InheritanceTaxCardProps> = ({
                   Netto nach latenter ETF-Steuer: ca.{'\u00a0'}{formatEuro(economicNetEtfEuro)}
                 </p>
               </div>
+              {trackerLatentTaxSummary && trackerLatentTaxSummary.buckets.length > 0 && (
+                <div className="mt-2 border-t border-white/[0.08] pt-2 space-y-1 text-[10.5px]">
+                  <p className="font-semibold text-[#efe7dd]/80">
+                    Aus 02 Depot (getrennte Steuerklassen):
+                  </p>
+                  {trackerLatentTaxSummary.buckets.map((b) => (
+                    <div key={b.bucket} className="flex items-start justify-between gap-2 text-[#efe7dd]/70">
+                      <span>{b.label}</span>
+                      <span className="text-right whitespace-nowrap">
+                        {b.isSection23 ? (
+                          <>
+                            {b.section23TaxFreeGainEur > 0.05 && (
+                              <span className="text-[#6fb896]">{formatEuro(b.section23TaxFreeGainEur)} &gt;1J. frei</span>
+                            )}
+                            {b.section23TaxFreeGainEur > 0.05 && b.section23ShortTermGainEur > 0.05 && ' · '}
+                            {b.section23ShortTermGainEur > 0.05 && (
+                              <span className="text-[#d8a47f]">{formatEuro(b.section23ShortTermGainEur)} ≤1J.</span>
+                            )}
+                            {b.section23TaxFreeGainEur <= 0.05 && b.section23ShortTermGainEur <= 0.05 && (
+                              b.unrealizedLossEur > 0.05 ? `−${formatEuro(b.unrealizedLossEur)} Verlust` : '0 €'
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            {b.positiveGainEur > 0.05 ? `+${formatEuro(b.positiveGainEur)} (ca. ${formatEuro(b.modelLatentTaxEur)})` : '0 € Gewinn'}
+                            {b.unrealizedLossEur > 0.05 ? ` · −${formatEuro(b.unrealizedLossEur)} Verl.` : ''}
+                          </>
+                        )}
+                      </span>
+                    </div>
+                  ))}
+                  <p className="text-[9.5px] leading-snug text-[#efe7dd]/50 pt-0.5">
+                    Modellrechnung (keine Steuerberatung): Aktienverluste sind getrennt vom ETF-Topf zu betrachten. Physisch hinterlegte Edelmetall-ETCs mit Auslieferungsanspruch (z.&nbsp;B. Xetra-Gold / EUWAX Gold&nbsp;II) können je nach Einzelfall nach 1&nbsp;Jahr ebenfalls unter §&nbsp;23&nbsp;EStG fallen.
+                  </p>
+                </div>
+              )}
             </div>
           </div>
 

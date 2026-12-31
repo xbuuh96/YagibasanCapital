@@ -64,6 +64,10 @@ export interface ProjektionTabProps {
   planAlloc: Record<PositiveWealthGroup, number>;
   grossAssets: number;
   exactFundamentReturn: number;
+  totalDebtsEuro?: number;
+  nonMortgageDebtsEuro?: number;
+  immobilieEuro?: number;
+  netWorthEuro?: number;
   // Persisted projection controls
   horizonYears: number;
   onChangeHorizonYears: (next: number) => void;
@@ -286,7 +290,8 @@ interface SimulationOutput {
 const buildBucketBaselines = (
   wealthItems: WealthItem[],
   planAlloc: Record<PositiveWealthGroup, number>,
-  grossAssets: number
+  grossAssets: number,
+  nonMortgageDebtsEuro = 0
 ): { buckets: BucketBaseline[]; startTotal: number; blendedReturn: number; redirectTargetId: PositiveWealthGroup } => {
   const sums: Record<PositiveWealthGroup, number> = {
     notgroschen: 0,
@@ -304,7 +309,7 @@ const buildBucketBaselines = (
   };
 
   for (const it of wealthItems) {
-    if (it.group === 'schuld') continue;
+    if (it.group === 'schuld' || it.group === 'immobilie') continue;
     const grp = migrateLegacyWealthGroup(it.group) as PositiveWealthGroup;
     const amt = Math.max(0, it.amount || 0);
     const rate = Number.isFinite(it.expectedReturn) ? it.expectedReturn : 0;
@@ -317,13 +322,17 @@ const buildBucketBaselines = (
     1,
     BUCKET_ORDER.reduce((s, b) => s + Math.max(0, planAlloc[b.id] ?? 0), 0)
   );
-  const startTotal = positiveSum > 0 ? positiveSum : Math.max(0, grossAssets);
+  const safeNonMortgageDebt = Math.max(0, nonMortgageDebtsEuro || 0);
+  const rawStartTotal = positiveSum > 0 ? positiveSum : Math.max(0, grossAssets);
+  const netStartTotal = Math.max(0, rawStartTotal - safeNonMortgageDebt);
+  const netScale = rawStartTotal > 0 ? netStartTotal / rawStartTotal : 0;
 
   const buckets: BucketBaseline[] = BUCKET_ORDER.map((meta) => {
-    const startEuro =
+    const rawBucketEuro =
       positiveSum > 0
         ? sums[meta.id]
-        : (startTotal * Math.max(0, planAlloc[meta.id] ?? 0)) / allocSum;
+        : (rawStartTotal * Math.max(0, planAlloc[meta.id] ?? 0)) / allocSum;
+    const startEuro = rawBucketEuro * netScale;
     const weight =
       positiveSum > 0
         ? sums[meta.id] / positiveSum
@@ -338,6 +347,8 @@ const buildBucketBaselines = (
       volatilityPct: meta.volatilityPct,
     };
   });
+
+  const startTotal = netStartTotal;
 
   const blendedReturn = buckets.reduce((s, b) => s + b.weight * b.baseReturnPct, 0);
 
@@ -424,11 +435,12 @@ const simulateSingleScenario = (
     buckets.findIndex((b) => b.id === redirectTargetId)
   );
 
-  // Precompute rates
+  // Precompute rates — Untergrenze 0 %, damit „Vorsichtig“ niemals über „Basis-Plan“ liegt!
+  const baseScenarioNom = Math.max(0, blendedStartRate + baseReturnOverrideDelta);
   const totalScenarioNom =
     scenarioDelta < 0
-      ? Math.max(0.5, blendedStartRate + baseReturnOverrideDelta + scenarioDelta)
-      : Math.max(0, blendedStartRate + baseReturnOverrideDelta + scenarioDelta);
+      ? Math.min(baseScenarioNom, Math.max(0, baseScenarioNom + scenarioDelta))
+      : Math.max(0, baseScenarioNom + scenarioDelta);
   const rebalFullMr = toEffMonthlyRate(totalScenarioNom, showReal, inflationPct);
 
   // For rebalanced + capEmergencyFund: Notgroschen stays capped, rest stays rebalanced
@@ -440,10 +452,11 @@ const simulateSingleScenario = (
     (s, b, i) => (i === notgIdx ? s : s + restTargetWeights[i] * b.baseReturnPct),
     0
   );
+  const restBaseNom = Math.max(0, restBaseReturn + baseReturnOverrideDelta);
   const restScenarioNom =
     scenarioDelta < 0
-      ? Math.max(0.5, restBaseReturn + baseReturnOverrideDelta + scenarioDelta)
-      : Math.max(0, restBaseReturn + baseReturnOverrideDelta + scenarioDelta);
+      ? Math.min(restBaseNom, Math.max(0, restBaseNom + scenarioDelta))
+      : Math.max(0, restBaseNom + scenarioDelta);
   const restMr = toEffMonthlyRate(restScenarioNom, showReal, inflationPct);
   const notgNom = Math.max(0, (notgIdx >= 0 ? buckets[notgIdx].baseReturnPct : 0));
   const notgMr = toEffMonthlyRate(notgNom, showReal, inflationPct);
@@ -848,6 +861,10 @@ export const ProjektionTab: React.FC<ProjektionTabProps> = ({
   planAlloc,
   grossAssets,
   exactFundamentReturn,
+  totalDebtsEuro = 0,
+  nonMortgageDebtsEuro = 0,
+  immobilieEuro = 0,
+  netWorthEuro,
   horizonYears,
   onChangeHorizonYears,
   returnOverride,
@@ -885,8 +902,8 @@ export const ProjektionTab: React.FC<ProjektionTabProps> = ({
   const safeDynamic = clamp(Number.isFinite(savingsDynamicPct) ? savingsDynamicPct : 0, 0, 5);
 
   const { buckets, startTotal, blendedReturn, redirectTargetId } = useMemo(
-    () => buildBucketBaselines(wealthItems, planAlloc, grossAssets),
-    [wealthItems, planAlloc, grossAssets]
+    () => buildBucketBaselines(wealthItems, planAlloc, grossAssets, nonMortgageDebtsEuro),
+    [wealthItems, planAlloc, grossAssets, nonMortgageDebtsEuro]
   );
 
   // Synced exact Fundament return (e.g. 5.575 % displayed as 5,58 %) so Lebensplan & Projektion agree to the euro
@@ -1937,14 +1954,14 @@ export const ProjektionTab: React.FC<ProjektionTabProps> = ({
       {/* Print Header */}
       <div className="hidden wb-print-section-title border-b border-[#d4ccc3] pb-2 mb-4">
         <h2 className="font-serif-elegant text-2xl font-bold text-[#1a1a1a]">
-          06 · Projektion – Wohin dein Vermögen wächst
+          07 · Projektion – Wohin dein Vermögen wächst
         </h2>
       </div>
 
       {/* Quiet-Luxury Page Header */}
       <div className="space-y-1.5">
         <p className="wb-print-accent text-[10.5px] font-bold uppercase tracking-[0.22em] text-[#e0937a]">
-          06 · PROJEKTION
+          07 · PROJEKTION
         </p>
         <h2 className="wb-print-ink font-serif-elegant text-2xl sm:text-3xl font-bold text-[#efe7dd]">
           Wohin dein Vermögen wächst
@@ -2089,6 +2106,55 @@ export const ProjektionTab: React.FC<ProjektionTabProps> = ({
             </span>
           }
         />
+
+        {(totalDebtsEuro > 0 || immobilieEuro > 0) && (
+          <p className="rounded-xl border border-white/[0.08] bg-[#141211] px-3.5 py-2 text-[11px] leading-relaxed text-[#efe7dd]/70 tabular-nums">
+            {nonMortgageDebtsEuro > 0 ? (
+              <>
+                Hinweis: Bestehende Verbindlichkeiten von{' '}
+                <span className="yc-privacy-masked font-medium text-[#efe7dd]/85">
+                  {formatEuro(nonMortgageDebtsEuro)}
+                </span>{' '}
+                sind abgezogen (Finanz-Startkapital:{' '}
+                <span className="yc-privacy-masked font-medium text-[#efe7dd]/85">
+                  {formatEuro(startTotal)}
+                </span>
+                {typeof netWorthEuro === 'number' && (
+                  <>
+                    {' '}· Nettovermögen:{' '}
+                    <span className="yc-privacy-masked font-medium text-[#efe7dd]/85">
+                      {formatEuro(netWorthEuro)}
+                    </span>
+                  </>
+                )}
+                ).
+                {immobilieEuro > 0 && (
+                  <>
+                    {' '}Sync-Immobilie (
+                    <span className="yc-privacy-masked">{formatEuro(immobilieEuro)}</span>
+                    ) separat erfasst.
+                  </>
+                )}
+              </>
+            ) : (
+              <>
+                Hinweis: Sync-Immobilie (
+                <span className="yc-privacy-masked font-medium text-[#efe7dd]/85">
+                  {formatEuro(immobilieEuro)}
+                </span>
+                ) und zugehörige Restschuld (
+                <span className="yc-privacy-masked font-medium text-[#efe7dd]/85">
+                  {formatEuro(totalDebtsEuro)}
+                </span>
+                ) sind in der Finanz-Projektion separat ausgeklammert (Startkapital:{' '}
+                <span className="yc-privacy-masked font-medium text-[#efe7dd]/85">
+                  {formatEuro(startTotal)}
+                </span>
+                ).
+              </>
+            )}
+          </p>
+        )}
 
         {/* A) Steuerpult (SURFACE_CONTROL) */}
         <div className={`${SURFACE_CONTROL} wb-card p-3.5 sm:p-5 space-y-4 sm:space-y-5`}>
@@ -2292,48 +2358,60 @@ export const ProjektionTab: React.FC<ProjektionTabProps> = ({
                 />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2">
-                <button
-                  type="button"
-                  onClick={() => onChangeGrowthModel('rebalanced')}
-                  aria-pressed={growthModel === 'rebalanced'}
-                  className={`flex min-h-[44px] flex-col justify-center rounded-xl border px-3 py-2 text-left transition cursor-pointer ${
+                <div
+                  className={`flex min-h-[44px] items-start justify-between gap-2 rounded-xl border px-3 py-2 transition ${
                     growthModel === 'rebalanced'
                       ? 'border-[#e0937a]/55 bg-[#e0937a]/15 text-[#efe7dd]'
                       : 'border-white/[0.09] bg-[#111010] text-[#efe7dd]/65 hover:border-white/20'
                   }`}
                 >
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
-                    Mit Rebalancing (fixe %)
+                  <button
+                    type="button"
+                    onClick={() => onChangeGrowthModel('rebalanced')}
+                    aria-pressed={growthModel === 'rebalanced'}
+                    className="flex flex-1 min-w-0 flex-col justify-center text-left cursor-pointer bg-transparent border-0 p-0 text-inherit"
+                  >
+                    <span className="text-xs font-semibold">
+                      Mit Rebalancing (fixe %)
+                    </span>
+                    <span className="text-[10.5px] text-[#efe7dd]/60">
+                      Ruhiger · schichtet jährlich Gewinne in Rücklagen um.
+                    </span>
+                  </button>
+                  <span className="shrink-0 pt-0.5">
                     <InfoTooltip
                       title="Mit Rebalancing (fixe %)"
                       text="Einmal jährlich schöpfst du Gewinne von ETFs/Aktien/Krypto ab und schiebst sie zurück in sichere Anlagen, damit deine Start-Verteilung (z. B. 50 % ETF / 15 % Cash) konstant bleibt."
                     />
                   </span>
-                  <span className="text-[10.5px] text-[#efe7dd]/60">
-                    Ruhiger · schichtet jährlich Gewinne in Rücklagen um.
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onChangeGrowthModel('drifting')}
-                  aria-pressed={growthModel === 'drifting'}
-                  className={`flex min-h-[44px] flex-col justify-center rounded-xl border px-3 py-2 text-left transition cursor-pointer ${
+                </div>
+                <div
+                  className={`flex min-h-[44px] items-start justify-between gap-2 rounded-xl border px-3 py-2 transition ${
                     growthModel === 'drifting'
                       ? 'border-[#e0937a]/55 bg-[#e0937a]/15 text-[#efe7dd]'
                       : 'border-white/[0.09] bg-[#111010] text-[#efe7dd]/65 hover:border-white/20'
                   }`}
                 >
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
-                    Frei wachsend (Drift)
+                  <button
+                    type="button"
+                    onClick={() => onChangeGrowthModel('drifting')}
+                    aria-pressed={growthModel === 'drifting'}
+                    className="flex flex-1 min-w-0 flex-col justify-center text-left cursor-pointer bg-transparent border-0 p-0 text-inherit"
+                  >
+                    <span className="text-xs font-semibold">
+                      Frei wachsend (Drift)
+                    </span>
+                    <span className="text-[10.5px] text-[#efe7dd]/60">
+                      Rendite-stärker · Aktien/ETFs wachsen frei weiter.
+                    </span>
+                  </button>
+                  <span className="shrink-0 pt-0.5">
                     <InfoTooltip
                       title="Was bedeutet Drift?"
                       text="„Drift“ heißt, dass sich deine Prozentanteile über die Jahre von selbst verschieben: Stärkere Anlagen (ETFs, Aktien, Krypto) nehmen immer mehr Platz im Depot ein, weil du nichts umschichtest."
                     />
                   </span>
-                  <span className="text-[10.5px] text-[#efe7dd]/60">
-                    Rendite-stärker · Aktien/ETFs wachsen frei weiter.
-                  </span>
-                </button>
+                </div>
               </div>
             </div>
 
@@ -3201,10 +3279,8 @@ export const ProjektionTab: React.FC<ProjektionTabProps> = ({
       />
       </MobileZonePanel>
 
-      {/* ======================== ZONE 02 · ASSET-AUFTEILUNG & ZIEL-RÜCKWÄRTSRECHNER ======================== */}
-      {renderLockedSection(
-        <div className="space-y-5">
-        <MobileZonePanel zoneId="projektion-zone-2" className="space-y-5">
+      {/* ======================== ZONE 02 · ASSET-AUFTEILUNG & ZIEL-RÜCKWÄRTSRECHNER (offen im Vorschau-Modus) ======================== */}
+      <MobileZonePanel zoneId="projektion-zone-2" className="space-y-5">
         <div id="projektion-zone-2" className="scroll-mt-28 space-y-5 pt-2">
           <ZoneHeader
             num="02"
@@ -3639,6 +3715,8 @@ export const ProjektionTab: React.FC<ProjektionTabProps> = ({
         </div>
         </MobileZonePanel>
 
+      {/* ======================== ZONE 03 · SCHWANKUNGSBREITE, ROADMAP & JAHRESWERTE (gesperrt im Vorschau-Modus) ======================== */}
+      {renderLockedSection(
         <MobileZonePanel zoneId="projektion-zone-3" className="space-y-5">
           {/* ======================== ZONE 03 · SCHWANKUNGSBREITE, ROADMAP & JAHRESWERTE ======================== */}
           <div id="projektion-zone-3" className="scroll-mt-28 space-y-5 pt-3 border-t border-white/[0.08]">
@@ -4169,7 +4247,6 @@ export const ProjektionTab: React.FC<ProjektionTabProps> = ({
             </div>
           </div>
         </MobileZonePanel>
-        </div>
       )}
       <MobileZoneFooterNav tabTitle="Projektion" />
     </div>

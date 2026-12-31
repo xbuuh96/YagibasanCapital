@@ -514,13 +514,17 @@ export const StresstestTab: React.FC<StresstestTabProps> = ({
     24,
     120
   );
-  const startCapital = Math.max(0, wealthAgg.grossAssets);
+  // Immobilien bleiben im Aktien-Stresstest als separater Sachwert (0 % Aktien-Crash-Beta).
+  const startCapital = Math.max(
+    0,
+    wealthAgg.grossAssets - (wealthAgg.currentImmobilieEuro ?? 0)
+  );
   const weightedReturn = Math.max(0, wealthAgg.weightedPlanReturn);
   const investedReturn = Math.max(weightedReturn, wealthAgg.investedReturn || 0);
   const monthlyRate = Math.pow(1 + weightedReturn / 100, 1 / 12) - 1;
   const monthlyRiskRate = Math.pow(1 + investedReturn / 100, 1 / 12) - 1;
 
-  // Exact Euro amounts per positive bucket from live wealthItems
+  // Exact Euro amounts per positive financial bucket from live wealthItems (ohne Immobilien/Schulden)
   const bucketAmounts = useMemo(() => {
     const sums: Record<PositiveWealthGroup, number> = {
       notgroschen: 0,
@@ -529,16 +533,18 @@ export const StresstestTab: React.FC<StresstestTabProps> = ({
       einzelaktien: 0,
       krypto: 0,
     };
-    const pos = wealthItems.filter((it) => it.group !== 'schuld');
-    const total = pos.reduce((s, it) => s + Math.max(0, it.amount || 0), 0);
+    const financialPos = wealthItems.filter(
+      (it) => it.group !== 'schuld' && it.group !== 'immobilie'
+    );
+    const total = financialPos.reduce((s, it) => s + Math.max(0, it.amount || 0), 0);
     if (total > 0) {
-      for (const it of pos) {
+      for (const it of financialPos) {
         const g = migrateLegacyWealthGroup(it.group);
         if (g !== 'schuld') {
           sums[g] += Math.max(0, it.amount || 0);
         }
       }
-    } else {
+    } else if (startCapital > 0) {
       const denom = Math.max(
         1,
         (planAlloc.notgroschen ?? 0) +

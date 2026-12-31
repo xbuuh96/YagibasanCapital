@@ -1011,7 +1011,7 @@ export const SuccessionTreeCard: React.FC<SuccessionTreeCardProps> = ({
                   text="Wähle live dein aktuelles Nettovermögen aus dem Fundament, das aufgebaute Vermögen nach Stufe 1 aus dem 3-Generationen-Hebel oder einen freien Betrag (z. B. inkl. Immobilie)."
                 />
               </div>
-              <strong className="text-xs lg:text-sm text-[#e0937a] tabular-nums whitespace-nowrap">
+              <strong className="yc-privacy-masked text-xs lg:text-sm text-[#e0937a] tabular-nums whitespace-nowrap">
                 {formatEuro(activeEstateEuro)}
               </strong>
             </div>
@@ -1029,7 +1029,7 @@ export const SuccessionTreeCard: React.FC<SuccessionTreeCardProps> = ({
                   }`}
                 >
                   <span className="text-[11px] font-semibold">Fundament</span>
-                  <span className="mt-0.5 text-[10.5px] font-bold text-[#e0937a]">
+                  <span className="yc-privacy-masked mt-0.5 text-[10.5px] font-bold text-[#e0937a]">
                     {formatEuro(fundamentNetWorth)}
                   </span>
                 </button>
@@ -1044,7 +1044,7 @@ export const SuccessionTreeCard: React.FC<SuccessionTreeCardProps> = ({
                   }`}
                 >
                   <span className="text-[11px] font-semibold">Gen.{'\u00a0'}1</span>
-                  <span className="mt-0.5 text-[10.5px] font-bold text-[#e0937a]">
+                  <span className="yc-privacy-masked mt-0.5 text-[10.5px] font-bold text-[#e0937a]">
                     {formatEuro(stage1EndNominal)}
                   </span>
                 </button>
@@ -1108,7 +1108,7 @@ export const SuccessionTreeCard: React.FC<SuccessionTreeCardProps> = ({
                   <span className="block text-[10.5px] text-[#efe7dd]/60">
                     Aus Fundament
                   </span>
-                  <span className="font-bold text-[#e0937a] whitespace-nowrap">
+                  <span className="yc-privacy-masked font-bold text-[#e0937a] whitespace-nowrap">
                     {formatEuro(fundamentNetWorth)}
                   </span>
                 </button>
@@ -1125,7 +1125,7 @@ export const SuccessionTreeCard: React.FC<SuccessionTreeCardProps> = ({
                   <span className="block text-[10.5px] text-[#efe7dd]/60">
                     3-Gen.-Hebel (Stufe 1)
                   </span>
-                  <span className="font-bold text-[#e0937a] whitespace-nowrap">
+                  <span className="yc-privacy-masked font-bold text-[#e0937a] whitespace-nowrap">
                     {formatEuro(stage1EndNominal)}
                   </span>
                 </button>
