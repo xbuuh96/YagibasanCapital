@@ -196,14 +196,21 @@ export function formatBundeslandClean(raw: string): string {
   return cleaned.replace(/\s+%\s+/g, '\u00a0%\u00a0');
 }
 
+import {
+  exportBlobCrossPlatform,
+  inferKindFromFilename,
+  inferMimeFromFilename,
+} from '../../utils/mobileExport';
+
 export function triggerBlobDownload(blob: Blob, filename: string): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+  const mimeType = blob.type || inferMimeFromFilename(filename);
+  const kind = inferKindFromFilename(filename);
+  void exportBlobCrossPlatform({
+    blob,
+    filename,
+    mimeType,
+    kind,
+    elapsedMs: 0,
+  });
 }

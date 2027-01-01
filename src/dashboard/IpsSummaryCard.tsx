@@ -9,6 +9,7 @@ import {
   Compass,
   Copy,
   Sparkles,
+  Loader2,
 } from 'lucide-react';
 import type { DashboardTabId } from './dashboardConfig';
 import { InfoTooltip } from './InfoTooltip';
@@ -118,6 +119,7 @@ export interface IpsSummaryCardProps {
   onNavigateTab: (tab: DashboardTabId) => void;
   onJumpToModulesChapter?: (chapterPrefix: '01' | '02' | '03' | '04') => void;
   onPrintIps: () => void;
+  isExportingIpsPdf?: boolean;
 }
 
 const fmtEuro = (val: number): string =>
@@ -258,6 +260,7 @@ export const IpsSummaryCard: React.FC<IpsSummaryCardProps> = ({
   onNavigateTab,
   onJumpToModulesChapter,
   onPrintIps,
+  isExportingIpsPdf = false,
 }) => {
   const [selectedPillarId, setSelectedPillarId] = useState<string>(
     () => pillars[0]?.id ?? 'basis'
@@ -838,11 +841,21 @@ export const IpsSummaryCard: React.FC<IpsSummaryCardProps> = ({
                 <button
                   type="button"
                   onClick={onPrintIps}
-                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#e0937a] bg-[#e0937a] px-3 lg:px-4 py-2 text-xs font-bold text-[#141414] hover:bg-[#efe7dd] hover:border-[#efe7dd] transition cursor-pointer whitespace-nowrap"
+                  disabled={isExportingIpsPdf}
+                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#e0937a] bg-[#e0937a] px-3 lg:px-4 py-2 text-xs font-bold text-[#141414] hover:bg-[#efe7dd] hover:border-[#efe7dd] transition cursor-pointer whitespace-nowrap disabled:opacity-70 disabled:cursor-wait"
                 >
-                  <Printer className="h-4 w-4 shrink-0" />
-                  <span className="lg:hidden">IPS &amp; PDF</span>
-                  <span className="hidden lg:inline">IPS &amp; Manifest drucken / PDF</span>
+                  {isExportingIpsPdf ? (
+                    <>
+                      <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+                      <span>PDF wird erstellt …</span>
+                    </>
+                  ) : (
+                    <>
+                      <Printer className="h-4 w-4 shrink-0" />
+                      <span className="lg:hidden">IPS &amp; PDF</span>
+                      <span className="hidden lg:inline">IPS &amp; Manifest drucken / PDF</span>
+                    </>
+                  )}
                 </button>
 
                 <button

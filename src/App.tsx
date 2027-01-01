@@ -58,28 +58,71 @@ const LEGAL_FONT_STYLES = `
 
 interface LegalPageProps {
   onOpenCookieSettings: (e: React.MouseEvent<HTMLButtonElement>) => void;
+  onBackToFooter: (e: React.MouseEvent<HTMLAnchorElement>) => void;
+  onLogoClick: (e: React.MouseEvent<HTMLAnchorElement>) => void;
 }
 
-function Impressum({ onOpenCookieSettings }: LegalPageProps) {
+function LegalHeader({
+  onBackToFooter,
+  onLogoClick,
+}: Pick<LegalPageProps, "onBackToFooter" | "onLogoClick">) {
   return (
-    <div className="min-h-screen flex flex-col overflow-x-hidden bg-[#1a1a1a] text-[#efe7dd] font-['Montserrat',sans-serif] selection:bg-[#e0937a] selection:text-[#1a1a1a]">
-      <style dangerouslySetInnerHTML={{ __html: LEGAL_FONT_STYLES }} />
-      <nav className="sticky top-0 z-[100] flex items-center justify-between bg-[#1a1a1a]/[0.92] backdrop-blur-md border-b border-white/5 px-5 sm:px-6 md:px-12 lg:px-24 pt-[calc(0.75rem_+_env(safe-area-inset-top))] pb-3 lg:pt-0 lg:pb-0 lg:h-[72px]">
-        <a href="#" className="flex items-center hover:scale-105 transition-transform shrink-0" aria-label="Yagibasan Capital Startseite">
+    <nav className="sticky top-0 z-[100] bg-[#100d0b]/[0.94] backdrop-blur-md pt-[env(safe-area-inset-top)] shadow-[0_10px_30px_-15px_rgba(0,0,0,0.8)]">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-[#e0937a]/35 to-transparent"
+      />
+      <div className="max-w-[1440px] mx-auto flex items-center justify-between gap-2 sm:gap-4 px-3 sm:px-6 md:px-10 xl:px-12 py-2.5 sm:py-3 lg:py-0 lg:h-[72px]">
+        <a
+          href="#"
+          onClick={onLogoClick}
+          className="flex shrink-0 items-center gap-2 min-[385px]:gap-2.5 lg:gap-3 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e0937a]/70 rounded-sm"
+          aria-label="Yagibasan Capital Startseite"
+        >
           <img
             src="/Icon_Verlauf_HighRes.png"
-            alt="Yagibasan Capital"
-            className="h-8 w-8 lg:h-9 lg:w-9 object-contain shrink-0 drop-shadow-[0_0_12px_rgba(224,147,122,0.3)]"
+            alt="Yagibasan Capital Icon"
+            className="h-8 w-8 lg:h-9 lg:w-9 object-contain shrink-0 drop-shadow-[0_0_16px_rgba(224,147,122,0.36)] group-hover:drop-shadow-[0_0_20px_rgba(224,147,122,0.48)] transition-all duration-300"
           />
+          <span
+            aria-hidden="true"
+            className="hidden lg:block relative top-[6px] overflow-hidden shrink-0 h-[30px] aspect-[2.765/1]"
+          >
+            <img
+              src="/YAGIBASAN_CAPITAL_Verlauf_HighRes.png"
+              alt=""
+              className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[114.3%] max-w-none h-auto pointer-events-none select-none"
+            />
+          </span>
+          <span
+            aria-hidden="true"
+            className="hidden min-[345px]:block lg:hidden relative overflow-hidden shrink-0 h-[15px] min-[385px]:h-[17px] sm:h-[20px] aspect-[4.16/1]"
+          >
+            <img
+              src="/YAGIBASAN_CAPITAL_Verlauf_HighRes.png"
+              alt=""
+              className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-[44.3%] w-[114.3%] max-w-none h-auto pointer-events-none select-none"
+            />
+          </span>
         </a>
         <a
           href="#"
-          className="inline-flex min-h-[40px] items-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium rounded-sm border border-[#e0937a]/40 bg-[#141211]/80 text-[#efe7dd] hover:border-[#e0937a] hover:bg-[#e0937a]/10 transition-all duration-300 whitespace-nowrap"
+          onClick={onBackToFooter}
+          className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 text-xs sm:text-sm font-medium rounded-lg border border-[#e0937a]/45 bg-[#e0937a]/[0.08] text-[#f3c1ae] hover:border-[#e0937a] hover:bg-[#e0937a]/[0.16] hover:text-[#f4ede3] transition-all duration-300 whitespace-nowrap focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#e0937a]/60"
         >
           <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 text-[#e0937a]" />
           <span>Zurück zur Startseite</span>
         </a>
-      </nav>
+      </div>
+    </nav>
+  );
+}
+
+function Impressum({ onOpenCookieSettings, onBackToFooter, onLogoClick }: LegalPageProps) {
+  return (
+    <div className="min-h-screen flex flex-col overflow-x-hidden bg-[#0e0c0b] text-[#efe7dd] font-['Montserrat',sans-serif] selection:bg-[#e0937a] selection:text-[#0e0c0b]">
+      <style dangerouslySetInnerHTML={{ __html: LEGAL_FONT_STYLES }} />
+      <LegalHeader onBackToFooter={onBackToFooter} onLogoClick={onLogoClick} />
 
       <section className="flex-1 w-full py-12 sm:py-16 px-5 sm:px-6 max-w-4xl mx-auto relative">
         <div className="absolute top-0 right-0 w-64 h-64 sm:w-96 sm:h-96 bg-[#e0937a] rounded-full blur-[200px] sm:blur-[250px] opacity-10 pointer-events-none"></div>
@@ -143,7 +186,7 @@ function Impressum({ onOpenCookieSettings }: LegalPageProps) {
   );
 }
 
-function Datenschutz({ onOpenCookieSettings }: LegalPageProps) {
+function Datenschutz({ onOpenCookieSettings, onBackToFooter, onLogoClick }: LegalPageProps) {
   const datenschutzHTML = `<h2>1. Datenschutz auf einen Blick</h2>
 <h3>Allgemeine Hinweise</h3>
 <p>Die folgenden Hinweise geben einen einfachen Überblick darüber, was mit Ihren personenbezogenen Daten passiert, wenn Sie diese Website besuchen. Personenbezogene Daten sind alle Daten, mit denen Sie persönlich identifiziert werden können. Ausführliche Informationen zum Thema Datenschutz entnehmen Sie unserer unter diesem Text aufgeführten Datenschutzerklärung.</p>
@@ -203,24 +246,9 @@ E-Mail: <a href="mailto:office@yagibasan-capital.de">office@yagibasan-capital.de
 <p>Hierzu sowie zu weiteren Fragen zum Thema Datenschutz können Sie sich jederzeit per E-Mail an <a href="mailto:office@yagibasan-capital.de">office@yagibasan-capital.de</a> wenden.</p>`;
 
   return (
-    <div className="min-h-screen flex flex-col overflow-x-hidden bg-[#1a1a1a] text-[#efe7dd] font-['Montserrat',sans-serif] selection:bg-[#e0937a] selection:text-[#1a1a1a]">
+    <div className="min-h-screen flex flex-col overflow-x-hidden bg-[#0e0c0b] text-[#efe7dd] font-['Montserrat',sans-serif] selection:bg-[#e0937a] selection:text-[#0e0c0b]">
       <style dangerouslySetInnerHTML={{ __html: LEGAL_FONT_STYLES }} />
-      <nav className="sticky top-0 z-[100] flex items-center justify-between bg-[#1a1a1a]/[0.92] backdrop-blur-md border-b border-white/5 px-5 sm:px-6 md:px-12 lg:px-24 pt-[calc(0.75rem_+_env(safe-area-inset-top))] pb-3 lg:pt-0 lg:pb-0 lg:h-[72px]">
-        <a href="#" className="flex items-center hover:scale-105 transition-transform shrink-0" aria-label="Yagibasan Capital Startseite">
-          <img
-            src="/Icon_Verlauf_HighRes.png"
-            alt="Yagibasan Capital"
-            className="h-8 w-8 lg:h-9 lg:w-9 object-contain shrink-0 drop-shadow-[0_0_12px_rgba(224,147,122,0.3)]"
-          />
-        </a>
-        <a
-          href="#"
-          className="inline-flex min-h-[40px] items-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium rounded-sm border border-[#e0937a]/40 bg-[#141211]/80 text-[#efe7dd] hover:border-[#e0937a] hover:bg-[#e0937a]/10 transition-all duration-300 whitespace-nowrap"
-        >
-          <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 text-[#e0937a]" />
-          <span>Zurück zur Startseite</span>
-        </a>
-      </nav>
+      <LegalHeader onBackToFooter={onBackToFooter} onLogoClick={onLogoClick} />
 
       <section className="flex-1 w-full py-12 sm:py-16 px-5 sm:px-6 max-w-4xl mx-auto relative">
         <style dangerouslySetInnerHTML={{ __html: `
@@ -427,12 +455,14 @@ export default function App() {
   const desktopLeistungenRef = useRef<HTMLDivElement>(null);
   const desktopRechnerRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLElement>(null);
+  const heroDashboardBtnRef = useRef<HTMLButtonElement>(null);
   const LEGAL_RETURN_SCROLL_KEY = "yc_legal_return_scroll_y";
   const savedScrollYRef = useRef<number | null>(null);
   const prevPathRef = useRef<string>(window.location.hash);
   const pendingRestoreScrollRef = useRef<number | null>(null);
   const pendingAnchorRef = useRef<string | null>(null);
   const returnToDashboardRef = useRef<boolean>(false);
+  const returnToFooterRef = useRef<boolean>(false);
   const returnStabilizeTokenRef = useRef<number>(0);
   const isModalOpenRef = useRef<boolean>(false);
   isModalOpenRef.current = isModalOpen;
@@ -503,6 +533,13 @@ export default function App() {
     );
   };
 
+  const measureMobileHeroCalm = (): boolean => {
+    const btn = heroDashboardBtnRef.current;
+    if (!btn) return window.scrollY < 420;
+    const navH = navRef.current ? navRef.current.getBoundingClientRect().height : 56;
+    return btn.getBoundingClientRect().bottom > navH;
+  };
+
   const stabilizeAnchorScroll = (targetId: string) => {
     const token = ++returnStabilizeTokenRef.current;
     let cancelled = false;
@@ -520,7 +557,7 @@ export default function App() {
       if (top === null) return;
       instantScrollTo(top);
       setIsScrolled(top > 60);
-      setIsMobileHeroCalm(top < 420);
+      setIsMobileHeroCalm(measureMobileHeroCalm());
     };
 
     const onUserScroll = () => stop();
@@ -563,9 +600,131 @@ export default function App() {
     cleanupFns.push(() => window.clearTimeout(timer));
   };
 
+  const getFooterScrollTop = (): number => {
+    const maxScroll = Math.max(
+      0,
+      document.documentElement.scrollHeight - window.innerHeight
+    );
+    const footerEl = document.querySelector("footer");
+    if (!footerEl) return maxScroll;
+    const rect = footerEl.getBoundingClientRect();
+    const footerTop = Math.round(rect.top + window.scrollY);
+    if (rect.height <= window.innerHeight) {
+      return maxScroll;
+    }
+    const navH = window.innerWidth >= 1024 ? 72 : 56;
+    return Math.max(0, Math.min(maxScroll, footerTop - navH));
+  };
+
+  const stabilizeFooterScroll = () => {
+    const token = ++returnStabilizeTokenRef.current;
+    let cancelled = false;
+    const cleanupFns: Array<() => void> = [];
+
+    const stop = () => {
+      if (cancelled) return;
+      cancelled = true;
+      for (const fn of cleanupFns) fn();
+    };
+
+    const align = () => {
+      if (cancelled || token !== returnStabilizeTokenRef.current) return;
+      const top = getFooterScrollTop();
+      instantScrollTo(top);
+      setIsScrolled(top > 60);
+      setIsMobileHeroCalm(measureMobileHeroCalm());
+    };
+
+    const onUserScroll = () => stop();
+    window.addEventListener("wheel", onUserScroll, { passive: true, once: true });
+    window.addEventListener("touchmove", onUserScroll, { passive: true, once: true });
+    window.addEventListener("keydown", onUserScroll, { passive: true, once: true });
+    cleanupFns.push(() => {
+      window.removeEventListener("wheel", onUserScroll);
+      window.removeEventListener("touchmove", onUserScroll);
+      window.removeEventListener("keydown", onUserScroll);
+    });
+
+    const raf1 = window.requestAnimationFrame(() => {
+      align();
+      const raf2 = window.requestAnimationFrame(align);
+      cleanupFns.push(() => window.cancelAnimationFrame(raf2));
+    });
+    cleanupFns.push(() => window.cancelAnimationFrame(raf1));
+
+    if (document.fonts && typeof document.fonts.ready?.then === "function") {
+      document.fonts.ready.then(() => {
+        if (!cancelled && token === returnStabilizeTokenRef.current) align();
+      });
+    }
+
+    const pendingImgs = Array.from(document.querySelectorAll("img")).filter((im) => !im.complete);
+    for (const img of pendingImgs) {
+      const onImgDone = () => {
+        if (!cancelled && token === returnStabilizeTokenRef.current) align();
+      };
+      img.addEventListener("load", onImgDone, { once: true });
+      img.addEventListener("error", onImgDone, { once: true });
+      cleanupFns.push(() => {
+        img.removeEventListener("load", onImgDone);
+        img.removeEventListener("error", onImgDone);
+      });
+    }
+
+    const timer = window.setTimeout(stop, 600);
+    cleanupFns.push(() => window.clearTimeout(timer));
+  };
+
+  const handleReturnFromLegalToFooter = (e?: React.MouseEvent<HTMLAnchorElement>) => {
+    if (e) e.preventDefault();
+    closeAllNavDropdowns();
+    document.body.style.overflow = "auto";
+    returnToFooterRef.current = true;
+    returnToDashboardRef.current = false;
+    pendingAnchorRef.current = null;
+    pendingRestoreScrollRef.current = null;
+    savedScrollYRef.current = null;
+    try {
+      window.sessionStorage.removeItem(LEGAL_RETURN_SCROLL_KEY);
+    } catch {
+      // sessionStorage optional
+    }
+    if (window.history && window.history.pushState) {
+      window.history.pushState(null, "", window.location.pathname + window.location.search);
+    }
+    prevPathRef.current = "";
+    setCurrentPath("");
+  };
+
+  const handleReturnFromLegalToHero = (e?: React.MouseEvent<HTMLAnchorElement>) => {
+    if (e) e.preventDefault();
+    closeAllNavDropdowns();
+    document.body.style.overflow = "auto";
+    returnStabilizeTokenRef.current += 1;
+    returnToFooterRef.current = false;
+    returnToDashboardRef.current = false;
+    pendingAnchorRef.current = null;
+    pendingRestoreScrollRef.current = 0;
+    savedScrollYRef.current = null;
+    try {
+      window.sessionStorage.removeItem(LEGAL_RETURN_SCROLL_KEY);
+    } catch {
+      // sessionStorage optional
+    }
+    if (window.history && window.history.pushState) {
+      window.history.pushState(null, "", window.location.pathname + window.location.search);
+    }
+    prevPathRef.current = "";
+    setCurrentPath("");
+    setIsScrolled(false);
+    setIsMobileHeroCalm(true);
+    instantScrollTo(0);
+  };
+
   const handleReturnFromDashboardToSection = () => {
     closeAllNavDropdowns();
     document.body.style.overflow = "auto";
+    returnToFooterRef.current = false;
     returnToDashboardRef.current = true;
     pendingAnchorRef.current = null;
     pendingRestoreScrollRef.current = null;
@@ -626,18 +785,31 @@ export default function App() {
     ) {
       return;
     }
-    const handleScroll = () => {
+    let rafId: number | null = null;
+    const evaluateScrollState = () => {
+      rafId = null;
       setIsScrolled((prev) =>
         window.scrollY > 60 ? true : window.scrollY < 15 ? false : prev
       );
-      setIsMobileHeroCalm((prev) => {
-        const next = window.scrollY < 420;
-        return prev === next ? prev : next;
-      });
+      const nextCalm = measureMobileHeroCalm();
+      setIsMobileHeroCalm((prev) => (prev === nextCalm ? prev : nextCalm));
     };
-    handleScroll();
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => window.removeEventListener("scroll", handleScroll);
+    const scheduleScrollState = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(evaluateScrollState);
+    };
+    evaluateScrollState();
+    window.addEventListener("scroll", scheduleScrollState, { passive: true });
+    window.addEventListener("resize", scheduleScrollState, { passive: true });
+    window.addEventListener("orientationchange", scheduleScrollState, { passive: true });
+    return () => {
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
+      window.removeEventListener("scroll", scheduleScrollState);
+      window.removeEventListener("resize", scheduleScrollState);
+      window.removeEventListener("orientationchange", scheduleScrollState);
+    };
   }, [currentPath]);
 
   useEffect(() => {
@@ -887,13 +1059,22 @@ export default function App() {
       return;
     }
     if (currentPath === "#impressum" || currentPath === "#datenschutz") return;
+    if (returnToFooterRef.current) {
+      returnToFooterRef.current = false;
+      const targetY = getFooterScrollTop();
+      instantScrollTo(targetY);
+      setIsScrolled(targetY > 60);
+      setIsMobileHeroCalm(measureMobileHeroCalm());
+      stabilizeFooterScroll();
+      return;
+    }
     if (returnToDashboardRef.current) {
       returnToDashboardRef.current = false;
       const targetY = getAnchorScrollTop("finanz-dashboard");
       if (targetY !== null) {
         instantScrollTo(targetY);
         setIsScrolled(targetY > 60);
-        setIsMobileHeroCalm(targetY < 420);
+        setIsMobileHeroCalm(measureMobileHeroCalm());
         stabilizeAnchorScroll("finanz-dashboard");
       }
       return;
@@ -906,7 +1087,7 @@ export default function App() {
       if (targetY !== null) {
         instantScrollTo(targetY);
         setIsScrolled(targetY > 60);
-        setIsMobileHeroCalm(targetY < 420);
+        setIsMobileHeroCalm(measureMobileHeroCalm());
         setActiveSection(`#${targetId}`);
         stabilizeAnchorScroll(targetId);
       }
@@ -1660,7 +1841,11 @@ export default function App() {
   if (currentPath === "#impressum") {
     return (
       <>
-        <Impressum onOpenCookieSettings={handleOpenCookieSettings} />
+        <Impressum
+          onOpenCookieSettings={handleOpenCookieSettings}
+          onBackToFooter={handleReturnFromLegalToFooter}
+          onLogoClick={handleReturnFromLegalToHero}
+        />
         {renderCookieBanner()}
       </>
     );
@@ -1668,7 +1853,11 @@ export default function App() {
   if (currentPath === "#datenschutz") {
     return (
       <>
-        <Datenschutz onOpenCookieSettings={handleOpenCookieSettings} />
+        <Datenschutz
+          onOpenCookieSettings={handleOpenCookieSettings}
+          onBackToFooter={handleReturnFromLegalToFooter}
+          onLogoClick={handleReturnFromLegalToHero}
+        />
         {renderCookieBanner()}
       </>
     );
@@ -1709,7 +1898,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#1a1a1a] text-[#efe7dd] font-['Montserrat',sans-serif] selection:bg-[#e0937a] selection:text-[#1a1a1a] flex flex-col">
+    <div className="min-h-screen bg-[#0e0c0b] text-[#efe7dd] font-['Montserrat',sans-serif] selection:bg-[#e0937a] selection:text-[#0e0c0b] flex flex-col">
       <style dangerouslySetInnerHTML={{ __html: `
         /* montserrat-300 - latin */
         @font-face {
@@ -2431,9 +2620,9 @@ export default function App() {
         </div>
       )}
 
-      {/* HERO SECTION (fester Offset für fixed Navbar) */}
-      <div className="pt-[68px] sm:pt-[76px] lg:pt-[132px]">
-      <section className="relative px-5 sm:px-6 pt-4 pb-6 sm:pt-6 sm:pb-12 lg:pt-3 lg:pb-4 overflow-hidden md:px-12 lg:px-24">
+      {/* HERO SECTION (nahtlos unter fixed Navbar — kein Streifen!) */}
+      <div>
+      <section className="relative px-5 sm:px-6 pt-[calc(68px+1rem)] pb-6 sm:pt-[calc(76px+1.5rem)] sm:pb-12 lg:pt-[calc(132px+0.75rem)] lg:pb-4 overflow-hidden md:px-12 lg:px-24">
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[400px] sm:w-[700px] h-[400px] sm:h-[700px] bg-[#e0937a] rounded-full blur-[150px] sm:blur-[250px] opacity-10 pointer-events-none"></div>
 
         <div className="relative z-10 max-w-7xl mx-auto flex flex-col md:flex-row items-center gap-8 sm:gap-10 lg:gap-12 xl:gap-16">
@@ -2473,6 +2662,8 @@ export default function App() {
             
             <div className="flex flex-col w-full sm:flex-row gap-2.5 sm:gap-4">
               <button
+                ref={heroDashboardBtnRef}
+                id="hero-dashboard-cta"
                 type="button"
                 onClick={handleOpenDashboard}
                 className="group inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg bg-[#e0937a] px-6 py-3 sm:px-7 sm:py-3.5 text-[14px] sm:text-[15px] font-bold text-[#1a1a1a] shadow-[0_6px_20px_rgba(224,147,122,0.28)] hover:bg-[#f4ede3] hover:-translate-y-0.5 transition-all duration-200 cursor-pointer whitespace-nowrap"

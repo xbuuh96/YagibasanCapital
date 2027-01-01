@@ -6,7 +6,7 @@ import {
   BRAND_COLORS,
   FONT_SANS_STACK,
   FONT_SERIF_STACK,
-  HexagonWatermarkSvg,
+  PDF_WATERMARK_COVER_URL,
   PublicBrandLogo,
 } from './brandAssets';
 import {
@@ -564,12 +564,12 @@ const MetricStrip: React.FC<{
             display: 'block',
             fontSize: '5.8pt',
             fontWeight: 600,
+            lineHeight: 1.4,
             letterSpacing: '0.12em',
             textTransform: 'uppercase',
             color: C.inkSecondary,
             whiteSpace: 'nowrap',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
+            overflow: 'visible',
           }}
         >
           {item.label}
@@ -908,7 +908,7 @@ export const PrintDossierView: React.FC<{ data: PrintDossierData }> = ({ data })
           }}
         />
 
-        {/* Gestochen scharfes Vektor-Wasserzeichen rechts (eigenes Clip-Layer → 0px Horizontal-Overflow) */}
+        {/* Echtes optimiertes Original-Wasserzeichen rechts (eigener Clip-Layer → 0px Horizontal-Overflow, Deckkraft in PNG!) */}
         <div
           aria-hidden="true"
           style={{
@@ -918,14 +918,21 @@ export const PrintDossierView: React.FC<{ data: PrintDossierData }> = ({ data })
             pointerEvents: 'none',
           }}
         >
-          <HexagonWatermarkSvg
-            size={410}
-            opacity={0.08}
-            color={C.copperOnDark}
+          <img
+            src={PDF_WATERMARK_COVER_URL}
+            alt=""
+            loading="eager"
+            decoding="sync"
+            crossOrigin="anonymous"
             style={{
               position: 'absolute',
-              right: '-22mm',
-              top: '56mm',
+              right: '-18mm',
+              top: '46mm',
+              width: '98mm',
+              height: '153.9mm',
+              maxWidth: 'none',
+              display: 'block',
+              pointerEvents: 'none',
             }}
           />
         </div>
@@ -3320,10 +3327,10 @@ export const PrintDossierView: React.FC<{ data: PrintDossierData }> = ({ data })
                       style={{
                         textAlign: 'right',
                         fontWeight: 600,
-                        color: data.manifestSigned ? C.sage : C.copperOnLight,
+                        color: data.manifestSigned ? C.sage : C.inkSecondary,
                       }}
                     >
-                      {data.manifestSigned ? 'Bestätigt ✓' : 'Entwurf'}
+                      {data.manifestSigned ? 'Bestätigt ✓' : 'Noch nicht bestätigt'}
                     </td>
                   </tr>
                 </tbody>

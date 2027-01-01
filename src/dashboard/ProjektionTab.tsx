@@ -9,7 +9,9 @@ import {
   ShieldCheck,
   Sparkles,
   Table2,
+  Loader2,
 } from 'lucide-react';
+import { createCsvBlob } from '../utils/mobileExport';
 import { InfoTooltip } from './InfoTooltip';
 import { ZoneHeader } from './ZoneHeading';
 import { MonteCarloCard } from './MonteCarloCard';
@@ -1635,6 +1637,8 @@ export const ProjektionTab: React.FC<ProjektionTabProps> = ({
             : 'Natürliches Wachstum (Drift)',
         rows: xlsxRows,
       });
+    } catch (err) {
+      console.error('[Excel-Export] Projektion fehlgeschlagen:', err);
     } finally {
       setIsExportingXlsx(false);
     }
@@ -1672,7 +1676,7 @@ export const ProjektionTab: React.FC<ProjektionTabProps> = ({
       ].join(';');
     });
     const csv = `\uFEFF${header}\r\n${rows.join('\r\n')}`;
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const blob = createCsvBlob(csv);
     triggerBlobDownload(
       blob,
       `${buildExportFileBaseName('Projektion', ownerName)}.csv`
@@ -4096,9 +4100,13 @@ export const ProjektionTab: React.FC<ProjektionTabProps> = ({
                     type="button"
                     onClick={handleExportXlsx}
                     disabled={isExportingXlsx}
-                    className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#e0937a]/45 bg-[#e0937a]/[0.12] px-3 sm:px-3.5 text-xs font-semibold text-[#e0937a] hover:border-[#e0937a]/70 hover:bg-[#e0937a]/[0.22] transition cursor-pointer whitespace-nowrap disabled:opacity-60"
+                    className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#e0937a]/45 bg-[#e0937a]/[0.12] px-3 sm:px-3.5 text-xs font-semibold text-[#e0937a] hover:border-[#e0937a]/70 hover:bg-[#e0937a]/[0.22] transition cursor-pointer whitespace-nowrap disabled:opacity-60 disabled:cursor-wait"
                   >
-                    <Download className="h-3.5 w-3.5 shrink-0" />
+                    {isExportingXlsx ? (
+                      <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                    ) : (
+                      <Download className="h-3.5 w-3.5 shrink-0" />
+                    )}
                     <span>
                       {isExportingXlsx ? (
                         'Wird erstellt …'

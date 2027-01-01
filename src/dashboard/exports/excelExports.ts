@@ -6,13 +6,12 @@ import {
   renderProjektionChartPng,
   renderTilgungsplanChartPng,
 } from './excelCharts';
+import { buildExportFileBaseName } from './exportHelpers';
 import {
-  buildExportFileBaseName,
-  triggerBlobDownload,
-} from './exportHelpers';
-
-const XLSX_MIME =
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  XLSX_MIME,
+  exportBlobCrossPlatform,
+  yieldToUi,
+} from '../../utils/mobileExport';
 
 /**
  * Verbindliche Quiet-Luxury-Farben (ARGB) — 1:1 abgestimmt auf Strategischer Vermögensplan
@@ -149,36 +148,23 @@ async function createWorkbookInstance(meta: {
 }
 
 /**
- * Lädt die beiden echten High-Res-PNG-Dateien aus /public/ (8192×8192 px RGBA, UNVERÄNDERT,
- * null Canvas-Downsampling, null text-rendering!) für die verlustfreie Einbettung in ExcelJS.
- * Zuschnitt der transparenten Ränder erfolgt nicht-destruktiv über OOXML <a:srcRect>!
+ * Lädt die beiden offline vorab zugeschnittenen & komprimierten Brand-PNGs aus /public/
+ * (326×512 Icon & 512×125 reine Wortmarke ohne Untertitel — < 50 KB zusammen statt 1,5 MB!).
  */
-const ICON_PUBLIC_PATH = '/Icon_Verlauf_HighRes.png';
-const WORDMARK_PUBLIC_PATH = '/YAGIBASAN_CAPITAL_Verlauf_HighRes.png';
+const ICON_PUBLIC_PATH = '/yc-brand-icon-512.png';
+const WORDMARK_PUBLIC_PATH = '/yc-brand-wordmark-nosub-512.png';
 
-// Exakte nicht-destruktive <a:srcRect>-Zuschnittswerte (1/1000-% der 8192×8192 PNGs)
-const ICON_SRC_RECT = { l: 23438, t: 8594, r: 23828, b: 8594 }; // opaker Bereich 4320×6784 px
-// Reiner „YAGIBASAN CAPITAL“-Ausschnitt (OHNE unteren Untertitel ab y=5148; 681 px leerer Abstand!):
-const WM_CROP_X = 468;
-const WM_CROP_Y = 2751;
 const WM_CROP_W = 7204;
 const WM_CROP_H = 1755;
-const WORDMARK_SRC_RECT = {
-  l: Math.round((WM_CROP_X / 8192) * 100000),
-  t: Math.round((WM_CROP_Y / 8192) * 100000),
-  r: Math.round(((8192 - (WM_CROP_X + WM_CROP_W)) / 8192) * 100000),
-  b: Math.round(((8192 - (WM_CROP_Y + WM_CROP_H)) / 8192) * 100000),
-};
 
 const workbookLogoMeta = new WeakMap<
   ExcelJSTypes.Workbook,
-  { iconId: number; wordmarkId: number; wordmarkIsPreCropped: boolean }
+  { iconId: number; wordmarkId: number }
 >();
 
 let cachedPublicPngBytesPromise: Promise<{
   iconBytes: Uint8Array;
   wordmarkBytes: Uint8Array;
-  wordmarkIsPreCropped: boolean;
 } | null> | null = null;
 
 function uint8ToBase64(bytes: Uint8Array): string {
@@ -193,63 +179,9 @@ function uint8ToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-/**
- * Schneidet im Browser die Untertitel-Zeile (y=5148..5396) in voller nativer Breite (7204×1755 px)
- * physisch aus einer In-Memory-Kopie von /public/YAGIBASAN_CAPITAL_Verlauf_HighRes.png heraus,
- * sodass public/ 100 % unverändert bleibt UND xl/media/image2.png 0 Untertitel-Pixel enthält!
- */
-async function cropWordmarkWithoutTagline(rawWmBytes: Uint8Array): Promise<{
-  bytes: Uint8Array;
-  cropped: boolean;
-}> {
-  if (typeof window === 'undefined' || typeof document === 'undefined') {
-    return { bytes: rawWmBytes, cropped: false };
-  }
-  try {
-    const blob = new Blob([rawWmBytes.buffer as ArrayBuffer], { type: 'image/png' });
-    const blobUrl = URL.createObjectURL(blob);
-    try {
-      const img = new Image();
-      img.decoding = 'async';
-      await new Promise<void>((res, rej) => {
-        img.onload = () => res();
-        img.onerror = () => rej(new Error('wm-load'));
-        img.src = blobUrl;
-      });
-      const canvas = document.createElement('canvas');
-      canvas.width = WM_CROP_W;
-      canvas.height = WM_CROP_H;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return { bytes: rawWmBytes, cropped: false };
-      ctx.clearRect(0, 0, WM_CROP_W, WM_CROP_H);
-      ctx.drawImage(
-        img,
-        WM_CROP_X,
-        WM_CROP_Y,
-        WM_CROP_W,
-        WM_CROP_H,
-        0,
-        0,
-        WM_CROP_W,
-        WM_CROP_H
-      );
-      const outBlob = await new Promise<Blob | null>((res) =>
-        canvas.toBlob((b) => res(b), 'image/png')
-      );
-      if (!outBlob) return { bytes: rawWmBytes, cropped: false };
-      return { bytes: new Uint8Array(await outBlob.arrayBuffer()), cropped: true };
-    } finally {
-      URL.revokeObjectURL(blobUrl);
-    }
-  } catch {
-    return { bytes: rawWmBytes, cropped: false };
-  }
-}
-
 async function loadRawPublicBrandPngs(): Promise<{
   iconBytes: Uint8Array;
   wordmarkBytes: Uint8Array;
-  wordmarkIsPreCropped: boolean;
 } | null> {
   if (typeof window === 'undefined' || typeof fetch === 'undefined') return null;
   if (cachedPublicPngBytesPromise) return cachedPublicPngBytesPromise;
@@ -265,12 +197,9 @@ async function loadRawPublicBrandPngs(): Promise<{
         iconRes.arrayBuffer(),
         wmRes.arrayBuffer(),
       ]);
-      const iconBytes = new Uint8Array(iconBuf);
-      const wmCropped = await cropWordmarkWithoutTagline(new Uint8Array(wmBuf));
       return {
-        iconBytes,
-        wordmarkBytes: wmCropped.bytes,
-        wordmarkIsPreCropped: wmCropped.cropped,
+        iconBytes: new Uint8Array(iconBuf),
+        wordmarkBytes: new Uint8Array(wmBuf),
       };
     } catch {
       cachedPublicPngBytesPromise = null;
@@ -282,26 +211,19 @@ async function loadRawPublicBrandPngs(): Promise<{
 }
 
 /**
- * Registriert beide High-Res-PNGs genau EINMAL pro Workbook (Deduplizierung!)
+ * Registriert beide kompakten Brand-PNGs genau EINMAL pro Workbook (Deduplizierung!)
  */
 export async function ensureWorkbookBrandImages(
   workbook: ExcelJSTypes.Workbook,
   overrideBytes?: {
     iconBytes: Uint8Array;
     wordmarkBytes: Uint8Array;
-    wordmarkIsPreCropped?: boolean;
   }
 ): Promise<{ iconId: number; wordmarkId: number } | null> {
   const existing = workbookLogoMeta.get(workbook);
   if (existing) return existing;
 
-  const raw = overrideBytes
-    ? {
-        iconBytes: overrideBytes.iconBytes,
-        wordmarkBytes: overrideBytes.wordmarkBytes,
-        wordmarkIsPreCropped: Boolean(overrideBytes.wordmarkIsPreCropped),
-      }
-    : await loadRawPublicBrandPngs();
+  const raw = overrideBytes ?? (await loadRawPublicBrandPngs());
   if (!raw) return null;
 
   const iconId = workbook.addImage({
@@ -315,7 +237,6 @@ export async function ensureWorkbookBrandImages(
   const meta = {
     iconId,
     wordmarkId,
-    wordmarkIsPreCropped: raw.wordmarkIsPreCropped,
   };
   workbookLogoMeta.set(workbook, meta);
   return meta;
@@ -359,19 +280,13 @@ export async function finalizeWorkbookBuffer(
 
     // Bestimme die echten xl/media/imageN.png-Dateinamen der beiden deduplizierten Brand-PNGs
     const logoMeta = workbookLogoMeta.get(workbook);
-    const mediaCropByTarget = new Map<string, typeof ICON_SRC_RECT | null>();
+    const mediaCropTargets = new Set<string>();
     if (logoMeta) {
-      const iconTarget = `image${logoMeta.iconId + 1}.png`;
-      const wmTarget = `image${logoMeta.wordmarkId + 1}.png`;
-      mediaCropByTarget.set(iconTarget, ICON_SRC_RECT);
-      // Wenn Wortmarke bereits physisch auf 7204×1755 px zugeschnitten ist -> kein doppeltes srcRect!
-      mediaCropByTarget.set(
-        wmTarget,
-        logoMeta.wordmarkIsPreCropped ? null : WORDMARK_SRC_RECT
-      );
+      mediaCropTargets.add(`image${logoMeta.iconId + 1}.png`);
+      mediaCropTargets.add(`image${logoMeta.wordmarkId + 1}.png`);
     }
 
-    if (mediaCropByTarget.size > 0) {
+    if (mediaCropTargets.size > 0) {
       const drawingPaths = Object.keys(zip.files).filter((p) =>
         /^xl\/drawings\/drawing\d+\.xml$/.test(p)
       );
@@ -385,21 +300,20 @@ export async function finalizeWorkbookBuffer(
         if (!relsFile || !dFile) continue;
 
         const relsXml = await relsFile.async('string');
-        const rIdToCrop = new Map<string, typeof ICON_SRC_RECT | null>();
+        const rIds = new Set<string>();
         const relRegex = /<Relationship[^>]*Id="([^"]+)"[^>]*Target="[^"]*\/(image\d+\.png)"/g;
         let m: RegExpExecArray | null;
         while ((m = relRegex.exec(relsXml)) !== null) {
-          if (mediaCropByTarget.has(m[2])) {
-            rIdToCrop.set(m[1], mediaCropByTarget.get(m[2]) ?? null);
+          if (mediaCropTargets.has(m[2])) {
+            rIds.add(m[1]);
           }
         }
-        if (rIdToCrop.size === 0) continue;
+        if (rIds.size === 0) continue;
 
         let dXml = await dFile.async('string');
         dXml = dXml.replace(/<xdr:pic>([\s\S]*?)<\/xdr:pic>/g, (fullPic) => {
           const blipMatch = fullPic.match(/r:embed="([^"]+)"/);
-          if (!blipMatch || !rIdToCrop.has(blipMatch[1])) return fullPic;
-          const crop = rIdToCrop.get(blipMatch[1]) ?? null;
+          if (!blipMatch || !rIds.has(blipMatch[1])) return fullPic;
 
           let updated = fullPic;
           if (!updated.includes('noChangeAspect="1"')) {
@@ -414,17 +328,6 @@ export async function finalizeWorkbookBuffer(
                   ? mPr
                   : `<xdr:cNvPicPr><a:picLocks noChangeAspect="1"/>${inner}</xdr:cNvPicPr>`
             );
-          }
-          if (crop) {
-            const srcRectXml = `<a:srcRect l="${crop.l}" t="${crop.t}" r="${crop.r}" b="${crop.b}"/>`;
-            if (/<a:srcRect[^/]*\/>/.test(updated)) {
-              updated = updated.replace(/<a:srcRect[^/]*\/>/, srcRectXml);
-            } else {
-              updated = updated.replace(
-                /(<a:blip[^>]*\/>|<a:blip[^>]*>[\s\S]*?<\/a:blip>)/,
-                `$1${srcRectXml}`
-              );
-            }
           }
           return updated;
         });
@@ -441,11 +344,19 @@ export async function finalizeWorkbookBuffer(
 
 async function downloadWorkbook(
   workbook: ExcelJSTypes.Workbook,
-  filename: string
+  filename: string,
+  elapsedMs = 0
 ): Promise<void> {
   const bytes = await finalizeWorkbookBuffer(workbook);
   const blob = new Blob([bytes.buffer as ArrayBuffer], { type: XLSX_MIME });
-  triggerBlobDownload(blob, filename);
+  await exportBlobCrossPlatform({
+    blob,
+    filename,
+    mimeType: XLSX_MIME,
+    kind: 'xlsx',
+    titleLabel: 'Excel-Arbeitsmappe (.xlsx)',
+    elapsedMs,
+  });
 }
 
 /* ---------- Gemeinsame Private-Bank-UI-Bausteine (0-Scroll!) ---------- */
@@ -1315,10 +1226,12 @@ export async function buildTilgungsplanWorkbook(
 export async function exportTilgungsplanXlsx(
   params: ExportTilgungsplanParams
 ): Promise<string> {
+  const t0 = performance.now();
+  await yieldToUi();
   const dateIso = params.dateIso ?? getLocalTodayIso();
   const wb = await buildTilgungsplanWorkbook({ ...params, dateIso });
   const filename = `${buildExportFileBaseName('Tilgungsplan', params.ownerName, dateIso)}.xlsx`;
-  await downloadWorkbook(wb, filename);
+  await downloadWorkbook(wb, filename, Math.round(performance.now() - t0));
   return filename;
 }
 
@@ -1807,10 +1720,12 @@ export async function buildProjektionWorkbook(
 export async function exportProjektionXlsx(
   params: ExportProjektionParams
 ): Promise<string> {
+  const t0 = performance.now();
+  await yieldToUi();
   const dateIso = params.dateIso ?? getLocalTodayIso();
   const wb = await buildProjektionWorkbook({ ...params, dateIso });
   const filename = `${buildExportFileBaseName('Projektion', params.ownerName, dateIso)}.xlsx`;
-  await downloadWorkbook(wb, filename);
+  await downloadWorkbook(wb, filename, Math.round(performance.now() - t0));
   return filename;
 }
 
@@ -2361,6 +2276,8 @@ export async function buildEntnahmeVerlaufWorkbook(
 export async function exportEntnahmeVerlaufXlsx(
   params: ExportEntnahmeParams
 ): Promise<string> {
+  const t0 = performance.now();
+  await yieldToUi();
   const dateIso = params.dateIso ?? getLocalTodayIso();
   const wb = await buildEntnahmeVerlaufWorkbook({ ...params, dateIso });
   const filename = `${buildExportFileBaseName(
@@ -2368,6 +2285,6 @@ export async function exportEntnahmeVerlaufXlsx(
     params.ownerName,
     dateIso
   )}.xlsx`;
-  await downloadWorkbook(wb, filename);
+  await downloadWorkbook(wb, filename, Math.round(performance.now() - t0));
   return filename;
 }

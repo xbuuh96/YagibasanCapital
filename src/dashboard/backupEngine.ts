@@ -1,4 +1,5 @@
 import { getLocalTodayIso } from './dateUtils';
+import { JSON_MIME, exportBlobSync } from '../utils/mobileExport';
 import { isValidOwnedPropertiesBackupField } from './realEstateSync';
 
 export const BACKUP_APP_ID = 'yagibasan-finanz-dashboard';
@@ -106,16 +107,9 @@ export function downloadBackupJson<TState extends { lastBackupDate?: string | nu
   };
   const filename = `yagibasan-finanz-dashboard-${todayIso}.json`;
   const blob = new Blob([JSON.stringify(payload, null, 2)], {
-    type: 'application/json',
+    type: JSON_MIME,
   });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  exportBlobSync(blob, filename, JSON_MIME, 'json', 'Dashboard-Backup (.json)');
   return { filename, exportedAt, todayIso };
 }
 

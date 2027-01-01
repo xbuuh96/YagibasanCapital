@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { ICS_MIME, exportBlobCrossPlatform } from '../utils/mobileExport';
 import {
   Calendar,
   CalendarPlus,
@@ -1221,16 +1222,16 @@ export const EinstiegTab: React.FC<EinstiegTabProps> = ({
       'END:VCALENDAR',
     ].join('\r\n');
 
-    const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `yagibasan-einstiegsplan-${getLocalTodayIso()}.ics`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    setIcsFeedback(`${openFuture.length} offene Termine als .ics heruntergeladen.`);
+    const blob = new Blob([ics], { type: ICS_MIME });
+    void exportBlobCrossPlatform({
+      blob,
+      filename: `yagibasan-einstiegsplan-${getLocalTodayIso()}.ics`,
+      mimeType: ICS_MIME,
+      kind: 'ics',
+      titleLabel: 'Einstiegsplan-Termine (.ics)',
+      elapsedMs: 0,
+    });
+    setIcsFeedback(`${openFuture.length} offene Termine als .ics bereitgestellt.`);
   };
 
   const handleCopyTrancheOrder = (tr: TrancheItem) => {

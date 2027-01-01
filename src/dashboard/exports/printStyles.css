@@ -7,6 +7,181 @@
   .yc-print-portal {
     display: none !important;
   }
+
+  /* Temporärer Offscreen-A4-Modus für schnelle, iOS-sichere Client-PDF-Erzeugung */
+  .yc-print-portal.yc-pdf-capture-active {
+    display: block !important;
+    position: fixed !important;
+    left: -12000px !important;
+    top: 0 !important;
+    width: 210mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fcfaf7 !important;
+    color: #1c1815 !important;
+    font-family: 'Inter', -apple-system, 'Segoe UI', sans-serif !important;
+    font-variant-numeric: lining-nums tabular-nums !important;
+    pointer-events: none !important;
+    z-index: -1 !important;
+  }
+
+  .yc-print-portal.yc-pdf-capture-active .yc-print-page {
+    width: 210mm !important;
+    height: 297mm !important;
+    padding: 15mm 18mm 13mm 18mm !important;
+    box-sizing: border-box !important;
+    position: relative !important;
+    overflow: hidden !important;
+    display: flex !important;
+    flex-direction: column !important;
+    background: #fcfaf7 !important;
+    color: #1c1815 !important;
+    border-radius: 0 !important;
+  }
+
+  .yc-print-portal.yc-pdf-capture-active .yc-print-page--espresso-cover {
+    padding: 0 !important;
+    background-color: #090808 !important;
+    background-image: none !important;
+    color: #f4ede3 !important;
+  }
+
+  .yc-print-portal.yc-pdf-capture-active .yc-print-page--flush-top {
+    padding: 0 !important;
+    background: #f6f1e9 !important;
+    color: #1c1815 !important;
+  }
+
+  .yc-print-portal.yc-pdf-capture-active .yc-premises-line {
+    font-family: 'Inter', -apple-system, 'Segoe UI', sans-serif !important;
+    font-size: 6.7pt !important;
+    line-height: 1.38 !important;
+    color: #6f655c !important;
+    border-top: 0.45pt solid #e0d7ca !important;
+    padding-top: 2.1mm !important;
+    font-variant-numeric: lining-nums tabular-nums !important;
+  }
+
+  .yc-print-portal.yc-pdf-capture-active .yc-analyst-note {
+    font-family: 'Playfair Display', Georgia, serif !important;
+    font-style: italic !important;
+    font-size: 8.1pt !important;
+    line-height: 1.42 !important;
+    color: #4f463e !important;
+    border-left: 1.5pt solid #b86b52 !important;
+    padding-left: 3.4mm !important;
+  }
+
+  .yc-print-portal.yc-pdf-capture-active .yc-print-serif {
+    font-family: 'Playfair Display', Georgia, serif !important;
+    font-variant-numeric: normal !important;
+  }
+
+  .yc-print-portal.yc-pdf-capture-active .yc-print-sans {
+    font-family: 'Inter', -apple-system, 'Segoe UI', sans-serif !important;
+    font-variant-numeric: lining-nums tabular-nums !important;
+  }
+
+  .yc-print-portal.yc-pdf-capture-active .yc-num {
+    font-family: 'Inter', -apple-system, 'Segoe UI', sans-serif !important;
+    font-variant-numeric: lining-nums tabular-nums !important;
+    white-space: nowrap !important;
+  }
+
+  .yc-print-portal.yc-pdf-capture-active .yc-print-footer {
+    margin-top: auto !important;
+    padding-top: 2.8mm !important;
+    border-top: 0.6pt solid #d8cfc3 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 3mm !important;
+    font-family: 'Inter', -apple-system, 'Segoe UI', sans-serif !important;
+    font-size: 5.8pt !important;
+    line-height: 1 !important;
+    white-space: nowrap !important;
+    font-variant-numeric: lining-nums tabular-nums !important;
+    flex-shrink: 0 !important;
+  }
+
+  .yc-print-portal.yc-pdf-capture-active .yc-print-footer--dark {
+    border-top-color: rgba(201, 122, 96, 0.35) !important;
+  }
+
+  .yc-print-portal.yc-pdf-capture-active .yc-editorial-table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    font-family: 'Inter', -apple-system, 'Segoe UI', sans-serif !important;
+    font-variant-numeric: lining-nums tabular-nums !important;
+  }
+
+  .yc-print-portal.yc-pdf-capture-active .yc-editorial-table thead th {
+    font-size: 6.4pt !important;
+    font-weight: 600 !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.09em !important;
+    color: #5c534b !important;
+    border-bottom: 0.75pt solid #1a1613 !important;
+    padding: 0 2mm 1.7mm 2mm !important;
+    vertical-align: bottom !important;
+    white-space: nowrap !important;
+  }
+
+  .yc-print-portal.yc-pdf-capture-active .yc-editorial-table thead th:first-child {
+    padding-left: 0 !important;
+  }
+
+  .yc-print-portal.yc-pdf-capture-active .yc-editorial-table thead th:last-child {
+    padding-right: 0 !important;
+  }
+
+  .yc-print-portal.yc-pdf-capture-active .yc-editorial-table tbody td {
+    font-size: 8.1pt !important;
+    line-height: 1.32 !important;
+    color: #1c1815 !important;
+    border-bottom: 0.5pt solid #e5ddd2 !important;
+    padding: 1.9mm 2mm !important;
+    vertical-align: middle !important;
+  }
+
+  .yc-print-portal.yc-pdf-capture-active .yc-editorial-table tbody td:first-child {
+    padding-left: 0 !important;
+  }
+
+  .yc-print-portal.yc-pdf-capture-active .yc-editorial-table tbody td:last-child {
+    padding-right: 0 !important;
+  }
+
+  .yc-print-portal.yc-pdf-capture-active .yc-editorial-table tbody tr.yc-row-zebra td {
+    background-color: #f3ece3 !important;
+  }
+
+  .yc-print-portal.yc-pdf-capture-active .yc-editorial-table tbody tr.yc-row-accent td {
+    background-color: #f3ece3 !important;
+    border-bottom: 0.6pt solid #d8cfc3 !important;
+    font-weight: 600 !important;
+  }
+
+  .yc-print-portal.yc-pdf-capture-active .yc-editorial-table tbody tr.yc-row-espresso td {
+    background-color: #1a1613 !important;
+    color: #f4ede3 !important;
+    border-bottom: 1pt solid #c97a60 !important;
+    padding-top: 2.3mm !important;
+    padding-bottom: 2.3mm !important;
+    font-weight: 600 !important;
+  }
+
+  .yc-print-portal.yc-pdf-capture-active .yc-editorial-table tbody tr.yc-row-espresso td:first-child {
+    padding-left: 2.5mm !important;
+  }
+
+  .yc-print-portal.yc-pdf-capture-active .yc-editorial-table tbody tr.yc-row-espresso td:last-child {
+    padding-right: 2.5mm !important;
+  }
+
+  .yc-print-portal.yc-pdf-capture-active .yc-editorial-table tbody tr:last-child td {
+    border-bottom: 0.6pt solid #d8cfc3 !important;
+  }
 }
 
 @media print {
@@ -95,8 +270,8 @@
   /* Randabfallendes dunkles Espresso-Voll-Cover (Seite 1 Finanz-Dossier) */
   .yc-print-page--espresso-cover {
     padding: 0 !important;
-    background: #090808 !important;
-    background-image: radial-gradient(ellipse at 78% 36%, rgba(224, 147, 122, 0.085) 0%, rgba(18, 14, 12, 0.65) 45%, #090808 82%) !important;
+    background-color: #090808 !important;
+    background-image: none !important;
     color: #f4ede3 !important;
   }
 

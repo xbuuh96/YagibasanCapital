@@ -1,5 +1,6 @@
 export * from './brandAssets';
 export * from './exportHelpers';
+export * from './pdfGenerator';
 export * from './PrintFooter';
 export * from './PrintDossierView';
 export * from './PrintIpsDocument';

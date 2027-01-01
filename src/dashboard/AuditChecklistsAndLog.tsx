@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { ICS_MIME, exportBlobCrossPlatform } from '../utils/mobileExport';
 import {
   ChevronDown,
   AlertTriangle,
@@ -421,16 +422,16 @@ const downloadQuarterlyAuditIcs = (bandPct: number) => {
   ];
 
   const blob = new Blob([lines.join('\r\n')], {
-    type: 'text/calendar;charset=utf-8',
+    type: ICS_MIME,
   });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = 'yagibasan-quartals-audit.ics';
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  void exportBlobCrossPlatform({
+    blob,
+    filename: 'yagibasan-quartals-audit.ics',
+    mimeType: ICS_MIME,
+    kind: 'ics',
+    titleLabel: 'Quartals-Audit Erinnerung (.ics)',
+    elapsedMs: 0,
+  });
 };
 
 export interface AuditChecklistsAndLogProps {

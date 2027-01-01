@@ -36,7 +36,9 @@ import {
   Eye,
   EyeOff,
   Search,
+  Loader2,
 } from 'lucide-react';
+import { ExportReadyModal } from './components/ExportReadyModal';
 import { openInstallAppGuide } from './components/InstallAppPrompt';
 import { usePrivacy } from './components/PrivacyProvider';
 import { useToast } from './components/ToastProvider';
@@ -293,8 +295,10 @@ import './dashboard/exports/printStyles.css';
 import {
   PrintDossierView,
   buildExportFileBaseName,
-  printWithTitle,
+  exportPortalToPdf,
+  formatPdfExportErrorToast,
 } from './dashboard/exports';
+import type { PdfProgress } from './dashboard/exports';
 import { YagibasanLogoSvg } from './dashboard/exports/brandAssets';
 import type { PrintDossierData } from './dashboard/exports';
 
@@ -898,7 +902,7 @@ const MANIFEST_PRINCIPLES: readonly { num: string; title: string; text: string }
 
 const DEFAULT_STATE: DashboardState = {
   updatedAt: getLocalTodayIso(),
-  name: 'Alex',
+  name: 'Max Mustermann',
   age: 26,
   targetAge: 52,
   monthlyNet: 3000,
@@ -3655,6 +3659,7 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
   const [isPlanBasisOpenMobile, setIsPlanBasisOpenMobile] = useState<boolean>(false);
   const [isChallengeOpenMobile, setIsChallengeOpenMobile] = useState<boolean>(false);
   const [isBackupModalOpen, setIsBackupModalOpen] = useState<boolean>(false);
+  const [pdfProgress, setPdfProgress] = useState<PdfProgress | null>(null);
   const [backupModalMode, setBackupModalMode] = useState<'overview' | 'import'>('overview');
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
   const [paletteAddAsset, setPaletteAddAsset] = useState<CatalogAsset | null>(null);
@@ -3876,15 +3881,35 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
     }
   };
 
-  const handlePdfClick = () => {
+  const handlePdfClick = async () => {
     if (!isUnlocked && !PREVIEW_FEATURES.pdfExportOpen) {
       setIsPdfLockModalOpen(true);
       return;
     }
-    printWithTitle(
-      buildExportFileBaseName('Finanz-Dossier', state.name, state.updatedAt),
-      'dossier'
-    );
+    if (pdfProgress !== null) return;
+    setPdfProgress({ current: 1, total: 1 });
+    try {
+      const res = await exportPortalToPdf({
+        mode: 'dossier',
+        baseName: buildExportFileBaseName('Finanz-Dossier', state.name, state.updatedAt),
+        titleLabel: isUnlocked ? 'Strategischer Vermögensplan' : 'Finanz-Dossier (Vorschau)',
+        onProgress: (p) => setPdfProgress(p),
+      });
+      if (res.deliveryMode === 'desktop-download') {
+        showToast({
+          message: `PDF gespeichert (${res.pageCount} Seiten)`,
+          tone: 'positive',
+        });
+      }
+    } catch (err) {
+      console.error('[PDF-Export] Finanz-Dossier fehlgeschlagen:', err);
+      showToast({
+        message: formatPdfExportErrorToast(err),
+        tone: 'error',
+      });
+    } finally {
+      setPdfProgress(null);
+    }
   };
 
   const resetSections = useMemo(
@@ -4636,9 +4661,9 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
   // --- Abgeleitete Kennzahlen (Tab 01 · Fundament) ---
   const cleanName = state.name.trim();
   const displayName = cleanName;
-  const showEnterNameCta = cleanName === '' || (!isUnlocked && cleanName === 'Alex');
+  const showEnterNameCta = cleanName === '' || (!isUnlocked && cleanName === 'Max Mustermann');
   const hasUserModifiedProfile =
-    (cleanName !== '' && cleanName !== 'Alex') ||
+    (cleanName !== '' && cleanName !== 'Max Mustermann') ||
     state.age !== DEFAULT_STATE.age ||
     state.targetAge !== DEFAULT_STATE.targetAge ||
     state.monthlyNet !== DEFAULT_STATE.monthlyNet ||
@@ -6259,12 +6284,26 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
                 <button
                   type="button"
                   onClick={handlePdfClick}
-                  title="Kompaktes A4-Finanz-Dossier drucken / als PDF speichern (Tipp im Druckdialog: ‚Kopf- und Fußzeilen‘ deaktivieren)"
-                  className="inline-flex min-h-[44px] sm:flex-none lg:flex-1 items-center justify-center gap-1 xl:gap-1.5 rounded-full border border-white/15 bg-[#111111]/90 px-3 lg:px-2.5 xl:px-3 py-2 text-xs lg:text-[11px] xl:text-[11.5px] 2xl:text-xs font-medium text-[#efe7dd] hover:border-[#e0937a]/55 hover:text-[#e0937a] hover:bg-[#e0937a]/10 transition cursor-pointer whitespace-nowrap"
+                  disabled={pdfProgress !== null}
+                  title="Kompaktes A4-Finanz-Dossier als echte PDF-Datei speichern (Desktop, iOS & Android)"
+                  className="inline-flex min-h-[44px] sm:flex-none lg:flex-1 items-center justify-center gap-1 xl:gap-1.5 rounded-full border border-white/15 bg-[#111111]/90 px-3 lg:px-2.5 xl:px-3 py-2 text-xs lg:text-[11px] xl:text-[11.5px] 2xl:text-xs font-medium text-[#efe7dd] hover:border-[#e0937a]/55 hover:text-[#e0937a] hover:bg-[#e0937a]/10 transition cursor-pointer whitespace-nowrap disabled:opacity-65 disabled:cursor-wait"
                 >
-                  <Printer className="h-3.5 w-3.5 shrink-0 text-[#e0937a]" />
-                  <span>Als PDF speichern</span>
-                  {!isUnlocked && !PREVIEW_FEATURES.pdfExportOpen && (
+                  {pdfProgress !== null ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#e0937a]" />
+                      <span>
+                        {pdfProgress.total > 1
+                          ? `PDF (${pdfProgress.current}/${pdfProgress.total}) …`
+                          : 'PDF wird erstellt …'}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <Printer className="h-3.5 w-3.5 shrink-0 text-[#e0937a]" />
+                      <span>Als PDF speichern</span>
+                    </>
+                  )}
+                  {!isUnlocked && !PREVIEW_FEATURES.pdfExportOpen && pdfProgress === null && (
                     <Lock className="h-3 w-3 shrink-0 text-[#e0937a]/85" />
                   )}
                 </button>
@@ -10647,6 +10686,9 @@ export const FinanzDashboard: React.FC<FinanzDashboardProps> = ({
       {(isUnlocked || PREVIEW_FEATURES.pdfExportOpen) && (
         <PrintDossierView data={dossierPrintData} />
       )}
+
+      {/* Zentrales Cross-Platform „Datei ist bereit“-Modal (iOS, Android, PWA, In-App-Browser) */}
+      <ExportReadyModal />
     </div>
   );
 };

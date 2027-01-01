@@ -22,6 +22,12 @@ import { InfoTooltip } from './InfoTooltip';
 import { QuietSelect } from './QuietSelect';
 import { getLocalTodayIso } from './dateUtils';
 import {
+  CSV_MIME,
+  ICS_MIME,
+  createCsvBlob,
+  exportBlobCrossPlatform,
+} from '../utils/mobileExport';
+import {
   clamp,
   formatEuro,
   formatIntegerDE,
@@ -521,16 +527,16 @@ export const VertraegeCockpit: React.FC<VertraegeCockpitProps> = ({
       ].join(';');
     });
     const csv = '\uFEFF' + [header, ...rows].join('\r\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `yagibasan-vertraege-${getLocalTodayIso()}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    setCsvFeedback(`CSV mit ${subscriptionsList.length} Einträgen heruntergeladen.`);
+    const blob = createCsvBlob(csv);
+    void exportBlobCrossPlatform({
+      blob,
+      filename: `yagibasan-vertraege-${getLocalTodayIso()}.csv`,
+      mimeType: CSV_MIME,
+      kind: 'csv',
+      titleLabel: 'Verträge & Fixkosten (.csv)',
+      elapsedMs: 0,
+    });
+    setCsvFeedback(`CSV mit ${subscriptionsList.length} Einträgen bereitgestellt.`);
   };
 
   const handleExportIcs = (item: SubscriptionItem) => {
@@ -575,22 +581,22 @@ export const VertraegeCockpit: React.FC<VertraegeCockpitProps> = ({
       'END:VCALENDAR',
     ].join('\r\n');
 
-    const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
+    const blob = new Blob([ics], { type: ICS_MIME });
     const slug = item.name
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '')
       .slice(0, 32);
-    link.download = `kuendigung-${slug || 'vertrag'}-${targetIso}.ics`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    void exportBlobCrossPlatform({
+      blob,
+      filename: `kuendigung-${slug || 'vertrag'}-${targetIso}.ics`,
+      mimeType: ICS_MIME,
+      kind: 'ics',
+      titleLabel: `Kündigungs-Erinnerung (.ics)`,
+      elapsedMs: 0,
+    });
     setIcsFeedback(
-      `Erinnerung (.ics) für „${item.name}“ geladen (14 Tage vor ${formatDateShortDE(
+      `Erinnerung (.ics) für „${item.name}“ bereit (14 Tage vor ${formatDateShortDE(
         targetIso
       )}).`
     );

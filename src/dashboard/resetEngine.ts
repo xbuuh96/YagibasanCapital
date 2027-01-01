@@ -821,7 +821,7 @@ export function buildResetSectionDescriptors(
       id: 'profile',
       group: 'extras',
       label: 'Persönliches Profil',
-      summary: `${state.name || 'Alex'}, Alter ${state.age ?? 26} → ${state.targetAge ?? 52}`,
+      summary: `${state.name || 'Max Mustermann'}, Alter ${state.age ?? 26} → ${state.targetAge ?? 52}`,
       maskedValueLabel: `${fmtEuroDE(Number(state.monthlyNet ?? 3000))} Netto`,
       hasData: profileHasData,
     },

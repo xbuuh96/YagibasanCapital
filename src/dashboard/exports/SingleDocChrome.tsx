@@ -3,29 +3,14 @@ import {
   BRAND_COLORS,
   FONT_SANS_STACK,
   FONT_SERIF_STACK,
+  PDF_BRAND_ICON_URL,
+  PDF_BRAND_WORDMARK_URL,
+  PDF_WATERMARK_LIGHT_URL,
 } from './brandAssets';
 import { PrintFooter } from './PrintFooter';
 
-/**
- * Exakte Pixel-Proportionen der 2 transparenten High-Res-PNGs in /public/ (je 8192×8192 px RGBA):
- * - Icon: /Icon_Verlauf_HighRes.png (opaker Zeichenbereich: x=1920..6240 [4320px], y=704..7488 [6784px])
- * - Wortmarke: /YAGIBASAN_CAPITAL_Verlauf_HighRes.png
- *   - Band 1 (YAGIBASAN): y=2791..3476
- *   - Band 2 (CAPITAL):   y=3780..4466
- *   - Transparenter Abstand: y=4467..5147 (681 px komplett alpha=0!)
- *   - Band 3 (Untertitel): y=5148..5396 -> wird per Crop exakt ausgeschlossen!
- *   - Reiner „YAGIBASAN CAPITAL“-Ausschnitt inkl. 40 px Rand: x=468..7672 (7204px), y=2751..4506 (1755px)
- */
 const ICON_CROP_RATIO = 4320 / 6784;
-const ICON_HEIGHT_FRACTION = 0.8281;
-const ICON_TOP_OFFSET = -0.0859;
-const ICON_LEFT_OFFSET = -0.2344;
-
-const WM_CROP_X = 468 / 8192;
-const WM_CROP_Y = 2751 / 8192;
-const WM_CROP_W = 7204 / 8192;
-const WM_CROP_H = 1755 / 8192;
-const WM_CROP_RATIO = 7204 / 1755;
+const WM_CROP_RATIO = 7256 / 2688;
 
 export const SINGLE_DOC_BORDER_COLOR = '#cfc4b5';
 export const SINGLE_DOC_RULE_LIGHT = '#e2d9cd';
@@ -35,97 +20,69 @@ export const SINGLE_DOC_PAPER_BG = '#f5efe6';
 export const SINGLE_DOC_SHEET_BG = '#fdfaf5';
 
 /**
- * Verbindliches High-Res-PNG-Marken-Logo aus /public/ für alle 4 Einzel-PDFs —
- * ausschließlich Icon-PNG + reines „YAGIBASAN CAPITAL“-PNG (ohne Untertitel!):
- * - Asset 1: /Icon_Verlauf_HighRes.png (8192×8192 RGBA, ungedunkelt)
- * - Asset 2: /YAGIBASAN_CAPITAL_Verlauf_HighRes.png (8192×8192 RGBA, exakt auf „YAGIBASAN CAPITAL“ zugeschnitten)
+ * Verbindliches vollständiges Marken-Logo aus /public/ für alle Einzel-PDFs —
+ * identisch zum Finanz-Dossier: Icon-PNG (326×512) + vollständige 3-Zeilen-Wortmarke (512×190).
  */
 export const LuminousBrandLockup: React.FC<{
   iconHeightMm?: number;
 }> = ({ iconHeightMm = 9.8 }) => {
   const iconWidthMm = iconHeightMm * ICON_CROP_RATIO;
-  const iconImgSizeMm = iconHeightMm / ICON_HEIGHT_FRACTION;
-
-  const wmHeightMm = iconHeightMm * 0.68;
+  const wmHeightMm = iconHeightMm * 0.88;
   const wmWidthMm = wmHeightMm * WM_CROP_RATIO;
-  const wmImgW = wmWidthMm / WM_CROP_W;
-  const wmImgH = wmHeightMm / WM_CROP_H;
 
   return (
     <div
       className="yc-luminous-brand-lockup"
       style={{
-        display: 'inline-flex',
+        display: 'flex',
         alignItems: 'center',
-        gap: '3.2mm',
+        gap: '3.0mm',
         flexShrink: 0,
         lineHeight: 0,
         WebkitPrintColorAdjust: 'exact',
         printColorAdjust: 'exact',
       }}
     >
-      <div
+      <img
+        src={PDF_BRAND_ICON_URL}
+        alt="Yagibasan Capital Icon"
+        width={326}
+        height={512}
+        loading="eager"
+        decoding="sync"
+        crossOrigin="anonymous"
         style={{
           width: `${iconWidthMm.toFixed(2)}mm`,
           height: `${iconHeightMm.toFixed(2)}mm`,
-          overflow: 'hidden',
-          position: 'relative',
+          maxWidth: 'none',
+          display: 'block',
           flexShrink: 0,
         }}
-      >
-        <img
-          src="/Icon_Verlauf_HighRes.png"
-          alt="Yagibasan Capital Icon"
-          loading="eager"
-          decoding="sync"
-          style={{
-            position: 'absolute',
-            width: `${iconImgSizeMm.toFixed(2)}mm`,
-            height: `${iconImgSizeMm.toFixed(2)}mm`,
-            maxWidth: 'none',
-            top: `${(ICON_TOP_OFFSET * iconImgSizeMm).toFixed(2)}mm`,
-            left: `${(ICON_LEFT_OFFSET * iconImgSizeMm).toFixed(2)}mm`,
-            display: 'block',
-            WebkitPrintColorAdjust: 'exact',
-            printColorAdjust: 'exact',
-          }}
-        />
-      </div>
+      />
 
-      <div
+      <img
+        src={PDF_BRAND_WORDMARK_URL}
+        alt="Yagibasan Capital – Strategic Financial Mentoring"
+        width={512}
+        height={190}
+        loading="eager"
+        decoding="sync"
+        crossOrigin="anonymous"
         style={{
           width: `${wmWidthMm.toFixed(2)}mm`,
           height: `${wmHeightMm.toFixed(2)}mm`,
-          overflow: 'hidden',
-          position: 'relative',
+          maxWidth: 'none',
+          display: 'block',
           flexShrink: 0,
         }}
-      >
-        <img
-          src="/YAGIBASAN_CAPITAL_Verlauf_HighRes.png"
-          alt="Yagibasan Capital"
-          loading="eager"
-          decoding="sync"
-          style={{
-            position: 'absolute',
-            width: `${wmImgW.toFixed(2)}mm`,
-            height: `${wmImgH.toFixed(2)}mm`,
-            maxWidth: 'none',
-            top: `${(-WM_CROP_Y * wmImgH).toFixed(2)}mm`,
-            left: `${(-WM_CROP_X * wmImgW).toFixed(2)}mm`,
-            display: 'block',
-            WebkitPrintColorAdjust: 'exact',
-            printColorAdjust: 'exact',
-          }}
-        />
-      </div>
+      />
     </div>
   );
 };
 
 /**
- * Großes, ultra-feines Yagibasan-Wasserzeichen aus /public/Icon_Verlauf_HighRes.png
- * (Deckkraft 0.032 — spürbar als echte Papier-Prägung, 0 Störung beim Lesen oder Handschreiben).
+ * Echtes, ultra-feines Yagibasan-Original-Wasserzeichen (/yc-watermark-light.png) —
+ * Deckkraft (~3,8 %) und warmer Bronzeton sind bereits in die PNG-Alphakanäle eingebrannt!
  */
 export const SingleDocWatermark: React.FC<{
   heightMm?: number;
@@ -134,12 +91,10 @@ export const SingleDocWatermark: React.FC<{
   topMm?: number;
 }> = ({
   heightMm = 152,
-  opacity = 0.032,
   rightMm = -18,
   topMm = 42,
 }) => {
   const widthMm = heightMm * ICON_CROP_RATIO;
-  const imgSizeMm = heightMm / ICON_HEIGHT_FRACTION;
 
   return (
     <div
@@ -154,39 +109,23 @@ export const SingleDocWatermark: React.FC<{
         printColorAdjust: 'exact',
       }}
     >
-      <div
+      <img
+        src={PDF_WATERMARK_LIGHT_URL}
+        alt=""
+        loading="eager"
+        decoding="sync"
+        crossOrigin="anonymous"
         style={{
           position: 'absolute',
           right: `${rightMm}mm`,
           top: `${topMm}mm`,
           width: `${widthMm.toFixed(2)}mm`,
           height: `${heightMm.toFixed(2)}mm`,
-          overflow: 'hidden',
-          opacity,
+          maxWidth: 'none',
+          display: 'block',
           pointerEvents: 'none',
-          WebkitPrintColorAdjust: 'exact',
-          printColorAdjust: 'exact',
         }}
-      >
-        <img
-          src="/Icon_Verlauf_HighRes.png"
-          alt=""
-          loading="eager"
-          decoding="sync"
-          style={{
-            position: 'absolute',
-            width: `${imgSizeMm.toFixed(2)}mm`,
-            height: `${imgSizeMm.toFixed(2)}mm`,
-            maxWidth: 'none',
-            top: `${(ICON_TOP_OFFSET * imgSizeMm).toFixed(2)}mm`,
-            left: `${(ICON_LEFT_OFFSET * imgSizeMm).toFixed(2)}mm`,
-            display: 'block',
-            filter: 'brightness(0.32) sepia(0.32) saturate(0.65)',
-            WebkitPrintColorAdjust: 'exact',
-            printColorAdjust: 'exact',
-          }}
-        />
-      </div>
+      />
     </div>
   );
 };
@@ -532,15 +471,10 @@ export function getPublicIconPngAsset(targetHeightPx = 420): Promise<{
       img.decoding = 'async';
       img.onload = () => {
         try {
-          const natW = img.naturalWidth || 8192;
-          const natH = img.naturalHeight || 8192;
-          const sx = Math.round(natW * 0.2344);
-          const sy = Math.round(natH * 0.0859);
-          const sw = Math.round(natW * (4320 / 8192));
-          const sh = Math.round(natH * (6784 / 8192));
-
+          const natW = img.naturalWidth || 326;
+          const natH = img.naturalHeight || 512;
           const outH = targetHeightPx;
-          const outW = Math.round(outH * (sw / sh));
+          const outW = Math.round(outH * (natW / natH));
 
           const canvas = document.createElement('canvas');
           canvas.width = outW;
@@ -553,7 +487,7 @@ export function getPublicIconPngAsset(targetHeightPx = 420): Promise<{
           ctx.clearRect(0, 0, outW, outH);
           ctx.imageSmoothingEnabled = true;
           ctx.imageSmoothingQuality = 'high';
-          ctx.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
+          ctx.drawImage(img, 0, 0, natW, natH, 0, 0, outW, outH);
           resolve({
             dataUrl: canvas.toDataURL('image/png'),
             width: outW,
@@ -567,7 +501,7 @@ export function getPublicIconPngAsset(targetHeightPx = 420): Promise<{
         if (targetHeightPx === 420) cachedPublicIconPromise = null;
         resolve(null);
       };
-      img.src = '/Icon_Verlauf_HighRes.png';
+      img.src = PDF_BRAND_ICON_URL;
     } catch {
       if (targetHeightPx === 420) cachedPublicIconPromise = null;
       resolve(null);

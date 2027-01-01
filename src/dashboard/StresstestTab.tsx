@@ -11,6 +11,7 @@ import {
   RotateCcw,
   ShieldCheck,
   SlidersHorizontal,
+  Loader2,
 } from 'lucide-react';
 import { InfoTooltip } from './InfoTooltip';
 import { ZoneHeader } from './ZoneHeading';
@@ -59,7 +60,9 @@ import type {
   HistoricalCrashReplay,
   StressCurveShape,
 } from './historicalCrashesData';
-import { buildExportFileBaseName, printWithTitle } from './exports/exportHelpers';
+import { useToast } from '../components/ToastProvider';
+import { buildExportFileBaseName } from './exports/exportHelpers';
+import { exportPortalToPdf, formatPdfExportErrorToast } from './exports/pdfGenerator';
 import { PrintCrashNote } from './exports/PrintCrashNote';
 
 export type { StressCurveShape };
@@ -479,6 +482,7 @@ export const StresstestTab: React.FC<StresstestTabProps> = ({
   coolDownHours = 72,
   onNavigateTab,
 }) => {
+  const { showToast } = useToast();
   const [openCheckId, setOpenCheckId] = useState<CheckId | null>(null);
   const [showBetas, setShowBetas] = useState(false);
   const [cryptoAsEquityPre2013, setCryptoAsEquityPre2013] = useState(false);
@@ -1174,11 +1178,26 @@ export const StresstestTab: React.FC<StresstestTabProps> = ({
     });
   };
 
-  const handlePrintEmergencySheet = () => {
-    printWithTitle(
-      buildExportFileBaseName('Crash-Notfallzettel', userDisplayName),
-      'crash'
-    );
+  const [isExportingCrashPdf, setIsExportingCrashPdf] = useState<boolean>(false);
+
+  const handlePrintEmergencySheet = async () => {
+    if (isExportingCrashPdf) return;
+    setIsExportingCrashPdf(true);
+    try {
+      await exportPortalToPdf({
+        mode: 'crash',
+        baseName: buildExportFileBaseName('Crash-Notfallzettel', userDisplayName),
+        titleLabel: 'Crash-Notfallzettel',
+      });
+    } catch (err) {
+      console.error('[PDF-Export] Crash-Notfallzettel fehlgeschlagen:', err);
+      showToast({
+        message: formatPdfExportErrorToast(err),
+        tone: 'error',
+      });
+    } finally {
+      setIsExportingCrashPdf(false);
+    }
   };
 
   const handleResetBetas = () => {
@@ -2991,10 +3010,20 @@ export const StresstestTab: React.FC<StresstestTabProps> = ({
             <button
               type="button"
               onClick={handlePrintEmergencySheet}
-              className="yc-emergency-hide-in-sheet wb-no-print inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl border border-[#e0937a]/50 bg-[#e0937a]/[0.14] px-4 text-xs font-semibold text-[#e0937a] hover:bg-[#e0937a] hover:text-[#141414] transition cursor-pointer whitespace-nowrap"
+              disabled={isExportingCrashPdf}
+              className="yc-emergency-hide-in-sheet wb-no-print inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl border border-[#e0937a]/50 bg-[#e0937a]/[0.14] px-4 text-xs font-semibold text-[#e0937a] hover:bg-[#e0937a] hover:text-[#141414] transition cursor-pointer whitespace-nowrap disabled:opacity-65 disabled:cursor-wait"
             >
-              <Printer className="h-4 w-4" />
-              <span>Notfallzettel drucken / PDF</span>
+              {isExportingCrashPdf ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>PDF wird erstellt …</span>
+                </>
+              ) : (
+                <>
+                  <Printer className="h-4 w-4" />
+                  <span>Notfallzettel drucken / PDF</span>
+                </>
+              )}
             </button>
           </div>
 

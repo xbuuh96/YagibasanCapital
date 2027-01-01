@@ -261,26 +261,22 @@ export const PrintIpsDocument: React.FC<PrintIpsDocumentProps> = ({
           title="Anlage-Mandat & Leitgedanken"
           subtitle="Persönliche Selbstverpflichtung für langfristige Entscheidungen"
           titleRightSlot={
-            <span
-              style={{
-                display: 'inline-block',
-                fontSize: '7.2pt',
-                fontWeight: 600,
-                letterSpacing: '0.16em',
-                textTransform: 'uppercase',
-                color: summary.manifestSigned
-                  ? '#8ec7a8'
-                  : BRAND_COLORS.copperOnDark,
-                border: `0.6pt solid ${
-                  summary.manifestSigned
-                    ? 'rgba(122,176,147,0.5)'
-                    : 'rgba(224,147,122,0.5)'
-                }`,
-                padding: '1.2mm 3mm',
-              }}
-            >
-              {summary.manifestSigned ? 'Bestätigt' : 'Entwurf'}
-            </span>
+            summary.manifestSigned ? (
+              <span
+                style={{
+                  display: 'inline-block',
+                  fontSize: '7.2pt',
+                  fontWeight: 600,
+                  letterSpacing: '0.16em',
+                  textTransform: 'uppercase',
+                  color: '#8ec7a8',
+                  border: '0.6pt solid rgba(122,176,147,0.5)',
+                  padding: '1.2mm 3mm',
+                }}
+              >
+                Bestätigt
+              </span>
+            ) : undefined
           }
         />
 
@@ -298,7 +294,7 @@ export const PrintIpsDocument: React.FC<PrintIpsDocumentProps> = ({
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: '1.05fr 1.15fr 1.05fr 0.65fr',
+              gridTemplateColumns: '1fr 1.1fr 0.95fr 0.95fr',
               borderTop: SINGLE_DOC_HAIRLINE,
               borderBottom: SINGLE_DOC_HAIRLINE,
               padding: '2mm 0',
@@ -348,17 +344,18 @@ export const PrintIpsDocument: React.FC<PrintIpsDocumentProps> = ({
               </strong>
             </span>
             <span
+              className="yc-num"
               style={{
                 borderLeft: `0.5pt solid ${SINGLE_DOC_RULE_LIGHT}`,
                 paddingLeft: '3mm',
                 textAlign: 'right',
-                fontWeight: 600,
-                color: summary.manifestSigned
-                  ? BRAND_COLORS.sage
-                  : BRAND_COLORS.copperOnLight,
+                fontWeight: 500,
+                color: BRAND_COLORS.inkSecondary,
               }}
             >
-              {summary.manifestSigned ? 'Bestätigt' : 'Entwurf'}
+              {summary.manifestSigned
+                ? `Stand: ${summary.effectiveManifestDate}`
+                : 'Noch nicht bestätigt'}
             </span>
           </div>
 

@@ -50,7 +50,9 @@ import type {
   AuditProtocolItem2,
   DecisionLogEntry,
 } from './AuditChecklistsAndLog';
-import { buildExportFileBaseName, printWithTitle } from './exports/exportHelpers';
+import { useToast } from '../components/ToastProvider';
+import { buildExportFileBaseName } from './exports/exportHelpers';
+import { exportPortalToPdf, formatPdfExportErrorToast } from './exports/pdfGenerator';
 
 export type RegelnBlockId =
   | 'notgroschen'
@@ -524,7 +526,9 @@ export const RegelnAuditTab: React.FC<RegelnAuditTabProps> = ({
   onNavigateToBackup,
   trackerXRayBridge = null,
 }) => {
+  const { showToast } = useToast();
   const [openCheckId, setOpenCheckId] = useState<string | null>(null);
+  const [isExportingIpsPdf, setIsExportingIpsPdf] = useState<boolean>(false);
   const [focusModuleChapterRequest, setFocusModuleChapterRequest] = useState<{
     chapterPhasePrefix: '01' | '02' | '03' | '04';
     nonce: number;
@@ -540,13 +544,25 @@ export const RegelnAuditTab: React.FC<RegelnAuditTabProps> = ({
     scrollToIdWithOffset('regeln-modules-card');
   };
 
-  // --- Eigener A4-IPS-Druck (mit sauberem Dateinamen & data-print-mode="ips") ---
-  const handlePrintIps = () => {
-    if (!isUnlocked) return;
-    printWithTitle(
-      buildExportFileBaseName('Anlagestrategie-IPS', signals.ownerName),
-      'ips'
-    );
+  // --- Echter A4-IPS-&-Manifest-PDF-Export (Desktop, iOS & Android) ---
+  const handlePrintIps = async () => {
+    if (!isUnlocked || isExportingIpsPdf) return;
+    setIsExportingIpsPdf(true);
+    try {
+      await exportPortalToPdf({
+        mode: 'ips',
+        baseName: buildExportFileBaseName('Anlagestrategie-IPS', signals.ownerName),
+        titleLabel: 'Anlagestrategie (IPS) & Investment-Manifest',
+      });
+    } catch (err) {
+      console.error('[PDF-Export] IPS/Manifest fehlgeschlagen:', err);
+      showToast({
+        message: formatPdfExportErrorToast(err),
+        tone: 'error',
+      });
+    } finally {
+      setIsExportingIpsPdf(false);
+    }
   };
 
   // --- Konsistent gerundete Ziel-Allokation (Summe immer exakt 100 %) ---
@@ -1545,6 +1561,7 @@ export const RegelnAuditTab: React.FC<RegelnAuditTabProps> = ({
             onNavigateTab={onNavigateTab}
             onJumpToModulesChapter={handleJumpToModulesChapter}
             onPrintIps={handlePrintIps}
+            isExportingIpsPdf={isExportingIpsPdf}
           />
         </div>
         </MobileZonePanel>

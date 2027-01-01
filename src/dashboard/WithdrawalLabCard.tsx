@@ -11,7 +11,9 @@ import {
   RotateCcw,
   Activity,
   Info,
+  Loader2,
 } from 'lucide-react';
+import { createCsvBlob } from '../utils/mobileExport';
 import { InfoTooltip } from './InfoTooltip';
 import type { BucketRefillRule } from './BucketStrategyCard';
 import {
@@ -1359,6 +1361,8 @@ export const WithdrawalLabCard: React.FC<WithdrawalLabCardProps> = ({
         crashYear: 1,
         rows: xlsxRows,
       });
+    } catch (err) {
+      console.error('[Excel-Export] Entnahme-Verlauf fehlgeschlagen:', err);
     } finally {
       setIsExportingXlsx(false);
     }
@@ -1402,7 +1406,7 @@ export const WithdrawalLabCard: React.FC<WithdrawalLabCardProps> = ({
     }
 
     const csvContent = `\uFEFF${rows.join('\r\n')}`;
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const blob = createCsvBlob(csvContent);
     triggerBlobDownload(
       blob,
       `${buildExportFileBaseName('Entnahme-Verlauf', ownerName)}.csv`
@@ -3022,9 +3026,13 @@ export const WithdrawalLabCard: React.FC<WithdrawalLabCardProps> = ({
               type="button"
               onClick={handleExportXlsx}
               disabled={isExportingXlsx}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#e0937a]/45 bg-[#e0937a]/[0.12] px-3.5 py-2 text-xs font-semibold text-[#e0937a] hover:border-[#e0937a]/70 hover:bg-[#e0937a]/[0.22] transition cursor-pointer whitespace-nowrap disabled:opacity-60"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#e0937a]/45 bg-[#e0937a]/[0.12] px-3.5 py-2 text-xs font-semibold text-[#e0937a] hover:border-[#e0937a]/70 hover:bg-[#e0937a]/[0.22] transition cursor-pointer whitespace-nowrap disabled:opacity-60 disabled:cursor-wait"
             >
-              <Download className="h-3.5 w-3.5 shrink-0" />
+              {isExportingXlsx ? (
+                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+              ) : (
+                <Download className="h-3.5 w-3.5 shrink-0" />
+              )}
               <span>
                 {isExportingXlsx ? 'Excel wird erstellt …' : 'Entnahme-Verlauf (.xlsx)'}
               </span>

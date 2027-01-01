@@ -173,78 +173,6 @@ export const YagibasanLogoSvg: React.FC<YagibasanLogoSvgProps> = ({
   );
 };
 
-/**
- * Dezentes architektonisches Hexagon-Wasserzeichen für das dunkle Espresso-Cover.
- */
-export const HexagonWatermarkSvg: React.FC<{
-  size?: number;
-  opacity?: number;
-  color?: string;
-  style?: React.CSSProperties;
-}> = ({
-  size = 380,
-  opacity = 0.045,
-  color = BRAND_COLORS.copperOnDark,
-  style,
-}) =>
-  React.createElement(
-    'svg',
-    {
-      xmlns: 'http://www.w3.org/2000/svg',
-      viewBox: '0 0 200 200',
-      width: size,
-      height: size,
-      fill: 'none',
-      'aria-hidden': 'true',
-      style: {
-        pointerEvents: 'none',
-        opacity,
-        ...style,
-      },
-    },
-    React.createElement('path', {
-      d: 'M 88 68.5 L 49 91 L 49 152 L 100 181.5 L 151 152 L 151 91 L 112 68.5',
-      stroke: color,
-      strokeWidth: '1.8',
-      strokeLinecap: 'butt',
-      strokeLinejoin: 'miter',
-    }),
-    React.createElement('line', {
-      x1: '100',
-      y1: '181.5',
-      x2: '100',
-      y2: '25',
-      stroke: color,
-      strokeWidth: '1.8',
-      strokeLinecap: 'butt',
-    }),
-    React.createElement('path', {
-      d: 'M 81.5 43.5 L 100 25 L 118.5 43.5',
-      stroke: color,
-      strokeWidth: '1.8',
-      strokeLinecap: 'square',
-      strokeLinejoin: 'miter',
-    }),
-    React.createElement('line', {
-      x1: '100',
-      y1: '128',
-      x2: '66.5',
-      y2: '81',
-      stroke: color,
-      strokeWidth: '1.6',
-      strokeLinecap: 'butt',
-    }),
-    React.createElement('line', {
-      x1: '100',
-      y1: '128',
-      x2: '133.5',
-      y2: '81',
-      stroke: color,
-      strokeWidth: '1.6',
-      strokeLinecap: 'butt',
-    })
-  );
-
 const LOCKUP_SIZES: Record<
   BrandLockupSize,
   {
@@ -517,21 +445,102 @@ export function getYagibasanLogoPngDataUrl(sizePx = 512): Promise<string | null>
 }
 
 /**
- * High-Res PNG Marken-Lockup aus /public/ (8192×8192 transparente RGBA-Dateien):
- * - Icon: /Icon_Verlauf_HighRes.png (opaque 4320×6784)
- * - Wortmarke: /YAGIBASAN_CAPITAL_Verlauf_HighRes.png (opaque 7136×2560)
- * Niemals doppelt „YAGIBASAN CAPITAL“ als Text daneben setzen!
+ * Vorab offline optimierte, zugeschnittene PNG-Marken-Assets in /public/
+ * (ersetzen alle 8192×8192-Original-PNGs — 0 Runtime-Cropping, < 46 KB je Datei!).
+ */
+export const PDF_BRAND_ICON_URL = '/yc-brand-icon-512.png';
+export const PDF_BRAND_WORDMARK_URL = '/yc-brand-wordmark-512.png';
+export const PDF_BRAND_WORDMARK_NOSUB_URL = '/yc-brand-wordmark-nosub-512.png';
+export const PDF_WATERMARK_COVER_URL = '/yc-watermark-cover.png';
+export const PDF_WATERMARK_LIGHT_URL = '/yc-watermark-light.png';
+
+export interface PrintBrandAssetUrls {
+  iconUrl: string;
+  wordmarkWithSublineUrl: string;
+  wordmarkNoSublineUrl: string;
+}
+
+const STATIC_PRINT_BRAND_ASSETS: PrintBrandAssetUrls = {
+  iconUrl: PDF_BRAND_ICON_URL,
+  wordmarkWithSublineUrl: PDF_BRAND_WORDMARK_URL,
+  wordmarkNoSublineUrl: PDF_BRAND_WORDMARK_NOSUB_URL,
+};
+
+let cachedPrintBrandAssetsPromise: Promise<PrintBrandAssetUrls> | null = null;
+
+export function getCachedPrintBrandAssets(): PrintBrandAssetUrls {
+  return STATIC_PRINT_BRAND_ASSETS;
+}
+
+function preloadStaticImageWithTimeout(src: string, timeoutMs = 2500): Promise<void> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    };
+    const timer = window.setTimeout(finish, timeoutMs);
+    try {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.decoding = 'async';
+      img.onload = () => {
+        if (typeof img.decode === 'function') {
+          img.decode().catch(() => {}).finally(() => {
+            window.clearTimeout(timer);
+            finish();
+          });
+        } else {
+          window.clearTimeout(timer);
+          finish();
+        }
+      };
+      img.onerror = () => {
+        window.clearTimeout(timer);
+        finish();
+      };
+      img.src = src;
+    } catch {
+      window.clearTimeout(timer);
+      finish();
+    }
+  });
+}
+
+/**
+ * Lädt die 5 kleinen vorab optimierten PDF-Marken-PNGs einmalig mit Timeout vorab,
+ * ohne im Browser 8192×8192-Texturen zu dekodieren oder zuzuschneiden.
+ */
+export function ensurePrintBrandAssetsReady(): Promise<PrintBrandAssetUrls> {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return Promise.resolve(STATIC_PRINT_BRAND_ASSETS);
+  }
+  if (cachedPrintBrandAssetsPromise) return cachedPrintBrandAssetsPromise;
+
+  cachedPrintBrandAssetsPromise = Promise.all([
+    preloadStaticImageWithTimeout(PDF_BRAND_ICON_URL),
+    preloadStaticImageWithTimeout(PDF_BRAND_WORDMARK_URL),
+    preloadStaticImageWithTimeout(PDF_BRAND_WORDMARK_NOSUB_URL),
+    preloadStaticImageWithTimeout(PDF_WATERMARK_COVER_URL),
+    preloadStaticImageWithTimeout(PDF_WATERMARK_LIGHT_URL),
+  ]).then(() => STATIC_PRINT_BRAND_ASSETS);
+
+  return cachedPrintBrandAssetsPromise;
+}
+
+/**
+ * Vorab zugeschnittenes Marken-Lockup aus /public/ (kompakte 326×512 / 512×190 PNGs,
+ * 0 Runtime-Cropping, 100 % identische Proportionen in @media print & html2canvas).
  */
 export const PublicBrandLogo: React.FC<{
   variant?: 'cover' | 'header';
 }> = ({ variant = 'header' }) => {
   const iconH = variant === 'cover' ? 11.4 : 7.4;
   const iconW = iconH * (4320 / 6784);
-  const iconImgSize = iconH / 0.8281;
 
   const wmH = variant === 'cover' ? 10.0 : 6.8;
-  const wmW = wmH * (7136 / 2560);
-  const wmImgSize = wmH / 0.3125;
+  const wmW = wmH * (7256 / 2688);
 
   const gap = variant === 'cover' ? 3.2 : 2.3;
 
@@ -540,66 +549,44 @@ export const PublicBrandLogo: React.FC<{
     {
       className: 'yc-public-brand-logo',
       style: {
-        display: 'inline-flex',
+        display: 'flex',
         alignItems: 'center',
         gap: `${gap}mm`,
         flexShrink: 0,
         lineHeight: 0,
       },
     },
-    React.createElement(
-      'div',
-      {
-        style: {
-          width: `${iconW.toFixed(2)}mm`,
-          height: `${iconH.toFixed(2)}mm`,
-          overflow: 'hidden',
-          position: 'relative',
-          flexShrink: 0,
-        },
+    React.createElement('img', {
+      src: PDF_BRAND_ICON_URL,
+      alt: 'Yagibasan Capital Symbol',
+      width: 326,
+      height: 512,
+      loading: 'eager',
+      decoding: 'sync',
+      crossOrigin: 'anonymous',
+      style: {
+        width: `${iconW.toFixed(2)}mm`,
+        height: `${iconH.toFixed(2)}mm`,
+        maxWidth: 'none',
+        display: 'block',
+        flexShrink: 0,
       },
-      React.createElement('img', {
-        src: '/Icon_Verlauf_HighRes.png',
-        alt: 'Yagibasan Capital Symbol',
-        loading: 'eager',
-        decoding: 'sync',
-        style: {
-          position: 'absolute',
-          width: `${iconImgSize.toFixed(2)}mm`,
-          height: `${iconImgSize.toFixed(2)}mm`,
-          maxWidth: 'none',
-          top: `${(-0.0859 * iconImgSize).toFixed(2)}mm`,
-          left: `${(-0.2344 * iconImgSize).toFixed(2)}mm`,
-          display: 'block',
-        },
-      })
-    ),
-    React.createElement(
-      'div',
-      {
-        style: {
-          width: `${wmW.toFixed(2)}mm`,
-          height: `${wmH.toFixed(2)}mm`,
-          overflow: 'hidden',
-          position: 'relative',
-          flexShrink: 0,
-        },
+    }),
+    React.createElement('img', {
+      src: PDF_BRAND_WORDMARK_URL,
+      alt: 'Yagibasan Capital – Strategic Financial Mentoring',
+      width: 512,
+      height: 190,
+      loading: 'eager',
+      decoding: 'sync',
+      crossOrigin: 'anonymous',
+      style: {
+        width: `${wmW.toFixed(2)}mm`,
+        height: `${wmH.toFixed(2)}mm`,
+        maxWidth: 'none',
+        display: 'block',
+        flexShrink: 0,
       },
-      React.createElement('img', {
-        src: '/YAGIBASAN_CAPITAL_Verlauf_HighRes.png',
-        alt: 'Yagibasan Capital',
-        loading: 'eager',
-        decoding: 'sync',
-        style: {
-          position: 'absolute',
-          width: `${wmImgSize.toFixed(2)}mm`,
-          height: `${wmImgSize.toFixed(2)}mm`,
-          maxWidth: 'none',
-          top: `${(-0.3438 * wmImgSize).toFixed(2)}mm`,
-          left: `${(-0.0664 * wmImgSize).toFixed(2)}mm`,
-          display: 'block',
-        },
-      })
-    )
+    })
   );
 };

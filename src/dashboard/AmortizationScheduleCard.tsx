@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { ChevronDown, Download, FileSpreadsheet } from 'lucide-react';
+import { ChevronDown, Download, FileSpreadsheet, Loader2 } from 'lucide-react';
+import { createCsvBlob } from '../utils/mobileExport';
 import { SURFACE_LEDGER, STATUS_HINT } from './dashboardTheme';
 import { formatEuro, formatPercent } from './LebensplanParts';
 import {
@@ -41,9 +42,11 @@ export const AmortizationScheduleCard: React.FC<AmortizationScheduleCardProps> =
 }) => {
   const [open, setOpen] = useState<boolean>(false);
   const [isExportingXlsx, setIsExportingXlsx] = useState<boolean>(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   const handleExportXlsx = async () => {
     if (isExportingXlsx) return;
+    setExportError(null);
     setIsExportingXlsx(true);
     try {
       await exportTilgungsplanXlsx({
@@ -55,6 +58,9 @@ export const AmortizationScheduleCard: React.FC<AmortizationScheduleCardProps> =
         fixedYears,
         loanType,
       });
+    } catch (err) {
+      console.error('[Excel-Export] Tilgungsplan fehlgeschlagen:', err);
+      setExportError('Excel konnte nicht erstellt werden.');
     } finally {
       setIsExportingXlsx(false);
     }
@@ -88,7 +94,7 @@ export const AmortizationScheduleCard: React.FC<AmortizationScheduleCardProps> =
       ),
     ];
     const csv = '\uFEFF' + lines.join('\r\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const blob = createCsvBlob(csv);
     triggerBlobDownload(
       blob,
       `${buildExportFileBaseName('Tilgungsplan', ownerName)}.csv`
@@ -136,11 +142,18 @@ export const AmortizationScheduleCard: React.FC<AmortizationScheduleCardProps> =
               type="button"
               onClick={handleExportXlsx}
               disabled={isExportingXlsx}
-              className="inline-flex min-h-[44px] items-center justify-center gap-1 sm:gap-1.5 rounded-xl border border-[#e0937a]/45 bg-[#e0937a]/[0.12] px-1.5 sm:px-3.5 text-[10px] sm:text-xs font-semibold text-[#e0937a] hover:border-[#e0937a]/70 hover:bg-[#e0937a]/[0.22] transition cursor-pointer whitespace-nowrap disabled:opacity-60"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1 sm:gap-1.5 rounded-xl border border-[#e0937a]/45 bg-[#e0937a]/[0.12] px-1.5 sm:px-3.5 text-[10px] sm:text-xs font-semibold text-[#e0937a] hover:border-[#e0937a]/70 hover:bg-[#e0937a]/[0.22] transition cursor-pointer whitespace-nowrap disabled:opacity-60 disabled:cursor-wait"
             >
-              <FileSpreadsheet className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" />
+              {isExportingXlsx ? (
+                <Loader2 className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0 animate-spin" />
+              ) : (
+                <FileSpreadsheet className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" />
+              )}
               <span>{isExportingXlsx ? 'Excel wird erstellt …' : 'Tilgungsplan (.xlsx)'}</span>
             </button>
+            {exportError && (
+              <span className="col-span-2 text-[10.5px] text-[#e07a70]">{exportError}</span>
+            )}
 
             <button
               type="button"

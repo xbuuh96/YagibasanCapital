@@ -9,6 +9,7 @@ import {
   Info,
   Printer,
   ShieldAlert,
+  Loader2,
 } from 'lucide-react';
 import {
   SURFACE_DATA,
@@ -20,7 +21,10 @@ import {
 import { InfoTooltip } from './InfoTooltip';
 import { CompactWarningBanner } from './CompactWarningBanner';
 import { getLocalTodayIso } from './dateUtils';
-import { buildExportFileBaseName, printWithTitle } from './exports/exportHelpers';
+import { buildExportFileBaseName } from './exports/exportHelpers';
+import { exportPortalToPdf, formatPdfExportErrorToast } from './exports/pdfGenerator';
+import type { PdfProgress } from './exports/pdfGenerator';
+import { ICS_MIME, exportBlobCrossPlatform } from '../utils/mobileExport';
 import { PrintEmergencyFolder } from './exports/PrintEmergencyFolder';
 
 export type EmergencyFolderStatus = 'open' | 'wip' | 'done';
@@ -313,6 +317,8 @@ export const EmergencyFolderCard: React.FC<EmergencyFolderCardProps> = ({
   );
   const [isSpouseHintOpenMobile, setIsSpouseHintOpenMobile] = useState<boolean>(false);
   const [icsFeedback, setIcsFeedback] = useState<boolean>(false);
+  const [pdfProgress, setPdfProgress] = useState<PdfProgress | null>(null);
+  const [pdfError, setPdfError] = useState<string | null>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
@@ -452,12 +458,24 @@ export const EmergencyFolderCard: React.FC<EmergencyFolderCardProps> = ({
     return null;
   };
 
-  // --- Echter A4-Notfall-Ordner-Druck (Quiet-Luxury 2-Seiten-Urkunde mit Vektor-Logo) ---
-  const handlePrintEmergencyFolder = () => {
-    printWithTitle(
-      buildExportFileBaseName('Notfall-Ordner', effectiveOwner, effectiveDate),
-      'emergency'
-    );
+  // --- Echter A4-Notfall-Ordner-PDF-Export (Desktop, iOS & Android) ---
+  const handlePrintEmergencyFolder = async () => {
+    if (pdfProgress !== null) return;
+    setPdfError(null);
+    setPdfProgress({ current: 1, total: 1 });
+    try {
+      await exportPortalToPdf({
+        mode: 'emergency',
+        baseName: buildExportFileBaseName('Notfall-Ordner', effectiveOwner, effectiveDate),
+        titleLabel: 'Notfall-Ordner & Begleitbrief',
+        onProgress: (p) => setPdfProgress(p),
+      });
+    } catch (err) {
+      console.error('[PDF-Export] Notfall-Ordner fehlgeschlagen:', err);
+      setPdfError(formatPdfExportErrorToast(err));
+    } finally {
+      setPdfProgress(null);
+    }
   };
 
   // --- Lokaler .ics-Kalenderexport (1x/Jahr am 1. November) ---
@@ -488,16 +506,16 @@ export const EmergencyFolderCard: React.FC<EmergencyFolderCardProps> = ({
     ];
 
     const blob = new Blob([icsLines.join('\r\n')], {
-      type: 'text/calendar;charset=utf-8',
+      type: ICS_MIME,
     });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'yagibasan-notfall-ordner-pruefung.ics';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    void exportBlobCrossPlatform({
+      blob,
+      filename: 'yagibasan-notfall-ordner-pruefung.ics',
+      mimeType: ICS_MIME,
+      kind: 'ics',
+      titleLabel: 'Jährliche Prüfung (.ics)',
+      elapsedMs: 0,
+    });
 
     setIcsFeedback(true);
     window.setTimeout(() => setIcsFeedback(false), 3000);
@@ -541,14 +559,31 @@ export const EmergencyFolderCard: React.FC<EmergencyFolderCardProps> = ({
             <button
               type="button"
               onClick={handlePrintEmergencyFolder}
+              disabled={pdfProgress !== null}
               aria-label="Notfall-Ordner drucken / PDF"
-              title="Notfall-Ordner drucken / PDF"
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#e0937a]/55 bg-[#e0937a]/[0.16] px-3 lg:px-3.5 py-2 text-xs font-semibold text-[#efe7dd] hover:bg-[#e0937a] hover:text-[#141414] transition cursor-pointer whitespace-nowrap"
+              title="Notfall-Ordner als PDF speichern"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#e0937a]/55 bg-[#e0937a]/[0.16] px-3 lg:px-3.5 py-2 text-xs font-semibold text-[#efe7dd] hover:bg-[#e0937a] hover:text-[#141414] transition cursor-pointer whitespace-nowrap disabled:opacity-65 disabled:cursor-wait"
             >
-              <Printer className="h-3.5 w-3.5 shrink-0" />
-              <span className="lg:hidden">PDF drucken</span>
-              <span className="hidden lg:inline">Notfall-Ordner drucken / PDF</span>
+              {pdfProgress !== null ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                  <span>
+                    {pdfProgress.total > 1
+                      ? `PDF (${pdfProgress.current}/${pdfProgress.total}) …`
+                      : 'PDF wird erstellt …'}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Printer className="h-3.5 w-3.5 shrink-0" />
+                  <span className="lg:hidden">PDF drucken</span>
+                  <span className="hidden lg:inline">Notfall-Ordner drucken / PDF</span>
+                </>
+              )}
             </button>
+            {pdfError && (
+              <p className="col-span-2 text-[11px] text-[#e07a70]">{pdfError}</p>
+            )}
 
             <button
               type="button"
